@@ -307,8 +307,97 @@ def check_repeatable():
             assert f1.read() == f2.read(), ext
 
 
+# ---------------------------------------------------------------- 10. inside ROIs (--rois), punkst replaced by a stand-in
+
+def _rois_setup():
+    sys.path.insert(0, TESTS_DIR)
+    import regions_toy as rtoy
+    from cartoagent_lite import regions as R
+    d = tempfile.mkdtemp(dir=TMP)
+    os.environ["FAKE_PUNKST_SOURCE"] = rtoy.write_molecules(os.path.join(d, "molecules.tsv"))
+    punkst = rtoy.stand_in(d)
+    files = []
+    for title, (x0, y0, x1, y1) in (("hot_01", (60, 60, 160, 160)), ("hot_02", (250, 160, 330, 240))):
+        ring = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]], float)
+        files.append(str(R.write_roi(os.path.join(d, f"hot.{title}.geojson"), [ring], title)))
+    base = ["--dataset", rtoy.ADDR, "--catalog-dir", rtoy.TOY, "--model", "toyR", "--punkst", punkst,
+            "--work", os.path.join(d, "work")]
+    return d, base, files
+
+
+def check_rois():
+    d, base, files = _rois_setup()
+    out = os.path.join(d, "out")
+    code, so, err = run(base + ["--rois", *files, "--out-dir", out])
+    assert code == 0, err
+    for ext in ("dotplot.png", "dotplot.pdf", "dotplot.tsv", "dotplot.genes.tsv", "dotplot.caption.md", "counts.tsv"):
+        assert os.path.isfile(os.path.join(out, f"toyR.hot.{ext}")), ext
+    cap = open(os.path.join(out, "toyR.hot.dotplot.caption.md")).read()
+    for words in ("the molecules inside 2 regions (hot.hot_01.geojson, hot.hot_02.geojson), pooled into one block",
+                  "labels that hold at least 2% of the molecules inside the regions, largest first,",
+                  "draft names", "in the order of the rows", "the share of the gene's molecules inside the regions",
+                  "punkst de-chisq (one against the rest) on the regions' own count table",
+                  "toyR.hot.counts.tsv"):
+        assert words in cap, (words, cap)
+    tab = read(os.path.join(out, "toyR.hot.dotplot.tsv"))
+    assert list(dict.fromkeys(tab["block"])) == ["2 regions, pooled"]
+    labels = list(dict.fromkeys(tab["label"]))
+    assert labels == ["1 TCell", "3 BCell", "0 Tubule", "2 Vessel"], labels   # largest first; all 4 hold >= 2%
+    assert set(tab["enrichment_source"]) <= {ld.SRC_PUNKST, ld.SRC_RATIO} and (tab["enrichment_source"] ==
+                                                                            ld.SRC_PUNKST).any()
+    genes = read(os.path.join(out, "toyR.hot.dotplot.genes.tsv"))
+    assert list(genes["label"])[:2] == ["1", "1"], genes                                 # genes follow the rows
+    counts = pd.read_csv(os.path.join(out, "toyR.hot.counts.tsv"), sep="\t")
+    assert list(counts.columns) == ["gene", "0", "1", "2", "3"] and {"G1a", "G3a"} <= set(counts["gene"])
+    assert "rows (labels holding at least 0.02 of the regions' molecules): 1 TCell" in so, so
+    # one block per region, chosen rows, and a share that keeps fewer labels
+    out2 = os.path.join(d, "each")
+    code, so, err = run(base + ["--rois", *files, "--each", "--rows", "1,3,others", "--out-dir", out2,
+                                "--name", "each"])
+    assert code == 0, err
+    tab = read(os.path.join(out2, "each.dotplot.tsv"))
+    assert list(dict.fromkeys(tab["block"])) == ["hot_01", "hot_02"]
+    assert list(dict.fromkeys(tab["label"])) == ["1 TCell", "3 BCell", "All other labels"]
+    assert os.path.isfile(os.path.join(out2, "each.hot_01.counts.tsv"))
+    assert "one block per region" in open(os.path.join(out2, "each.dotplot.caption.md")).read()
+    code, so, err = run(base + ["--rois", *files, "--min-share", "0.3", "--out-dir", os.path.join(d, "s")])
+    assert code == 0 and "rows (labels holding at least 0.3" in so, err
+    shown = list(dict.fromkeys(read(os.path.join(d, "s", "toyR.hot.dotplot.tsv"))["label"]))
+    assert shown[-1] == "All other labels" and len(shown) < 5, shown
+    # no marker test result: every dot takes the ratio of rates, with a note
+    os.environ["FAKE_DECHISQ_EMPTY"] = "1"
+    try:
+        code, so, err = run(base + ["--rois", files[0], "--out-dir", os.path.join(d, "e")])
+    finally:
+        del os.environ["FAKE_DECHISQ_EMPTY"]
+    assert code == 0 and "no gene passed the marker test" in err, err
+    assert "for 0 dots" in open(os.path.join(d, "e", "toyR.hot.dotplot.caption.md")).read()
+    # stops
+    stops(["--rois", files[0], "--counts", "x.tsv"], ["--rois needs the Dataset"])
+    stops(base + ["--rois", os.path.join(d, "missing.geojson")], ["ROI file", "was not found"])
+    stops(base + ["--rois", files[0], "--min-share", "2"], ["--min-share is a share between 0 and 1"])
+    stops(toy_args() + ["--each"], ["--each goes with --rois"])
+
+
+def toy_args():
+    return ["--dataset", ADDR, "--catalog-dir", TOY, "--model", "toyA", "--out-dir", tempfile.mkdtemp(dir=TMP)]
+
+
+def check_scope_words():
+    tab = pd.DataFrame({"block": "b", "label": ["1 A", "2 B"], "colour": "#ff0000", "gene": "G", "theme": "",
+                        "share_within_method": [0.7, 0.3], "log2_enrichment": [1.0, -1.0]})
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    for words, want in ((None, "(within method)"), (ld.SCOPE_ROIS, "(inside the regions)")):
+        fig, _ = ld.plot_dotplot(tab, scope_words=words)
+        texts = [t.get_text() for t in fig.findobj(matplotlib.text.Text)]
+        assert any(want in t for t in texts) and sum("within method" in t for t in texts) == (2 if not words else 0)
+        plt.close(fig)
+
+
 CHECKS = [check_numbers, check_pick_top, check_end_to_end, check_count_tables, check_options, check_local_route,
-          check_tidy, check_stops, check_repeatable]
+          check_tidy, check_stops, check_repeatable, check_rois, check_scope_words]
 
 
 def main():

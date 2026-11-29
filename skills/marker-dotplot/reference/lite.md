@@ -59,6 +59,36 @@ gene-by-label count table, the marker table, the colours and, when there are any
 - `--genes-tsv FILE`: the same from a table with the columns `gene` and `theme`.
 - `--rows <K>,<K>,others`: only these labels, in this order; `others` adds one row that holds every other label.
 
+## Draw, inside ROIs
+
+```bash
+python3 "$LITE/cartoagent_lite/dotplot.py" --dataset s3://<bucket>/<path>/catalog.yaml --model <model> \
+    --rois results/<what>/<name>.rois.geojson --out-dir results/<what> --work work
+```
+
+It reads the same small tables, then the molecules inside the ROIs with punkst (one export of the regions' union,
+each molecule once), counts each molecule once for its top label, runs the punkst marker test (de-chisq, one
+against the rest) on that count table for the colours, and draws one block: every ROI pooled. It finds punkst as
+the skill `define-regions` says (`--punkst PATH`, `CARTOAGENT_LITE_PUNKST`, a download in `--work`, `PATH`; on Linux
+x86_64 it downloads the checked release) and stops with one sentence when there is none.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--rois FILE [FILE ...]` | | ROI files (CartoScope GeoJSON, µm): one file of several ROIs, or one file per ROI |
+| `--each` | one pooled block | one block per ROI instead (each ROI is read on its own) |
+| `--min-share S` | 0.02 | without `--rows`: the labels that hold at least this share of the regions' molecules, largest first, and one row for all the others |
+| `--work DIR` | `work` | punkst's region exports and marker tests (keep it out of the results) |
+| `--punkst PATH` | see above | the punkst program |
+
+- Rows: `--rows` as for the whole Sample, or the `--min-share` rule; the value used is printed and is in the caption.
+- Genes: `--genes` as above, or `--top N` genes per shown label from the Dataset's published marker table (the genes
+  the whole-Sample plot would show), taken in the order of the rows so the dots run down the diagonal.
+- Dot size: the share of the gene's molecules inside the regions that the label holds. Colour: log2 enrichment
+  against the other labels inside the regions; the legend says "inside the regions".
+- `--name` defaults to `<model>.<first part of the ROI file name>`. The counts are written as `<name>.counts.tsv`
+  (with `--each` also `<name>.<roi>.counts.tsv` per ROI). A region with few molecules gives empty cells; a gene
+  missing from a block gets a note.
+
 ## From tables on disk
 
 ```bash
@@ -92,6 +122,7 @@ All in `--out-dir`:
 | `<name>.dotplot.tsv` | the table behind the plot: one row per label and gene, every number (`dots.md`); `--tidy` redraws it |
 | `<name>.dotplot.genes.tsv` | how the genes were chosen: `gene theme label rank fold_change log10p` (genes given: `gene theme`) |
 | `<name>.dotplot.caption.md` | the caption, plain text |
+| `<name>.counts.tsv` | inside ROIs only: the gene-by-label molecule counts of the regions (`<name>.<roi>.counts.tsv` with `--each`) |
 
 A redraw writes only the PNG and the PDF.
 
@@ -109,11 +140,15 @@ Exit 2 and one sentence after `error: `:
 - **"Model ... publishes no marker table, so give the genes ..."**: pass `--genes` or `--genes-tsv`.
 - **"The count table of ... has no label columns named 0, 1, 2, ..."**: the table is not a gene-by-label table.
 - **"The dot plot needs the Python packages ..."**: install them with the line it gives.
+- **"Reading the molecules of a Dataset needs punkst, and none was found; ..."** (inside ROIs): the sentence says
+  why and what to do; tell the user.
+- **"No label holds ... of the molecules inside the regions; ..."**: lower `--min-share` or give `--rows`.
 - Any other sentence names the option to change (`--genes`, `--rows`, `--label-mode`).
 
 Genes given that the count table lacks are left out with a note, and the caption names them.
 
 ## Limits
 
-The whole Sample only (no region); one model per figure; one Sample per Catalog; the counts are the published
-tables, not molecules read from the map.
+One model per figure; one Sample per Catalog. For the whole Sample the counts are the published tables, not
+molecules read from the map; inside ROIs they are the molecules punkst reads, and the genes are picked from the
+whole-Sample marker table.

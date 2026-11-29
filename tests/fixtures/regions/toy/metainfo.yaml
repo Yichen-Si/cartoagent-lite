@@ -1,0 +1,7 @@
+size:
+  xmin: '0.00'
+  ymin: '0.00'
+  xmax: '400.00'
+  ymax: '300.00'
+factors:
+- display_name: "a toy model with an escape this reader skips: 12\xB5m"

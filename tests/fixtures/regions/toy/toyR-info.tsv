@@ -1,0 +1,5 @@
+Factor	RGB	Weight	PostUMI	TopGene_pval
+0	102,102,102	0.6	9000	G0a, G0b
+1	255,255,0	0.2	3000	G1a, G1b
+2	0,128,255	0.1	1000	G2a
+3	255,0,255	0.1	1500	G3a, G1b

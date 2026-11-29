@@ -1,0 +1,2 @@
+# the small count tables here are test inputs: keep them although *.tsv.gz is ignored above
+!*.tsv.gz

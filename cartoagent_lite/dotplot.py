@@ -32,11 +32,13 @@ Errors a user can fix are DotplotError (a ValueError; str(e) is the sentence). W
 Script use (exit 0 done, 2 wrong usage or a stop with one sentence):
 
     python3 dotplot.py --dataset ADDRESS --model ID [options]      # a deployed Dataset (its published tables)
+    python3 dotplot.py --dataset ADDRESS --model ID --rois FILE ...  # inside ROIs (molecules read with punkst)
     python3 dotplot.py --counts TABLE [--markers TABLE] [options]  # tables on disk
     python3 dotplot.py --tidy TABLE [look options]                 # redraw a table written before
 
 It writes <name>.dotplot.{png,pdf,tsv,genes.tsv,caption.md} into --out-dir (only png and pdf with --tidy) and keeps
-nothing else: no record, no cache.
+nothing else: no record, no cache. With --rois it also writes the count table(s) of the regions
+(<name>.counts.tsv) there, and keeps punkst's region exports and marker tests in --work (region_counts).
 """
 
 from __future__ import annotations
@@ -725,7 +727,7 @@ def _cbar_labels(vlim):
 def plot_dotplot(tab, title="", vlim=VLIM, cell_mm=CELL_MM, size_scale="sqrt", share_ref=SHARE_REF,
                  font_size=6.5, hdr_pad=0.0, size_title=SIZE_TITLE, cbar_title=CBAR_TITLE, block_title_align="left",
                  theme_headings="raise", theme_font_pt=None, theme_valign="edge", theme_wrap="auto",
-                 style=None, warn=_note):
+                 style=None, warn=_note, scope_words=None):
     """Draw the manuscript dot plot from a tidy table (TIDY_COLS; order of first appearance = order of blocks,
     rows within a block, genes and themes). Returns (fig, info) with info {width_mm, height_mm, genes, themes,
     blocks: [(title, [labels])], side_legend}.
@@ -740,7 +742,8 @@ def plot_dotplot(tab, title="", vlim=VLIM, cell_mm=CELL_MM, size_scale="sqrt", s
     theme_headings 'level': every theme header on one base line, long ones wrapped onto more lines, never shrunk
     (theme_headers). theme_font_pt: the font size of the theme headers alone (default None: font_size - 0.5); a
     larger one adds its extra height to the top margin. theme_valign: how headings of one and of more lines line
-    up (HEADING_VALIGNS; _line_up_headings); theme_wrap 'none': the layout wraps no heading."""
+    up (HEADING_VALIGNS; _line_up_headings); theme_wrap 'none': the layout wraps no heading. scope_words: the words
+    that replace 'within method' in the two legend titles (e.g. 'inside the regions'; default None: unchanged)."""
     import matplotlib as mpl
     import matplotlib.pyplot as plt
 
@@ -755,6 +758,9 @@ def plot_dotplot(tab, title="", vlim=VLIM, cell_mm=CELL_MM, size_scale="sqrt", s
     if theme_wrap not in HEADING_WRAPS:
         raise DotplotError(f"--theme-wrap is {' or '.join(HEADING_WRAPS)}, not '{theme_wrap}'")
     check_tidy(tab)
+    if scope_words:
+        size_title = size_title.replace("within method", scope_words)
+        cbar_title = cbar_title.replace("within method", scope_words)
     fs = float(font_size)
     small = fs - 0.5
     (style or figstyle.style)(fs)
@@ -1105,6 +1111,8 @@ def reorder_tidy(tab, gene_blocks, what):
 LITE_SIZE_TITLE = "Share of the gene's\ncounts held\nby the label"
 LITE_CBAR_TITLE = "log$_\\mathregular{2}$ enrichment\nvs other labels"
 TOP_DEFAULT = 2
+MIN_SHARE_DEFAULT = 0.02                # --rois rows: labels holding at least this share of the regions' molecules
+SCOPE_ROIS = "inside the regions"       # legend words of a dot plot inside ROIs
 COUNT_KEYS = ("model", "post")          # the gene-by-label count table of a Catalog entry, first that exists
 NAME_KEYS = ("alias", "alias_ai")       # the names table, first that exists
 DE_COLS = ["gene", "K", "fold_change", "log10p"]
@@ -1284,16 +1292,16 @@ def local_tables(counts, markers=None, names=None, colors=None, model=""):
                      names_key=str(names) if names else None, colours=cl, cells=False)
 
 
-def pick_top(de, labels, top=TOP_DEFAULT, genes=None):
-    """The top marker genes of each label: per label in ascending K, its rows of the marker table sorted by log10p
-    (descending), then fold_change (descending), then gene; the first `top` genes that are in `genes` (the count
-    table's; None: any) and that no earlier label took. Returns (gene_blocks [(str(K), [genes])], leaving out
-    labels with no gene, picks [{gene, label, rank, fold_change, log10p}])."""
+def pick_top(de, labels, top=TOP_DEFAULT, genes=None, keep_order=False):
+    """The top marker genes of each label: per label in ascending K (keep_order: in the order given), its rows of
+    the marker table sorted by log10p (descending), then fold_change (descending), then gene; the first `top` genes
+    that are in `genes` (the count table's; None: any) and that no earlier label took. Returns (gene_blocks
+    [(str(K), [genes])], leaving out labels with no gene, picks [{gene, label, rank, fold_change, log10p}])."""
     if top is None or int(top) < 1:
         raise DotplotError(f"--top must be 1 or more, not {top}")
     have = None if genes is None else set(genes)
     taken, blocks, picks = set(), [], []
-    for k in sorted(int(x) for x in labels):
+    for k in ([int(x) for x in labels] if keep_order else sorted(int(x) for x in labels)):
         t = de[de["K"] == k].sort_values(["log10p", "fold_change", "gene"], ascending=[False, False, True],
                                          kind="mergesort", na_position="last")
         got = []
@@ -1440,6 +1448,18 @@ def _parser():
                            "label)")
     pick.add_argument("--label-mode", choices=figstyle.LABEL_MODES, default="members:name",
                       help="row text: members:name ('12 Podocyte', default), K:name ('12:Podocyte'), name or K")
+    reg = p.add_argument_group("inside ROIs (with --dataset and --model; the molecules are read with punkst)")
+    reg.add_argument("--rois", nargs="+", metavar="FILE",
+                     help="ROI files (CartoScope GeoJSON, µm); the dot plot counts the molecules inside them")
+    reg.add_argument("--each", action="store_true",
+                     help="one block per ROI instead of one block of all the ROIs pooled")
+    reg.add_argument("--min-share", type=float, default=MIN_SHARE_DEFAULT, metavar="S",
+                     help="without --rows: show the labels that hold at least this share of the regions' molecules "
+                          f"(default {MIN_SHARE_DEFAULT:g}), largest first, and one row for all the others")
+    reg.add_argument("--work", default="work", metavar="DIR",
+                     help="the working folder for punkst, its region exports and marker tests (default work)")
+    reg.add_argument("--punkst", metavar="PATH", help="the punkst program (default: $CARTOAGENT_LITE_PUNKST, an "
+                     "earlier download into --work, PATH, else the v0.1.3 Linux x86_64 release is downloaded)")
     look = p.add_argument_group("look")
     look.add_argument("--title", help="a small title at the top left (default: none)")
     look.add_argument("--cell-mm", type=float, default=CELL_MM, help=f"mm per gene column and label row (default "
@@ -1548,7 +1568,13 @@ def _run(args):
     if args.vlim <= 0 or args.cell_mm <= 0:
         raise DotplotError("--vlim and --cell-mm must be positive")
     if args.tidy:
+        if args.rois:
+            raise DotplotError("--rois computes a dot plot; --tidy only redraws one")
         return _run_tidy(args)
+    if args.rois:
+        return _run_rois(args)
+    if args.each:
+        raise DotplotError("--each goes with --rois")
     pub = _published(args)
     if pub.names and pub.names_key == "alias_ai":
         _note("names come from the Dataset's alias_ai table (written by an AI, not reviewed)")
@@ -1591,6 +1617,189 @@ def _run(args):
     return 0
 
 
+def region_rows(table, min_share=MIN_SHARE_DEFAULT):
+    """(rows tokens, shares): the labels of a gene x label count table that hold at least min_share of its
+    molecules, largest first (ties by K), then 'others'; shares {K: share} of every label."""
+    tot = table.sum(axis=0)
+    N = float(tot.sum())
+    share = {int(k): (float(v) / N if N > 0 else 0.0) for k, v in tot.items() if isinstance(k, int) and k >= 0}
+    keep = sorted((k for k, v in share.items() if v >= min_share), key=lambda k: (-share[k], k))
+    if not keep:
+        raise DotplotError(f"No label holds {min_share:g} of the molecules inside the regions; lower --min-share or "
+                           "give --rows.")
+    return [str(k) for k in keep] + ([OTHER_TOKEN] if len(keep) < len(share) else []), share
+
+
+def _roi_stem(paths):
+    stems = {Path(p).name.split(".")[0] for p in paths}
+    return stems.pop() if len(stems) == 1 else "regions"
+
+
+def region_caption(pub, infos, finfo, picked, n_regions, files, pooled, row_rule, src, name, left_out=()):
+    """The caption of a dot plot inside ROIs, plain text. row_rule: the --min-share value when the rows were chosen
+    by share, else None (rows given)."""
+    model = pub.model or "(no id)"
+    rows = infos[0]["rows"]
+    n_lab = sum(1 for r in rows if r["K"] != OTHER_K)
+    has_other = any(r["K"] == OTHER_K for r in rows)
+    scope = (f"the molecules inside {n_regions} region{'s' if n_regions != 1 else ''} ({', '.join(files)}), "
+             + ("pooled into one block" if pooled else "one block per region"))
+    if row_rule is not None:
+        r_txt = (f"Rows: the {n_lab} labels that hold at least {row_rule:.0%} of the molecules inside the regions, "
+                 "largest first" + (", and one row for all the others" if has_other else ""))
+    else:
+        r_txt = f"Rows: {n_lab} labels, as given" + (", and one row for all the others" if has_other else "")
+    if pub.names and pub.names_key == "alias_ai":
+        r_txt += ", with the Dataset's published names (table alias_ai: written by an AI, not reviewed: draft names)"
+    elif pub.names and pub.names_key == "alias":
+        r_txt += ", with the Dataset's published names (table alias)"
+    elif pub.names and pub.names_key:
+        r_txt += f", with the names of {Path(pub.names_key).name}"
+    m = len(finfo["genes"])
+    if picked:
+        c_txt = (f"Columns: {m} genes: for each shown label, in the order of the rows, the {picked} genes with the "
+                 "smallest p-value in the Dataset's published marker table (whole Sample) that an earlier label had "
+                 "not taken; the number above a group of genes is the label they were picked for.")
+    else:
+        c_txt = f"Columns: {m} genes, as given."
+    pc = sum(i["punkst_cells"] for i in infos)
+    rc_ = sum(i["ratio_cells"] for i in infos)
+    vlim = finfo.get("vlim", VLIM)
+    text = (f"Marker genes by label, model {model}: {scope}. {r_txt}. {c_txt}\n"
+            "Dot size: the share of the gene's molecules inside the regions that the label holds (each molecule "
+            "counted once, for its top label), area proportional to the square root of the share. The molecules were "
+            f"read with punkst export-pmtiles from {src}; the counts are in {name}.counts.tsv"
+            f"{'' if pooled else ' and one counts table per region'}. They are not a fraction of cells or pixels "
+            "that express the gene.\n"
+            f"Dot colour: log2 enrichment against all other labels inside the regions, clipped at +-{vlim:g}: the "
+            "fold change of punkst de-chisq (one against the rest) on the regions' own count table for "
+            f"{pc} dots, and the ratio of rates from that count table (pseudocount {PSEUDO:g}, a description, not a "
+            f"test) for {rc_} dots. The table {name}.dotplot.tsv has every number.")
+    if left_out:
+        text += (f"\n{len(left_out)} gene(s) given are not in the regions' count table and are left out: "
+                 f"{', '.join(left_out)}.")
+    return text
+
+
+def _dechisq_fold(binary, table, prefix, warn=_note):
+    """{(gene, K): fold change} of punkst de-chisq on a count table (gene, 0..n-1); {} when no gene passed."""
+    from cartoagent_lite import punkst_run as pr
+    from cartoagent_lite import region_counts as rc
+    pb = rc.write_punkst_counts(table, f"{prefix}.pseudobulk.tsv")
+    out = pr.de_chisq(binary, pb, f"{prefix}.dechisq")
+    if not Path(out).exists() or Path(out).stat().st_size == 0:
+        warn("%s: no gene passed the marker test; every dot is coloured by the ratio of rates", prefix)
+        return {}, out
+    return fold_changes(published_de(read_tsv(out))), out
+
+
+def _run_rois(args):
+    from cartoagent_lite import punkst_run as pr
+    from cartoagent_lite import region_counts as rc
+    if not args.dataset:
+        raise DotplotError("--rois needs the Dataset: give --dataset ADDRESS and --model ID")
+    if args.counts or args.table:
+        raise DotplotError("--rois counts the molecules inside the regions: not with --counts or --table")
+    if not 0 < args.min_share < 1:
+        raise DotplotError(f"--min-share is a share between 0 and 1, not {args.min_share}")
+    for f in args.rois:
+        if not Path(f).is_file():
+            raise DotplotError(f"ROI file {f} was not found.")
+    pub = _published(args)
+    if pub.names and pub.names_key == "alias_ai":
+        _note("names come from the Dataset's alias_ai table (written by an AI, not reviewed)")
+    from cartoagent_lite import bookmark_file as bf
+    addr = bf.parse_address(args.dataset)
+    fetch = bf.folder_fetcher(args.catalog_dir, addr.https_folder) if args.catalog_dir else bf.http_fetcher()
+    catalog = bf.load_catalog(addr, fetch)
+    binary = pr.ensure(args.work, args.punkst, note=lambda m: print(m, flush=True))
+    print(f"punkst: {binary}")
+    n_labels = (max(pub.labels) + 1) if pub.labels else None
+    tables, plan, exports = rc.region_tables(binary, catalog, pub.model, args.rois, args.work, pool=not args.each,
+                                             n_labels=n_labels, note=_note)
+    name = args.name or f"{pub.model}.{_roi_stem(args.rois)}"
+    out_dir = Path(args.out_dir)
+    frames = {r: counts_frame(t, r) for r, t in tables.items()}
+    pooled = None
+    for t in frames.values():
+        pooled = t if pooled is None else pooled.add(t, fill_value=0.0)
+    pooled = pooled.fillna(0.0)
+    count_paths = {}
+    if args.each:
+        for r, t in tables.items():
+            count_paths[r] = str(write_tsv(t, out_dir / f"{name}.{r}.counts.tsv"))
+        all_t = pooled.reset_index().rename(columns={"index": "gene"})
+        all_t.columns = ["gene"] + [str(c) for c in all_t.columns[1:]]
+        count_paths["all"] = str(write_tsv(all_t, out_dir / f"{name}.counts.tsv"))
+    else:
+        count_paths["pooled"] = str(write_tsv(tables["pooled"], out_dir / f"{name}.counts.tsv"))
+    n_regions = sum(len(f) for _, f in plan)
+    for r, t in frames.items():
+        print(f"{r}: {t.values.sum():,.0f} labelled molecules, {t.shape[0]} genes")
+    if args.rows:
+        tokens = [t.strip() for t in args.rows.split(",") if t.strip()]
+        row_rule = None
+    else:
+        tokens, share = region_rows(pooled, args.min_share)
+        row_rule = args.min_share
+        print(f"rows (labels holding at least {args.min_share:g} of the regions' molecules): "
+              + ", ".join(f"{k} {pub.names.get(int(k), '')} {share[int(k)]:.1%}".replace("  ", " ")
+                          for k in tokens if k != OTHER_TOKEN))
+    gb = _gene_blocks(args)
+    picks, picked, left_out = [], None, []
+    have = pooled.index
+    if gb is None:
+        if pub.de is None:
+            raise DotplotError(f"Model {pub.model} publishes no marker table, so give the genes with --genes or "
+                               "--genes-tsv.")
+        shown = [int(t) for t in tokens if re.fullmatch(r"-?\d+", t)]
+        gb, picks = pick_top(pub.de, shown, top=args.top, genes=have, keep_order=True)
+        picked = args.top
+        if not gb:
+            raise DotplotError(f"The marker table of {pub.model} has no gene of the regions' count table.")
+    else:
+        flat = [g for _, gs in gb for g in gs]
+        left_out = [g for g in flat if g not in have]
+        if left_out and len(left_out) < len(flat):
+            _note("%d gene(s) not in the regions' count table, left out: %s", len(left_out), ", ".join(left_out))
+            gb = [(th, [g for g in gs if g in have]) for th, gs in gb]
+            gb = [(th, gs) for th, gs in gb if gs]
+        else:
+            left_out = []
+    genes = [g for _, gs in gb for g in gs]
+    theme = theme_of(gb)
+    blocks, infos = [], []
+    work = Path(args.work) / "regions" / re.sub(r"[^A-Za-z0-9._-]+", "_", addr.catalog_id)
+    for r, pb in frames.items():
+        title = (f"{n_regions} region{'s' if n_regions != 1 else ''}, pooled" if r == "pooled" else r)
+        fold, de_path = _dechisq_fold(binary, tables[r], work / f"{re.sub(r'[^A-Za-z0-9._-]+', '_', r)}.{pub.model}")
+        labels = sorted(c for c in pb.columns if isinstance(c, int) and c >= 0)
+        rws = block_rows(title, pub.model, labels, tokens, pub.names, pub.colours, args.label_mode)
+        frame, info = block_table(title, pub.model, pb, rws, genes, theme, fold,
+                                  pseudobulk=[count_paths.get(r, count_paths.get("pooled"))], markers=de_path)
+        blocks.append(frame)
+        infos.append(info)
+    tab = join_blocks(blocks, infos, genes)
+    import matplotlib
+    matplotlib.use("Agg")
+    figstyle.style(args.font_size)
+    fig, finfo = plot_dotplot(tab, title=args.title or "", vlim=args.vlim, cell_mm=args.cell_mm,
+                              font_size=args.font_size, scope_words=SCOPE_ROIS)
+    finfo["vlim"] = args.vlim
+    src = catalog.link((catalog.assets.get("sge") or {}).get("all"))
+    text = region_caption(pub, infos, finfo, picked, n_regions, [Path(f).name for f in args.rois], not args.each,
+                          row_rule, src, name, left_out)
+    out = write_results(fig, tab, text, picks, out_dir, name, dpi=args.dpi)
+    for p_ in list(count_paths.values()):
+        print(p_)
+    for key in ("png", "pdf", "table", "genes", "caption"):
+        print(out[key])
+    print(f"figure: {finfo['width_mm']:g} x {finfo['height_mm']:g} mm")
+    print()
+    print(text)
+    return 0
+
+
 def main(argv=None):
     """The script: exit 0 done, 2 wrong usage or a stop (one sentence on stderr after 'error: ')."""
     from cartoagent_lite import bookmark_file as bf
@@ -1602,6 +1811,10 @@ def main(argv=None):
     except bf.SeveralSamples:
         msg = "This Catalog holds several Samples; give the address of one Sample's catalog.yaml."
     except (DotplotError, bf.BookmarkFileError) as e:
+        msg = str(e)
+    except ValueError as e:      # punkst_run.PunkstError, regions.RegionsError: one sentence each
+        if type(e).__name__ not in ("PunkstError", "RegionsError"):
+            raise
         msg = str(e)
     sys.stdout.flush()
     print(f"error: {msg}", file=sys.stderr)

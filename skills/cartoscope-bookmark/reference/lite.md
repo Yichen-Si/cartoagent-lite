@@ -32,7 +32,8 @@ The default output is the settings file's name with `.bookmark.json`, beside it.
 per ROI (title, colour, parts, area), the view, each note, then `wrote OUT (N bytes, sha256 ...)`.
 `--catalog-dir DIR` reads the Dataset's files from a local copy of its folder (the links in the file are still built
 from the address). The settings keys are in [settings.md](settings.md); a worked example is
-`$LITE/data/examples/igan_infiltrates.bookmark.yaml`.
+`$LITE/data/examples/igan_infiltrates.bookmark.yaml`. For regions found by detection, the detect step of the skill
+`define-regions` writes this settings file beside the ROI files when asked (its commands page names the option).
 
 ## Check
 

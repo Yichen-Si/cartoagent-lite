@@ -1,0 +1,23 @@
+id: toy-regions
+title: toy-regions
+assets:
+  sge:
+    all: genes_all.pmtiles
+  factors:
+  - id: toyR
+    name: toyR
+    model_id: toyR
+    decode_id: toyR-pixel
+    de: toyR-bulk-de.tsv
+    info: toyR-info.tsv
+    model: toyR-model.tsv
+    rgb: toyR-rgb.tsv
+    alias_ai: toyR-alias-ai.tsv
+    pmtiles:
+      hex: toyR.pmtiles
+      raster: toyR-pixel-raster.pmtiles
+  basemap:
+    sge:
+      default: dark
+      dark: sge-mono-dark.pmtiles
+      light: sge-mono-light.pmtiles
