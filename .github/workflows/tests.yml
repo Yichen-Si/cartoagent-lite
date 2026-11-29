@@ -11,7 +11,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install numpy scipy matplotlib pandas
+      # pyyaml is for tests only: test_miniyaml compares lite's own YAML reader with it
+      - run: pip install numpy scipy matplotlib pandas pyyaml
       - name: python tests (each file is a standalone script)
         run: |
           set -eo pipefail
