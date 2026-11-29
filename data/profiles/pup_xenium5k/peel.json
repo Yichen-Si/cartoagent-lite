@@ -1,0 +1,68 @@
+{
+ "_comment": "cartoagent_lite.peel (the Amendment 9 peel-and-refit loop) gate values for the Xenium Prime 5K P1 pup. Moved verbatim from cartoagent_lite/peel.py (generalizable-gates sweep 2026-10-27). Stays in code: HEX_UM2 = sqrt(3)/2 (hexagon area / pitch^2, PHYSICAL), the 1.1 x pitch rim ring (one ring of a hexagonal lattice: 1 p < 1.1 p < sqrt 3 p, PHYSICAL), the majority rules (> 0.5 of a component's rows, >= 0.5 of a bed in ret_split / partners: CONVENTION, a majority boundary), the top-6 genes label (UI). The peel also reads the kit fragment's smooth_iters and gap rule (kit.json).",
+ "bar": {
+  "value": 0.70,
+  "provenance": "INHERITED: the stability bar of the Amendment 9 settings of record; A9 was ruled final as a pipeline 2026-09-26, the 0.70 value itself was never tuned (Amendment 3 used 0.75 and 'the bar did all the work')",
+  "source": "cartoagent_lite/peel.py:67 (BAR)"
+ },
+ "k": {
+  "value": 24,
+  "provenance": "INHERITED: K = 24 topics per round (Amendment 9 settings of record; the domain kit's K = 24, ARI-selected on the pup)",
+  "source": "cartoagent_lite/peel.py:67 (K)"
+ },
+ "empty": {
+  "value": 3,
+  "provenance": "INHERITED: stop after 3 consecutive rounds that peel nothing (Amendment 9 settings of record)",
+  "source": "cartoagent_lite/peel.py:67 (EMPTY)"
+ },
+ "maxr": {
+  "value": 12,
+  "provenance": "INHERITED: stop at round 12 (Amendment 9 settings of record)",
+  "source": "cartoagent_lite/peel.py:67 (MAXR)"
+ },
+ "min_share": {
+  "value": 0.02,
+  "provenance": "INHERITED: stop when the residue is < 2 % of the in-tissue rows (Amendment 9 settings of record)",
+  "source": "cartoagent_lite/peel.py:67 (MIN_SHARE)"
+ },
+ "dense_frac": {
+  "value": 0.0678,
+  "provenance": "INHERITED: in-tissue = molecules >= 0.0678 x the section's mean molecules per row; the pup's absolute 50-molecule cut re-expressed as a fraction of the pup mean (halving Amendments 1-2). Condition-specific: not recalibrated elsewhere",
+  "source": "cartoagent_lite/peel.py:68 (DENSE_FRAC)"
+ },
+ "rim_share": {
+  "value": 0.05,
+  "provenance": "INHERITED: a merge candidate holds >= 5 % of the domain's rim rows (Amendment 6)",
+  "source": "cartoagent_lite/peel.py:69 (RIM_SHARE)"
+ },
+ "floor_hex18": {
+  "value": 200,
+  "provenance": "INHERITED: the peel's domain floor, 200 hexagons at the 18 um lattice carried as an area (200 x (sqrt 3 / 2) x 18^2 um^2; pup 200 / VisiumHD 450 at 12 um / E18.5 200 at 18 um); generalizable_gates.md G7. Size-dependent",
+  "source": "cartoagent_lite/peel.py:71 (FLOOR_UM2)"
+ },
+ "result_missing_max": {
+  "value": 0.01,
+  "provenance": "DRAFT: refuse a seed fit with >= 1 % of rows without a result ('punkst --transform results are FILTERED, not 1:1 -> tolerance 1 %'); no basis stated for 1 %",
+  "source": "cartoagent_lite/peel.py:316, 446"
+ },
+ "fit_min_count_train": {
+  "value": 20,
+  "provenance": "INHERITED: punkst --min-count-train 20 of the A9 residue fits of record; a depth-dependent absolute molecule floor, not calibrated",
+  "source": "cartoagent_lite/peel.py:548 (punkst_fit)"
+ },
+ "fit_minibatch": {
+  "value": 500,
+  "provenance": "INHERITED: punkst --minibatch-size 500 of the A9 fits of record",
+  "source": "cartoagent_lite/peel.py:548 (punkst_fit)"
+ },
+ "fit_unit_epochs": {
+  "value": 1200000,
+  "provenance": "INHERITED: epochs = max(fit_min_epochs, round(1.2M / n_units)) of the A9 fits of record ('constants fitted on ~700k-row single sections', runbooks/tissue_domains.md)",
+  "source": "cartoagent_lite/peel.py:538 (punkst_fit)"
+ },
+ "fit_min_epochs": {
+  "value": 2,
+  "provenance": "INHERITED: at least 2 epochs per fit (A9 fits of record)",
+  "source": "cartoagent_lite/peel.py:538 (punkst_fit)"
+ }
+}

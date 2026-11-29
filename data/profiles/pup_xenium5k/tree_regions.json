@@ -1,0 +1,85 @@
+{
+  "_provenance": "authored 2026-10-27 (generalizable-gates sweep): the values cartoagent_lite/tree_regions.py carried as module constants before the sweep, moved verbatim (docs/gate_audit_1027.tsv rows for cartoagent_lite/tree_regions.py; docs/generalizable_gates.md G4, G5, G6b). Read by cartoagent_lite.tree_regions.settings() and cartoagent_lite.tree_route.",
+  "lams_logspace": {
+    "value": [1, 7, 19],
+    "provenance": "INHERITED: the prototype's lambda grid (np.logspace(1, 7, 19), steps about 2.15-fold), never tuned on this dataset",
+    "source": "cartoagent_lite/tree_regions.py:68 (LAMS) before the sweep",
+    "note": "np.logspace(start, stop, num) in um^2 x squared Hellinger per region; size-dependent (where a section becomes one region depends on its area)"
+  },
+  "min_region_um2": {
+    "value": 2500.0,
+    "provenance": "INHERITED: prototype default, set on the P1 pup at 18 um (about 9 hexagons), not calibrated",
+    "source": "cartoagent_lite/tree_regions.py:70 (MIN_REGION_UM2) before the sweep",
+    "note": "a region below this area is not profiled (no class); lambda_path.tsv regions vs kept_regions reports what it removes"
+  },
+  "maxreg": {
+    "value": 15000,
+    "provenance": "INHERITED: resource limit of the prototype's gap cut (an O(regions^2) cosine matrix), not measured here",
+    "source": "cartoagent_lite/tree_regions.py:71 (MAXREG) before the sweep",
+    "note": "above this many profiled regions the gap cut is not attempted (status 'too many regions (N)')"
+  },
+  "min_classes": {
+    "value": 40,
+    "provenance": "INHERITED: a starting value, not derived from the slide (runbooks/tree_regions.md 'Settings'); used only when --target-classes is not given",
+    "source": "cartoagent_lite/tree_regions.py:72 (MIN_CLASSES) before the sweep; docs/generalizable_gates.md G6b"
+  },
+  "min_section_rows": {
+    "value": 50,
+    "provenance": "INHERITED: prototype default, not calibrated",
+    "source": "cartoagent_lite/tree_regions.py:74 (MIN_SECTION_ROWS) before the sweep",
+    "note": "a section with fewer in-tissue rows gets no tree (reported in sections_skipped)"
+  },
+  "missing_max": {
+    "value": 0.01,
+    "provenance": "INHERITED: prototype default (share of hex rows without a result row, or of result rows off the hex rows), not calibrated",
+    "source": "cartoagent_lite/tree_regions.py:77 (MISSING_MAX) before the sweep"
+  },
+  "align_min": {
+    "value": 0.8,
+    "provenance": "INHERITED: prototype default; descriptive only (matched factors below it are logged)",
+    "source": "cartoagent_lite/tree_regions.py:84 (ALIGN_MIN) before the sweep; docs/generalizable_gates.md G4"
+  },
+  "align_refuse": {
+    "value": 0.6,
+    "provenance": "INHERITED: prototype default, not calibrated against a seed-agreement null",
+    "source": "cartoagent_lite/tree_regions.py:85 (ALIGN_REFUSE) before the sweep; docs/generalizable_gates.md G4",
+    "note": "a seed whose median matched profile cosine or median posterior r is below this is refused"
+  },
+  "k": {
+    "value": 24,
+    "provenance": "RULING: K = 24 domain seeds (original kit / fine fit, user ruling 2026-10-23)",
+    "source": "cartoagent_lite/tree_regions.py:159, 702, 819 (k=24 defaults) before the sweep; docs/generalizable_gates.md G3c",
+    "note": "the seed fits' factor count; load_seeds refuses a results/model file that is not K = k. tree_route takes k from the tissue_domains config instead"
+  },
+  "tech_genes": {
+    "value": "^(Rp[ls]|RP[LS]|mt-|MT-)",
+    "provenance": "INHERITED: mouse/human ribosomal and mitochondrial gene-name regex (re.search), not validated as a technical-factor detector on this panel",
+    "source": "cartoagent_lite/tree_regions.py:78 (TECH_GENES) before the sweep; docs/generalizable_gates.md G5",
+    "note": "gene names are platform terms: a panel without these genes makes the detector inert"
+  },
+  "tech_extra": {
+    "value": ["Gm42418"],
+    "provenance": "INHERITED: a reference mouse artefact gene, not validated as a technical-factor detector on this panel",
+    "source": "cartoagent_lite/tree_regions.py:79 (TECH_EXTRA) before the sweep; docs/generalizable_gates.md G5"
+  },
+  "tech_top": {
+    "value": 10,
+    "provenance": "INHERITED: prototype default, not calibrated",
+    "source": "cartoagent_lite/tree_regions.py:80 (TECH_TOP) before the sweep"
+  },
+  "tech_min_hits": {
+    "value": 6,
+    "provenance": "INHERITED: prototype default (>= 6 of the top 10 genes technical), not calibrated",
+    "source": "cartoagent_lite/tree_regions.py:81 (TECH_MIN_HITS) before the sweep"
+  },
+  "tech_section_share": {
+    "value": 0.5,
+    "provenance": "INHERITED: prototype default, not calibrated",
+    "source": "cartoagent_lite/tree_regions.py:82 (TECH_SECTION_SHARE) before the sweep"
+  },
+  "tech_section_enrich": {
+    "value": 1.5,
+    "provenance": "INHERITED: prototype default (two even sections: share >= 2/3), not calibrated",
+    "source": "cartoagent_lite/tree_regions.py:83 (TECH_SECTION_ENRICH) before the sweep"
+  }
+}

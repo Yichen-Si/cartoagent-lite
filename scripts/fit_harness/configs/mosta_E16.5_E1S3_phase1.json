@@ -1,0 +1,88 @@
+{
+  "_provenance": {
+    "authored": "2026-08-10",
+    "transform": "author",
+    "note": "Values here are DATA for one dataset (DESIGN §8A: configs/ are data). The generic mechanism lives in ../punkst_fit.sbatch.template."
+  },
+
+  "dataset_id": "mosta_E16.5_E1S3",
+  "profile": "mosta_stereoseq",
+  "_profile_note": "Gate values (count floors, the feature regex, the effective-K floor and instantiation ratio) live in data/profiles/mosta_stereoseq/fit_harness.json with their provenance; the {{profile:fit_harness.<key>}} tokens below resolve to them at render time (generalizable-gates sweep 2026-10-27).",
+  "arm": "whole",
+  "description": "MOSTA Stereo-seq E16.5_E1S3 (CNP0001543 / STDS0000058), the section the FICTURE1 paper benchmarked on. Phase-1 baseline `whole` fit: build the shared punkst input once, then 8 seeds at K=192. This is the reference arm the Phase-3 LOTO contrast is scored against; the LOTO arms themselves are NOT rendered by this config.",
+
+  "input_tsv": "/path/to/scratch/mosta/E16.5_E1S3_GEM_bin1.tsv.gz",
+  "out_dir": "/path/to/scratch/mosta/phase1_k192",
+
+  "binary": "/path/to/scratch/punkst-0.1.2-linux-x86_64-v3-glibc2.28/bin/punkst",
+  "_binary_note": "v3 = AVX2. The v4 (AVX-512) tarball is also staged on scratch but SIGILLs on the cluster's non-AVX-512 compute nodes (7/12 runs lost in the original campaign). Match the binary to the WEAKEST node class you may land on.",
+
+  "hex_dist": 36,
+  "units_per_um": 2.0,
+  "_hex_note": "Stereo-seq bin1 is a 500 nm DNB pitch, so 1 coordinate unit = 0.5 um. 36 units = 18 um, matching the primary dataset's hexagon. --hex-grid-dist 18 here would give a 9 um hexagon and silently ruin the cross-dataset comparison (the cross-dataset plan's gotcha 1).",
+
+  "k": 192,
+  "array": "1-8",
+  "_array_note": "Array task id == LDA seed. 8 seeds is the per-arm count the plan prescribes for the Phase-3 LOTO; running them now makes this the reusable `whole` reference arm. The plan states K=192 for Phase 1 but does not state a Phase-1 seed count.",
+
+  "threads": 16,
+  "tile_size": 1000,
+  "_tile_note": "tile-size is in coordinate units: 1000 units = 500 um, the units-scaled equivalent of the primary run's 500. Tiling is an I/O partitioning knob, not a modelling one.",
+  "hex_seed": 1,
+
+  "skip": 7,
+  "columns": {"feature": 0, "x": 1, "y": 2, "int": 3},
+  "_columns_note": "Verified on the cluster 2026-08-10: 6 '#' header lines (FileFormat, SortedBy, BinSize, StereoChip, OffsetX, OffsetY) then the column header 'geneID x y MIDCount' -> skip=7. NOTE the order differs from the primary run's transcripts file (x,y,feature,int = 0,1,2,3).",
+
+  "slurm": {
+    "job_name": "mosta_k192",
+    "partition": "short",
+    "time": "04:00:00",
+    "mem": "96G",
+    "prep_partition": "short",
+    "prep_time": "11:00:00",
+    "prep_mem": "160G"
+  },
+  "_slurm_note": "Both stages fit inside a 12 h partition (`short`). Reference: whole-pup K=192 fit was 7m49s at 16 threads on 523.7M molecules / 710,365 hexagons; MOSTA is 1.43x the molecules and ~5.6x the feature space, and the plan's own Phase-3 estimate is ~8 min/fit, so 4 h per fit is generous headroom. If prep exceeds 11 h, resubmit the SAME prep command with --partition=medium --time=1-00:00:00: the .done markers make it resume, not restart. measured 2026-08-10: 33-36 min/fit at 16 threads on this dataset (est. was ~8 min).",
+
+  "pts2tiles_args": [],
+  "tiles2hex_args": [],
+  "train_args": [
+    "--n-epochs", "2",
+    "--sort-topics",
+    "--min-count-per-feature", "{{profile:fit_harness.min_count_per_feature}}",
+    "--min-count-train", "{{profile:fit_harness.min_count_train}}",
+    "--exclude-feature-regex", "{{profile:fit_harness.exclude_feature_regex}}",
+    "--transform"
+  ],
+  "_train_note": "The primary run's canonical recipe MINUS its `Gm\\d+` alternative (orchestrator decision, 2026-08-10). Rationale: like-for-like IS the methods argument, but on the primary's curated 5,010-gene panel the full regex removed EXACTLY 0 genes -- it was a no-op. Copying its literal text onto ~28k whole-transcriptome genes would therefore CREATE a processing difference, not preserve one: `Gm\\d+` matches thousands of real predicted gene models in Stereo-seq, which the curated panel simply never contained. The retained alternatives are unchanged and stay no-ops or near-no-ops here (Blank/NegCon/NegPrb are Xenium probe-QC categories absent from Stereo-seq; mt-/MT- removes the ~13 mitochondrial genes, high-abundance ambient in spatial data and exactly what the primary recipe intended to exclude). The filter is thus equivalent IN EFFECT, which is the comparison that matters. MEASURED ON THE ACTUAL FILE (on the cluster, 2026-08-10, first 3M data lines -> 1,596 distinct genes): `Gm[0-9]+` matches 356 of them = 22.3% of the observed vocabulary, versus 0 on the pup panel; `mt-|MT-` matches 0 and `Blank|NegCon|NegPrb` matches 0 in that sample. So the dropped alternative would have deleted roughly a FIFTH of MOSTA's gene vocabulary while deleting nothing on the pup -- the exact silent asymmetry this decision removes. PREPCHECK still reports n_regex_hit over the full file: a hit in the thousands would mean this reasoning is wrong and the run must stop. --transform is required: Phase 2/3 need per-hexagon topic loadings to pre-declare the thymus-anchored candidate by the concentration criterion.",
+
+  "expect": {
+    "hex_min": 250000,
+    "hex_max": 1400000,
+    "mol_per_hex_min": 400,
+    "mol_per_hex_max": 3000
+  },
+  "_expect_note": "An 18 um hexagon covers (sqrt(3)/2)*18^2 = 280.6 um^2. The section is 115 mm^2 of tissue (-> 410k hexagons) and the Phase-0 scan found 29,359 occupied 100 um grid cells (-> up to ~1.05M hexagons if all are tissue), so [250k, 1.4M] brackets the truth while excluding both the 9 um mistake (4x more hexagons, ~1.6-4.2M) and the 36 um mistake (4x fewer, ~100-260k). 750.2M molecules over that range is 717-1,831 mol/hex; the primary run had 737. Both gates must pass or the job stops before fitting -- with one exception in each direction: because these mol-per-hex bounds are STATED, an unparseable mol_per_hex (NA) is itself a failure (gate=FAIL_MOLPERHEX_UNKNOWN, fatal unless ALLOW_PREP_GATE_FAIL=1), whereas bounds left at their sentinel defaults make the check not run at all (gate=NOGATE_MOLPERHEX) -- a warning note, not a pass and not a failure.",
+
+  "extra_env": {
+    "FEATURE_MIN_COUNT": "{{profile:fit_harness.min_count_per_feature}}",
+    "FEATURE_EXCLUDE_EGREP": "{{profile:fit_harness.exclude_feature_egrep}}",
+    "EFFK_FLOOR": "{{profile:fit_harness.effk_floor}}"
+  },
+  "_extra_env_note": "FEATURE_EXCLUDE_EGREP is a POSIX-ERE translation of the punkst regex, used by PREPCHECK for REPORTING ONLY (grep -E has no (?: or \\d) -- punkst itself gets the real regex from train_args. EFFK_FLOOR = 0.75*K: the original campaign's degenerate arms instantiated 5-10 topics of 192 while healthy arms were near-full, so this floor is a wide 'clearly not degenerate' line, not a quality bar.",
+
+  "post_cmd": [
+    "# Effective-K degeneracy gate (slurm_fit_sweeps.md pattern 3): a fit whose data",
+    "# cannot support K topics leaves flat, uninstantiated columns, and best-match",
+    "# cosine against a flat column saturates at 1.0000 -- an arm that fails this gate",
+    "# is UNDER-DETERMINED, never 'programs absent'. A column counts as instantiated",
+    "# when its max is >= {{profile:fit_harness.effk_instantiation_ratio}}x its own mean (a flat column scores exactly 1).",
+    "EK=$(awk -F'\\t' 'NR==1{next} {for(i=2;i<=NF;i++){s[i]+=$i; c[i]++; if($i+0>m[i]+0) m[i]=$i}} END{k=0; for(i in s){if(s[i]>0 && c[i]>0 && m[i]/(s[i]/c[i]) >= {{profile:fit_harness.effk_instantiation_ratio}}) k++} print k+0}' \"$MODEL_TSV\")",
+    "FLOOR=${EFFK_FLOOR:?post_cmd needs EFFK_FLOOR in the config extra_env}",
+    "if [ \"$EK\" -ge \"$FLOOR\" ]; then GATE=PASS; else GATE=DEGENERATE; fi",
+    "LINE=\"SEEDRESULT dataset=$DATASET_ID arm=$ARM seed=$SEED K=$K effK=$EK floor=$FLOOR gate=$GATE model=$MODEL_TSV\"",
+    "echo \"$LINE\"",
+    "echo \"$LINE\" >> \"$RESULTS_FILE\""
+  ]
+}

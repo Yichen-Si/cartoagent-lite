@@ -1,0 +1,23 @@
+[project]
+name = "cartoagent-lite"
+version = "0.1.0"
+description = "Claude plugin and Python library for analysing spatial-omics Datasets deployed in the CartoScope ecosystem over https; the base that cartoagent builds on"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+# the library imports numpy, scipy, pandas and matplotlib only where a module needs them
+dependencies = []
+
+[project.optional-dependencies]
+analysis = ["numpy>=1.26", "scipy>=1.11", "pandas>=2.1", "matplotlib>=3.8"]
+
+[project.urls]
+Repository = "https://github.com/seqscope/cartoagent-lite"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+# data/ is read relative to the checkout, so install with `pip install -e .` (or put the checkout on PYTHONPATH)
+[tool.setuptools]
+packages = ["cartoagent_lite"]

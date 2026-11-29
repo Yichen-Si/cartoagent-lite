@@ -1,0 +1,54 @@
+factor	set	verdict	n_ctx	top_share	abs_top_share	min_jaccard	below_domain_floor	contexts	basis
+F1	original-26	RESTRICTED	1	0.94	0.767		0.184	C0=skeletal muscle(767)	single spatial context
+F2	original-26	RESTRICTED	1	0.926	0.743		0.198	C0=skeletal muscle(743)	single spatial context
+F25	original-26	RESTRICTED	1	0.916	0.721		0.213	C6=adipose(721)	single spatial context
+F86	original-26	RESTRICTED	1	0.905	0.718		0.207	C0=skeletal muscle(718)	single spatial context
+F44	control	RESTRICTED	1	0.835	0.711		0.149	C8=cartilage(711)	single spatial context
+F76	original-26	RESTRICTED	1	0.885	0.68		0.232	C0=skeletal muscle(680)	single spatial context
+F100	control	RESTRICTED	1	0.865	0.609		0.296	C8=cartilage(609)	single spatial context
+F132	original-26	RESTRICTED	2	0.784	0.605	0.154	0.228	C0=skeletal muscle(605); C5=gut/pancreas(84)	top class holds 78% of the in-domain territory
+F9	added	RESTRICTED	1	0.881	0.597		0.322	C0=skeletal muscle(597)	single spatial context
+F49	added	RESTRICTED	1	0.873	0.591		0.323	C9=bone(591)	single spatial context
+F113	control	RESTRICTED	1	0.808	0.564		0.302	C8=cartilage(564)	single spatial context
+F8	control	RESTRICTED	1	0.85	0.555		0.347	C2=liver(555)	single spatial context
+F29	original-26	RESTRICTED	1	0.784	0.534		0.319	C6=adipose(534)	single spatial context
+F69	original-26	RESTRICTED	1	0.844	0.51		0.396	C4=skin dermis/adnexa(510)	single spatial context
+F31	original-26	RESTRICTED	1	0.914	0.488		0.466	C4=skin dermis/adnexa(488)	single spatial context
+F16	original-26	RESTRICTED	1	0.772	0.447		0.421	C0=skeletal muscle(447)	single spatial context
+F51	added	RESTRICTED	1	0.754	0.425		0.436	C6=adipose(425)	single spatial context
+F14	original-26	RESTRICTED	1	0.792	0.384		0.515	C4=skin dermis/adnexa(384)	single spatial context
+F115	added	RESTRICTED	1	0.665	0.337		0.493	C21=salivary(337)	single spatial context
+F116	added	RESTRICTED	1	0.718	0.331		0.539	C9=bone(331)	single spatial context
+F15	original-26	RESTRICTED	2	0.562	0.261	0.154	0.536	C0=skeletal muscle(261); C15=muscle(peri-ocular)(72)	C15 is DOM190, a Myh8/Des muscle domain contaminated with lens Crygd — a peri-ocular/extraocular muscle boundary, not a second tissue. Shared Myh8/Des/Ttn/Trdn  [thin coverage: top class = 26% of the whole territory]
+F19	original-26	MULTI-BED	2	0.515	0.317	0.818	0.385	C1=fibrous connective(317); C0=skeletal muscle(178)	contexts share their top genes (min top-30 Jaccard 0.82)
+F153	original-26	MULTI-BED	2	0.424	0.301	0.333	0.29	C5=gut/pancreas(301); C11=intestinal epi(172)	shared core Sct + Nts (its own hormones) across two gut classes
+F87	original-26	MULTI-BED	2	0.571	0.298	0.667	0.478	C0=skeletal muscle(298); C1=fibrous connective(66)	contexts share their top genes (min top-30 Jaccard 0.67)
+F7	original-26	MULTI-BED	3	0.592	0.276	0.714	0.534	C1=fibrous connective(276); C6=adipose(73); C4=skin dermis/adnexa(49)	contexts share their top genes (min top-30 Jaccard 0.71)
+F21	original-26	MULTI-BED	2	0.533	0.273	0.154	0.488	C0=skeletal muscle(273); C3=lung(102)	shared core Col4a1/Col4a2/Pecam1/Cdh5/Cd34/Ets2 — endothelium in two beds; the divergence is muscle vs lung BACKGROUND (Igf2/H19/Myh8 vs Sptan1/Akap5)  [thin coverage: top class = 27% of the whole territory]
+F118	added	MULTI-BED	2	0.569	0.265	0.277	0.534	C9=bone(265); C3=lung(47)	shared core Ctsk/Acp5/Mmp9/Mmp14/Atp6v1a/Atp6v0d2/Cd68 — the complete osteoclast machinery in both contexts; C3 adds Tnfrsf11a (RANK)  [thin coverage: top class = 26% of the whole territory]
+F70	added	MULTI-BED	2	0.56	0.224	0.765	0.6	C6=adipose(224); C1=fibrous connective(43)	contexts share their top genes (min top-30 Jaccard 0.77)
+F11	added	MULTI-BED	2	0.469	0.187	0.579	0.601	C4=skin dermis/adnexa(187); C1=fibrous connective(93)	contexts share their top genes (min top-30 Jaccard 0.58)
+F24	original-26	MULTI-BED	2	0.605	0.173	0.667	0.714	C18=peripheral nerve(173); C0=skeletal muscle(48)	contexts share their top genes (min top-30 Jaccard 0.67)
+F98	original-26	MULTI-BED	3	0.416	0.172	0.071	0.587	C1=fibrous connective(172); C3=lung(58); C7=brain(48)	C1 vs C7 cos 0.937; shared Pltp/Col4a2/Kdr/Epas1/Egfl7 = endothelium. C1 is meninges — the 'Zic1+ meningeal admixture' already in the alias  [thin coverage: top class = 17% of the whole territory]
+F41	original-26	MULTI-BED	2	0.326	0.118	0.5	0.638	C3=lung(118); C1=fibrous connective(94)	contexts share their top genes (min top-30 Jaccard 0.50)
+F39	added	MULTI-BED	2	0.397	0.114	0.176	0.713	C0=skeletal muscle(114); C3=lung(29)	shared core Svil/Cacnb1/Trdn/Ryr1/Speg = the triad module itself; the C3 hexagons are muscle inside the lung-adjacent class (diaphragm/intercostal), n=29  [thin coverage: top class = 11% of the whole territory]
+F42	original-26	MULTI-BED	3	0.256	0.106	0.176	0.586	C0=skeletal muscle(106); C3=lung(75); C6=adipose(70)	shared core Col4a1/2 + Pdgfrb + Kcnj8 + Mcam in all three — pan-tissue mural  [thin coverage: top class = 11% of the whole territory]
+F112	added	MULTI-BED	3	0.312	0.098	0.111	0.686	C19=epidermis(98); C4=skin dermis/adnexa(84); C3=lung(50)	C19 vs C4 cos 0.948 J 0.818 (one tissue); the third context is a 50-hexagon Rab7/Furin trafficking tail  [thin coverage: top class = 10% of the whole territory]
+F104	added	MULTI-BED	3	0.351	0.093	0.053	0.735	C3=lung(93); C0=skeletal muscle(30); C5=gut/pancreas(27)	shared core Tcf7/Ptprc/Dock2/Pak2/Nfkb1 = T-cell core; contexts differ by activation state (Stat4/Tnf vs Ccr6/Lta/Sell)  [thin coverage: top class = 9% of the whole territory]
+F89	control	MULTI-BED	3	0.365	0.091	0.034	0.751	C4=skin dermis/adnexa(91); C3=lung(56); C0=skeletal muscle(25)	territory is Krt28/Krt71/Gjb2/Trim29 = hair-follicle inner root sheath; Foxn1 25.9/10k is the skin Foxn1, not thymic  [thin coverage: top class = 9% of the whole territory]
+F137	control	SPLIT	2	0.394	0.172	0.053	0.564	C5=gut/pancreas(172); C1=fibrous connective(44)	two unrelated territories: C5 gut (Ccl25 42) and C1 Otof 335/Fbxo2/Gfi1/S100a1/Id4 = INNER EAR hair cell. Not thymic epithelium  [thin coverage: top class = 17% of the whole territory]
+F129	control	CROSS-CONTEXT	4	0.392	0.309	0.071	0.212	C8=cartilage(309); C9=bone(124); C5=gut/pancreas(93); C3=lung(83)	Ccn2 240/293/63/307 per 10k in cartilage/bone/gut/lung with tissue-specific accessories (Col10a1+Mmp13 bone, Ager/Vegfa/Hopx/Epas1 lung) — archetype
+F22	control	CROSS-CONTEXT	2	0.291	0.074	0.071	0.746	C3=lung(74); C0=skeletal muscle(31)	cell cycle — 75% below the domain floor by construction  [thin coverage: top class = 7% of the whole territory]
+F93	added	CROSS-CONTEXT	4	0.237	0.071	0.017	0.7	C3=lung(71); C1=fibrous connective(33); C5=gut/pancreas(31); C0=skeletal muscle(30)	shared core is Sox5/Col18a1/Cadm1 (not Sox10); the C5 context is Sox10/Cartpt/Gal enteric — one neural-crest lineage split across nerves too thin to form domains  [thin coverage: top class = 7% of the whole territory]
+F102	control	CROSS-CONTEXT	3	0.224	0.071	0.0	0.683	C14=lymphoid(71); C3=lung(51); C5=gut/pancreas(49)	no shared defining gene at all (C14 vs C5 top-30 Jaccard 0.000); each context contributes a different arm — Cxcl13 / Relb-Nfkb2-Nfkbie-Icosl / Cd4-Themis-Irf8  [thin coverage: top class = 7% of the whole territory]
+F3	control	CROSS-CONTEXT	3	0.348	0.069	0.034	0.802	C3=lung(69); C0=skeletal muscle(33); C1=fibrous connective(25)	ambient background, 80% below the domain floor — NOT a cell type  [thin coverage: top class = 7% of the whole territory]
+F60	control	CROSS-CONTEXT	2	0.237	0.057	0.154	0.76	C3=lung(57); C0=skeletal muscle(29)	cell cycle — 76% below the domain floor by construction  [thin coverage: top class = 6% of the whole territory]
+F30	control	CROSS-CONTEXT	2	0.223	0.051	0.132	0.771	C3=lung(51); C0=skeletal muscle(40)	cell cycle — 77% below the domain floor by construction  [thin coverage: top class = 5% of the whole territory]
+F163	control	RESIDUAL	2	0.596	0.422	0.176	0.292	C5=gut/pancreas(422); C0=skeletal muscle(71)	shared core is H19/Igf2/Myh8/Cxcl12 ambient only — its Psmb11 lift rank is meaningless (Psmb11 = 11.2/10k in territory, no Foxn1/Aire/Prss16 company)
+F158	original-26	RESIDUAL	2	0.409	0.292	0.333	0.286	C5=gut/pancreas(292); C0=skeletal muscle(127)	shared core is H19/Igf2/Myh8 ambient only  [thin coverage: top class = 29% of the whole territory]
+F166	original-26	RESIDUAL	2	0.391	0.189	0.277	0.517	C5=gut/pancreas(189); C4=skin dermis/adnexa(74)	low-mass, already flagged UNCERTAIN  [thin coverage: top class = 19% of the whole territory]
+F97	original-26	RESIDUAL	3	0.273	0.047	0.034	0.828	C3=lung(47); C0=skeletal muscle(28); C5=gut/pancreas(28)	Lif 1286/2105/1538 in all three contexts and essentially nothing else shared — a single-gene shard, not a cell type (verifier already said NOT trophoblast)  [thin coverage: top class = 5% of the whole territory]
+F105	original-26	RESIDUAL	3	0.239	0.042	0.053	0.824	C3=lung(42); C5=gut/pancreas(30); C0=skeletal muscle(25)	Lif 938/545/938 in all three contexts and nothing else shared — the same single-gene shard as F97, its documented pair; 82% below the domain floor  [thin coverage: top class = 4% of the whole territory]
+F43	added	INCONCLUSIVE	1	0.598	0.278		0.535	C6=adipose(278)	top class holds only 28% of the whole territory (54% below the domain floor) — too thin to call
+F107	original-26	INCONCLUSIVE	1	0.597	0.237		0.603	C4=skin dermis/adnexa(237)	top class holds only 24% of the whole territory (60% below the domain floor) — too thin to call
+F46	added	INCONCLUSIVE	1	0.459	0.17		0.63	C3=lung(170)	top class holds only 17% of the whole territory (63% below the domain floor) — too thin to call

@@ -1,0 +1,9 @@
+{
+  "_provenance": "generalizable-gates sweep 2026-10-27 (io_ui group): the dataset value cartoagent_lite/stepview.py defaulted silently before the sweep (docs/gate_audit_1027.tsv row 121). MOSTA's coordinates are 0.5 um DNB units, so this is NOT the pup's 1.0; every MOSTA tissue_domains run config states units_per_um itself, so the profile value is never reached by today's MOSTA runs and their outputs are unchanged.",
+  "units_per_um": {
+    "value": 2.0,
+    "provenance": "DECLARED: Stereo-seq bin1 coordinates in 0.5 um DNB units (2 units per um); the pre-sweep default 1.0 was wrong for MOSTA (audit row 121)",
+    "source": "data/profiles/mosta_stereoseq/_meta.json lattice_um note; the MOSTA run configs' units_per_um; home_check.json units_per_um 2.0",
+    "note": "used only when a manifest dataset entry or an arm config omits units_per_um"
+  }
+}

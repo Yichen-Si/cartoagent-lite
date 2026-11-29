@@ -1,0 +1,33 @@
+{
+  "_provenance": "authored 2026-10-27 (generalizable-gates sweep): the defaults scripts/a2_tree.py carried before the sweep, moved verbatim (docs/gate_audit_1027.tsv rows for scripts/a2_tree.py). The A2 hierarchy overview was built for the pup's shipped 45-class t18-f48 partition (Workstream A2, 2026-08-13).",
+  "t1_cut": {
+    "value": 0.90,
+    "provenance": "DECLARED: the UPGMA cosine height of the pup's shipped class level (the live 45-class bookmark); the anchor check refuses unless the replay at this cut reproduces every shipped domain class",
+    "source": "scripts/a2_tree.py:149 (--t1-cut default) before the sweep"
+  },
+  "t0_target": {
+    "value": 12,
+    "provenance": "DRAFT: aimed supergroup count for the overview's top tier, set by the author, never tuned",
+    "source": "scripts/a2_tree.py:150 (--t0-target default) before the sweep"
+  },
+  "hex_tsv": {
+    "value": "local/domain_partition/hex_t18-f48.tsv",
+    "provenance": "DECLARED: the pup A2 run's hex table (gitignored local/, relative to the working directory)",
+    "source": "scripts/a2_tree.py:141 (--hex-tsv default) before the sweep"
+  },
+  "assignments": {
+    "value": "local/domain_partition/partition_t18-f48_s10_m200_assignments.tsv.gz",
+    "provenance": "DECLARED: the pup A2 run's domain assignments (gitignored local/)",
+    "source": "scripts/a2_tree.py:142 (--assignments default) before the sweep"
+  },
+  "geojson": {
+    "value": "local/domain_partition/partition_t18-f48_s10_m200.geojson",
+    "provenance": "DECLARED: the pup A2 run's shipped partition GeoJSON (gitignored local/)",
+    "source": "scripts/a2_tree.py:143 (--geojson default) before the sweep"
+  },
+  "labels": {
+    "value": "local/domain_partition/final_labels_f48.tsv",
+    "provenance": "DECLARED: the pup A2 run's class labels (gitignored local/)",
+    "source": "scripts/a2_tree.py:144 (--labels default) before the sweep"
+  }
+}

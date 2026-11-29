@@ -1,0 +1,8 @@
+{
+  "_provenance": "authored 2026-10-27 for the generalizable-gates sweep (docs/profiles.md). Report-only floor label for the sub-floor sweep summary.",
+  "floor": {
+    "value": 200,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA; the AMENDMENT_S region floor (h2h MIN_HEX) is the same 200 hexagons at 18 um (36 units)",
+    "source": "scripts/subfloor_sweep.py:50; docs/generalizable_gates.md G7"
+  }
+}

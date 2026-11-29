@@ -1,0 +1,63 @@
+{
+  "_provenance": "authored 2026-10-27 for the generalizable-gates sweep (docs/profiles.md; gate_audit rows scripts/factor_evidence.py:110, :185, :186, :202, :219, :230 and scripts/factor_vet_driver.py:91 [focus registry]). Values moved verbatim out of scripts/factor_evidence.py; every size here was set on the pup t18 models (K = 48/96/192) and none was calibrated.",
+  "default_model": {
+    "value": "t18-f48",
+    "provenance": "DECLARED: the pup's production vetting model",
+    "source": "scripts/factor_evidence.py:107 (--model default)"
+  },
+  "default_assignments": {
+    "value": "local/domain_partition/partition_t18-f48_s10_m200_assignments.tsv.gz",
+    "provenance": "DECLARED: the pup's 45-class t18-f48 partition (smoothing 10, min-hex 200) per-hex assignments",
+    "source": "scripts/factor_evidence.py:109-110; docs/domain_partition.md L46"
+  },
+  "default_geojson": {
+    "value": "local/domain_partition/partition_t18-f48_s10_m200.geojson",
+    "provenance": "DECLARED: the same pup partition's class/domain geometry",
+    "source": "scripts/factor_evidence.py:111"
+  },
+  "focus_registry": {
+    "value": "data/factor_vetting/arms.json",
+    "provenance": "DECLARED: the pup vetting registry whose focus_classes (CARTILAGE, HYPERTROPHIC-CARTILAGE, BONE, ENDOCHONDRAL-FRONT) define the focus region; shared with scripts/factor_review_site.py, so the list itself stays there",
+    "source": "scripts/factor_evidence.py:57 (focus_default); data/factor_vetting/arms.json:19"
+  },
+  "hotspot_min_hex": {
+    "value": 50,
+    "provenance": "INHERITED: the source evidence bundle's minimum hotspot size (absolute hexagon count; dominates on small focus regions)",
+    "source": "scripts/factor_evidence.py:185-186"
+  },
+  "global_hotspot_divisor": {
+    "value": 100,
+    "provenance": "INHERITED: the global hotspot is the top N // 100 hexes (top 1%), the source bundle's conc_top1 definition",
+    "source": "scripts/factor_evidence.py:185"
+  },
+  "focus_hotspot_frac": {
+    "value": 0.05,
+    "provenance": "INHERITED: the focus hotspot is the top 5% of focus-region hexes (source bundle's gp hotspot)",
+    "source": "scripts/factor_evidence.py:186"
+  },
+  "neighbour_list_len": {
+    "value": 8,
+    "provenance": "INHERITED: the source bundle's top-8 neighbour schema (at K = 24 that is a third of the model)",
+    "source": "scripts/factor_evidence.py:202, :210"
+  },
+  "class_share_floor": {
+    "value": 0.005,
+    "provenance": "DRAFT: class_shares hides a tissue class holding <= 0.5% of a factor's mass; no derivation stated",
+    "source": "scripts/factor_evidence.py:219"
+  },
+  "class_share_top": {
+    "value": 5,
+    "provenance": "DRAFT: class_shares lists the top 5 classes",
+    "source": "scripts/factor_evidence.py:222"
+  },
+  "top_genes": {
+    "value": 20,
+    "provenance": "INHERITED: the source bundle's lift_top20 / territory_top20 schema",
+    "source": "scripts/factor_evidence.py:230-231"
+  },
+  "attractor_top_k": {
+    "value": 6,
+    "provenance": "INHERITED: the attractor baseline length printed after the build (same as the driver's factor_vet_driver.attractor_top_k)",
+    "source": "scripts/factor_evidence.py:275-276"
+  }
+}

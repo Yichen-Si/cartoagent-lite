@@ -1,0 +1,13 @@
+{
+  "_provenance": "generalizable-gates sweep 2026-10-27 (io_ui group): percell_rois had one column list for every dataset; it is declared here verbatim so a MOSTA run behaves as before. The per-cell chondroclast check it was written for never ran on MOSTA (no cell segmentation in this pipeline's MOSTA inputs).",
+  "sheet_metric_cols": {
+    "value": ["call", "envclass", "side", "band", "cls", "depth", "ocax", "sept", "col10a1", "ob", "area", "n_frag", "solidity"],
+    "provenance": "INHERITED from pup default, not validated on MOSTA (the pup chondroclast check's metric columns)",
+    "source": "cartoagent_lite/percell_rois.py:35 (SHEET_COLS) before the sweep; docs/gate_audit_1027.tsv row 271"
+  },
+  "class_colors": {
+    "value": {"OCH": "#FF9900", "OCM": "#BBBBBB", "OCB": "#3399FF", "SCL": "#33CC66"},
+    "provenance": "INHERITED from pup default, not validated on MOSTA (cosmetic)",
+    "source": "cartoagent_lite/percell_rois.py:38 (DEFAULT_COLORS) before the sweep"
+  }
+}

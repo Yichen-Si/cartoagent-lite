@@ -1,0 +1,40 @@
+{
+  "_provenance": "authored 2026-10-27 for the generalizable-gates sweep (docs/profiles.md; gate_audit rows scripts/factor_xk.py:91, :191, :206 and scripts/factor_vet_driver.py:91). Values moved verbatim out of scripts/factor_xk.py and scripts/factor_vet_driver.py. The xk band edges are declared here once (where they were calibrated) and read by the vetting driver; scripts/factor_review_site.py still carries its own copy (outside this group's scope).",
+  "catalog": {
+    "value": "t18",
+    "provenance": "DECLARED: the pup's registry catalog (data/catalogs.json 't18' = xenium-prime-mouse-pup-ffpe-v2-20251221); the model family xk compares within",
+    "source": "scripts/factor_xk.py:91 (--catalog default)"
+  },
+  "xk_stable_min": {
+    "value": 0.6,
+    "provenance": "TUNED: band edge from the xk-vs-recovery validation on the prior pup t18-f192 run (192 labeled factors; spearman 0.907, RELIABLE-vs-NOISE AUC 1.000); xk_min >= 0.60 = stable container",
+    "source": "scripts/factor_vet_driver.py:91, :150-151; scripts/factor_xk.py:206; docs/factor_vetting.md",
+    "note": "rendered as 0.60 (two decimals) in prompts and printouts"
+  },
+  "xk_low_max": {
+    "value": 0.3,
+    "provenance": "TUNED: band edge from the same pup t18-f192 validation; xk_min < 0.30 = unstable / low",
+    "source": "scripts/factor_vet_driver.py:93, :151; scripts/factor_xk.py:207; docs/factor_vetting.md",
+    "note": "rendered as 0.30 (two decimals)"
+  },
+  "empty_slot_frac": {
+    "value": 0.9,
+    "provenance": "DRAFT: a factor is an empty slot (excluded from the --validate statistics) when eff_genes >= 0.9 x panel size; relative to the panel, no derivation of 0.9",
+    "source": "scripts/factor_xk.py:191"
+  },
+  "eff_genes_drift_tol": {
+    "value": 1.5,
+    "provenance": "DRAFT: --validate same-fit guard; eff_genes may differ from the reference bundle by at most 1.5 before the id join is refused",
+    "source": "scripts/factor_xk.py:175"
+  },
+  "canonical_model": {
+    "value": "t18-f192",
+    "provenance": "DECLARED: the only model whose --validate run may refresh the committed reference fixture data/factor_vetting_reference/xk_validation_f192.tsv",
+    "source": "scripts/factor_xk.py:214"
+  },
+  "canonical_others": {
+    "value": ["t18-f48", "t18-f96"],
+    "provenance": "DECLARED: the comparison family pinned for the canonical --validate run",
+    "source": "scripts/factor_xk.py:215"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "_provenance": "generalizable-gates sweep 2026-10-27: the dataset values of cartoagent_lite/subfactor.py, moved verbatim (user ruling 'profile, not default'; docs/gate_audit_1027.tsv rows subfactor.py:77, 78, 80). No MOSTA run or config in cartoagent-lite sets them: each is the module's former default, inherited and not validated on MOSTA.",
+  "min_rows": {
+    "value": 50,
+    "provenance": "INHERITED from the pup default (a DRAFT, no origin); not validated on MOSTA",
+    "source": "cartoagent_lite/subfactor.py:77 (MIN_ROWS); argparse --min-rows"
+  },
+  "missing_max": {
+    "value": 0.01,
+    "provenance": "INHERITED from cartoagent_lite.peel's 1 % tolerance via the pup default; not validated on MOSTA depth",
+    "source": "cartoagent_lite/subfactor.py:78 (MISSING_MAX); cartoagent_lite/peel.py:313"
+  },
+  "child_top_genes": {
+    "value": 8,
+    "provenance": "INHERITED from the pup default (a DRAFT); 8 of a whole-transcriptome panel is a far stricter cut than 8 of 5,010 genes; not validated on MOSTA",
+    "source": "cartoagent_lite/subfactor.py:80 (K_TOP)"
+  }
+}

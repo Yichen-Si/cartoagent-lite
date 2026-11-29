@@ -1,0 +1,28 @@
+{
+  "_provenance": "authored 2026-10-27 for the generalizable-gates sweep (docs/profiles.md). The pup values of scripts/class_evidence.py, declared as inherited and unvalidated on MOSTA.",
+  "min_join_coverage": {
+    "value": 0.99,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA",
+    "source": "scripts/class_evidence.py:120; data/profiles/pup_xenium5k/class_evidence.json"
+  },
+  "top_factors": {
+    "value": 8,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA",
+    "source": "scripts/class_evidence.py:52"
+  },
+  "genes_per_factor": {
+    "value": 8,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA",
+    "source": "scripts/class_evidence.py:53"
+  },
+  "gene_factors": {
+    "value": 4,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA",
+    "source": "scripts/class_evidence.py:142"
+  },
+  "max_genes": {
+    "value": 24,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA",
+    "source": "scripts/class_evidence.py:155"
+  }
+}

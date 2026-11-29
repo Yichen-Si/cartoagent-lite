@@ -1,0 +1,49 @@
+index	alias
+0	CNSNeuron
+1	SkeletalMuscleFiber
+2	TendonFasciaFibroblast
+3	ImprintedLocusProgram (H19/Igf2)
+4	PerivascularInterstitialMesenchyme
+5	DermalFibroblast
+6	CraniofacialMesenchyme
+7	ImmatureMyofiber
+8	CyclingCells
+9	VascularEndothelialCell
+10	DistalLungParenchyma (AT1-led)
+11	BasalEpithelialCell
+12	SkeletalMyoblast
+13	EndothelialCell
+14	BrownAdipocyte
+15	Hepatocyte
+16	SchwannCell/PeripheralNerve
+17	HairFollicleBulb (matrix/IRS + melanocyte)
+18	RadialGlia/GlialProgenitor (VZ)
+19	Erythroblast
+20	CyclingHematopoieticProgenitor
+21	LargeVesselWall (arterial elastic + lymphatic)
+22	ResidentMacrophage
+23	PeptidergicNeurons (CNS + enteric)
+24	RetinalProgenitor/ONBL (incl. photoreceptor precursors)
+25	Adipocyte
+26	Chondrocyte
+27	Osteoblast
+28	Neutrophil
+29	SecretoryExocrineEpithelium (incl. salivary)
+30	BCell
+31	HairFollicleKeratinocyte
+32	LensFiberCell
+33	SuprabasalKeratinocyte
+34	InnerEar/OticCapsule (periotic mesenchyme + head barrier epithelia)
+35	InnerRetina (RGC + amacrine)
+36	ErosionFront (osteoclast-led resorptive niche)
+37	IntestinalEpithelialCell
+38	SmoothMuscleCell
+39	SlowTwitchMyofiber (type I)
+40	Cxcl12HighVisceralStroma (lamina propria/portal)
+41	MesothelialCell
+42	MastCell
+43	KidneyTubule (distal-enriched)
+44	SebaceousGland
+45	HypertrophicChondrocyte
+46	NoiseResidualSlot
+47	NoiseResidualSlot

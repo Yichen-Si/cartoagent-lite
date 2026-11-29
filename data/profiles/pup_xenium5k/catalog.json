@@ -1,0 +1,9 @@
+{
+  "_provenance": "generalizable-gates sweep 2026-10-27: the one value of cartoagent_lite/catalog.py that limits what the naming agent sees, moved verbatim (user ruling 'profile, not default'; docs/gate_audit_1027.tsv row catalog.py:71). The traffic-light map (presence rule v1, a ruling), case-insensitive matching and the hypergeometric score hold no constant and stay in code.",
+  "top_terms": {
+    "value": 5,
+    "provenance": "CONVENTION: set by the author (2026-10-18), 'catalog terms reported per item'; no origin; not tuned",
+    "source": "cartoagent_lite/catalog.py:71 (TOP_TERMS); argparse evidence --top",
+    "note": "each packet lists only this many best-scoring terms; the truncation is now logged per evidence run (GATE line on stderr), not written into the packets"
+  }
+}

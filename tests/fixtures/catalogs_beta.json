@@ -1,0 +1,11 @@
+{
+  "beta": {
+    "catalog_id": "cat-beta",
+    "http_base": "https://example.com/beta",
+    "zoom": 9,
+    "coordinate_frame": "EPSG:3857 (test fixture)",
+    "decode_ids": {
+      "beta-f4": {"decode_id": "beta-f4-p1-a1", "n_factors": 4}
+    }
+  }
+}

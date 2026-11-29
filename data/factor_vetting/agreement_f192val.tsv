@@ -1,0 +1,49 @@
+factor	prior	ported	agree	best_alias
+0	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	Imprinted-growthmetabolic
+5	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	DermalFibroblast (Lum/Thbs2/Osr2)
+10	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	Neuron-ImmatureAxonogenic (Dpysl3/Dcx)
+15	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	PerinatalMyh8-ImmatureMyofiber
+20	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	Neuron
+25	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	BrownAdipocyte
+30	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	G2M-phase
+35	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	Sox4/Sox11-Neuroblast (immature neuron)
+40	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	PulmonaryMesenchyme (Tbx4/Tbx5)
+45	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	ElasticArterialWall (Eln; SMC+EC mixed unit)
+50	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	EndochondralOssificationNiche
+55	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	RenalStroma-NephrogenicMesenchyme (Pax2/Nr2f2/Aldh1a2)
+60	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	ReplicationHistone-ChromatinAssembly (S-phase-coupled)
+65	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	Astrocyte
+70	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	Adipocyte
+75	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	VisceralSmoothMuscle (gut muscularis, Actg2/Myh11)
+80	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	RetinalNeuron-AmacrineHorizontal (Tfap2a/b, Barhl2)
+85	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	Zeb1-TranscriptionalRegulation
+90	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	HepaticStellate-PortalFibroblast (Col14a1/Gdf2/Lhx2/Hgf)
+95	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	MesothelialCell
+97	UNCERTAIN	NOISE	0	AmbientResidualSink (low-count/luminal; not trophoblast)
+101	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	Enterocyte
+107	RELIABLE-PROGRAM	RELIABLE-PROGRAM	1	Sebocyte
+117	REAL-BUT-UNSTABLE	REAL-BUT-UNSTABLE	1	ImmediateEarly-MechanoResponse (Egr1/Ccn1)
+120	UNCERTAIN	REAL-BUT-UNSTABLE	0	CiliogenesisProgram (Pcm1/Rab28/Ruvbl2)
+121	REAL-BUT-UNSTABLE	REAL-BUT-UNSTABLE	1	Cxcl12-Kitl-StromalNiche (CAR-like marrow stroma)
+128	REAL-BUT-UNSTABLE	REAL-BUT-UNSTABLE	1	KupfferCell
+131	UNCERTAIN	UNCERTAIN	1	DegenerateSpike-Pou4f3/Slc40a1
+132	REAL-BUT-UNSTABLE	REAL-BUT-UNSTABLE	1	EmergingFastIIb-Myofiber (Myh4/Pvalb)
+134	REAL-BUT-UNSTABLE	REAL-BUT-UNSTABLE	1	Stmn2-AxonalSpike (degenerate pan-neuronal; gp background attractor)
+136	REAL-BUT-UNSTABLE	REAL-BUT-UNSTABLE	1	AcutePhaseComplementProgram (Serpina3n/C4b/Cfb)
+137	NOISE	NOISE	1	Noise (incoherent residual)
+140	NOISE	NOISE	1	Noise (Bbs9/Mcub residual spike)
+143	NOISE	NOISE	1	Noise (gp-background residual attractor)
+146	NOISE	NOISE	1	Noise (incoherent epithelial-flavoured residual)
+149	NOISE	NOISE	1	Noise (residual with trace Gip)
+153	REAL-BUT-UNSTABLE	REAL-BUT-UNSTABLE	1	EnteroendocrineCell (Sct/Nts)
+154	NOISE	NOISE	1	Noise (receptor-soup residual)
+158	UNCERTAIN	NOISE	0	Noise (near-background residual)
+159	NOISE	NOISE	1	Noise (incoherent residual)
+163	NOISE	NOISE	1	Noise (multi-organ residual smear)
+166	UNCERTAIN	UNCERTAIN	1	DesmosomalEpithelium-Shard (Dsc3/Dsg2/Trpv3)
+169	REAL-BUT-UNSTABLE	UNCERTAIN	0	Prdm1-Spike (Blimp1+ neonatal-enterocyte candidate)
+170	NOISE	NOISE	1	Noise (multi-spike residual)
+174	NOISE	NOISE	1	Noise (liver-shadow residual)
+177	NOISE	NOISE	1	Noise (neuronal-flavoured residual)
+180	UNCERTAIN	REAL-BUT-UNSTABLE	0	PeripheralAutonomicNeuron-Scatter (Elavl4/Slc18a2)
+186	NOISE	NOISE	1	DeadFactor (uniform/empty)

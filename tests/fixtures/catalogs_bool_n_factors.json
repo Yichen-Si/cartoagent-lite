@@ -1,0 +1,11 @@
+{
+  "epsilon": {
+    "catalog_id": "cat-epsilon",
+    "s3_base": "s3://example-bucket/epsilon",
+    "zoom": 7,
+    "coordinate_frame": "EPSG:3857 (test fixture)",
+    "decode_ids": {
+      "epsilon-f2": {"decode_id": "epsilon-f2-p1-a1", "n_factors": true}
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "_provenance": "generalizable-gates sweep 2026-10-27 (io_ui group): cartoagent_lite/annotview.py had one value for every dataset; MOSTA runs used it unchanged, so the values here are the pup's, verbatim (byte-identical MOSTA outputs). None was checked on MOSTA.",
+  "join_min": {
+    "value": 0.99,
+    "provenance": "INHERITED from pup default, not validated on MOSTA (a DRAFT guard of the same-hex-build invariant)",
+    "source": "cartoagent_lite/annotview.py:91 (JOIN_MIN) before the sweep; docs/gate_audit_1027.tsv row 265"
+  },
+  "layer_min": {
+    "value": 0.5,
+    "provenance": "INHERITED from pup default, not validated on MOSTA",
+    "source": "cartoagent_lite/annotview.py:92 (LAYER_MIN) before the sweep; docs/gate_audit_1027.tsv row 113"
+  },
+  "spec_share_min": {
+    "value": 0.0001,
+    "provenance": "INHERITED from pup default, not validated on MOSTA",
+    "source": "cartoagent_lite/annotview.py:93 (SPEC_SHARE_MIN) before the sweep; docs/gate_audit_1027.tsv row 114",
+    "note": "whole transcriptome (n_features 28,633 on E16.5_E1S3): uniform share 1/G = 3.5e-5, so this floor sits ~3x above uniform here vs 0.5x on the pup panel"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "_provenance": "authored 2026-10-27 for the generalizable-gates sweep (docs/profiles.md). No MOSTA run of cartoagent_lite.domains is recorded; every value equals the pup's: INHERITED from the pup default, not validated on MOSTA.",
+  "smooth": {"value": 10, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/domains.json smooth"},
+  "min_hex": {"value": 200, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/domains.json min_hex"},
+  "alpha": {"value": 90.0, "provenance": "INHERITED from pup default, not validated on MOSTA (dataset coordinate units: 45 um at Stereo-seq's 0.5 um units)", "source": "data/profiles/pup_xenium5k/domains.json alpha"},
+  "link_factor": {"value": 1.6, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/domains.json link_factor"},
+  "cos_cut": {"value": 0.90, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/domains.json cos_cut"}
+}

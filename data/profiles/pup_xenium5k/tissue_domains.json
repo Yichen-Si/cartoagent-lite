@@ -1,0 +1,48 @@
+{
+ "_comment": "cartoagent_lite.tissue_domains (the orchestrator) defaults for the Xenium Prime 5K P1 pup: the switch defaults a config may leave out (generalizable-gates sweep 2026-10-27). A value in the run config always wins. The other defaults the orchestrator used to carry come from the stage modules' own fragments: k = kit.k_dom, floor_area_um2 = peel.floor_hex18 as an area, floor_descent = kit.floor_descent, sections_gap_um / sections_min_mm2 = sections.hexagon_gap_um / hexagon_min_mm2. Stays in code: LATTICE_TOL 0.25 (measured pitch vs the declared lattice, PHYSICAL), the pitch / 4 hex-row join (PHYSICAL), three seeds and two peel draws (the protocol), thin.seed 0 and home.chunk 250 (not gates: a null seed and the float summation chunk), home.rho_check true (an integrity check, on unless a run switches it off).",
+ "a23_specific": {
+  "value": true,
+  "provenance": "RULING: Amendment 23 item 1 frozen 2026-10-06 ('on for new runs'); not part of presence rule v1, ruling on its place there pending",
+  "source": "cartoagent_lite/tissue_domains.py:148 (A23_DEFAULTS specific)"
+ },
+ "a23_enrichment_remainder": {
+  "value": false,
+  "provenance": "DRAFT: Amendment 23 item 2 off by default; with item 1 on this gives neither run Amendment 23 defines, and the defaults await the user's ruling (dry-run warns)",
+  "source": "cartoagent_lite/tissue_domains.py:148 (A23_DEFAULTS enrichment_remainder)"
+ },
+ "a23_molecules_report": {
+  "value": false,
+  "provenance": "CONVENTION: Amendment 23 item 3 is report-only (thin_units_extra.tsv / fragment_pools_extra.tsv); off by default",
+  "source": "cartoagent_lite/tissue_domains.py:148 (A23_DEFAULTS molecules_report)"
+ },
+ "a24_exact": {
+  "value": true,
+  "provenance": "RULING: Amendment 24a frozen 2026-10-06 on user approval (PROVENANCE row 421); acts only with a23 specific",
+  "source": "cartoagent_lite/tissue_domains.py:150 (A24_DEFAULTS exact)"
+ },
+ "presence_rule": {
+  "value": "3x",
+  "provenance": "DRAFT: the orchestrator stays on the pre-v1 record ('3x', legacy GENUINE) until the all-pairs census is re-piloted on the cluster (memory / time unmeasured); 'v1' opts in",
+  "source": "cartoagent_lite/tissue_domains.py:160 (PRESENCE_RULE_DEFAULT)"
+ },
+ "descended_kit_proceed": {
+  "value": false,
+  "provenance": "DRAFT: a descended kit (floor_rung > 0) stops before the peel until the user rules on the descent amendment",
+  "source": "cartoagent_lite/tissue_domains.py:161 (FLAG_DEFAULTS descended_kit_proceed)"
+ },
+ "kit_nn_run_wide": {
+  "value": false,
+  "provenance": "RULING: the gap rule's nearest neighbour is searched within each domain's section (Amendment 23 item 6, user ruling 'Within-section NN'); run-wide only for one specimen's serial sections",
+  "source": "cartoagent_lite/tissue_domains.py:161 (FLAG_DEFAULTS kit_nn_run_wide)"
+ },
+ "home_large_domains": {
+  "value": true,
+  "provenance": "DRAFT: every coarse domain becomes its program's large domain (L<f> beds; rescued = a coarse family); no ruling or calibration cited (comment at tissue_domains.py:918)",
+  "source": "cartoagent_lite/tissue_domains.py:276 (home.large_domains)"
+ },
+ "thin_n_null": {
+  "value": 20,
+  "provenance": "DRAFT: 20 draws of each thin-tier null (example config and thin.sbatch); none stated beyond that",
+  "source": "cartoagent_lite/tissue_domains.py:269 (thin.n_null)"
+ }
+}

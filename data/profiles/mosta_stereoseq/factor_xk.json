@@ -1,0 +1,18 @@
+{
+  "_provenance": "authored 2026-10-27 for the generalizable-gates sweep (docs/profiles.md). MOSTA has no factor-vetting run and no registry catalog in data/catalogs.json, so 'catalog' and the --validate pins (canonical_model, canonical_others, eff_genes_drift_tol) are NOT declared: a MOSTA xk run must pass --catalog/--others and --validate refuses. The band edges and the empty-slot fraction are the pup values, declared as inherited and unvalidated.",
+  "xk_stable_min": {
+    "value": 0.6,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA (pup t18-f192 xk-vs-recovery calibration)",
+    "source": "data/profiles/pup_xenium5k/factor_xk.json; scripts/factor_vet_driver.py:91"
+  },
+  "xk_low_max": {
+    "value": 0.3,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA (pup t18-f192 xk-vs-recovery calibration)",
+    "source": "data/profiles/pup_xenium5k/factor_xk.json; scripts/factor_vet_driver.py:93"
+  },
+  "empty_slot_frac": {
+    "value": 0.9,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA (relative to panel size)",
+    "source": "scripts/factor_xk.py:191"
+  }
+}

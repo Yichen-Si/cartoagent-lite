@@ -1,0 +1,9 @@
+{
+  "_provenance": "generalizable-gates sweep 2026-10-27 (io_ui group): the dataset value cartoagent_lite/stepview.py defaulted silently before the sweep (docs/gate_audit_1027.tsv row 121). stepview also reads qc_checks.program_cos_min (options.cos_min when the manifest omits it; row 18) and qc_checks.seeds_min (row 123) from this profile: the same program-match bar and seed count qc_checks uses (one definition).",
+  "units_per_um": {
+    "value": 1.0,
+    "provenance": "DECLARED: Xenium coordinates are in um (1 coordinate unit per um); was stepview's silent default 1.0",
+    "source": "cartoagent_lite/stepview.py:133 (manifest units_per_um default) and :208 (arm config default) before the sweep; docs/gate_audit_1027.tsv row 121",
+    "note": "used only when a manifest dataset entry or an arm config omits units_per_um; it scales the join tolerance lattice_um x units_per_um / 4"
+  }
+}

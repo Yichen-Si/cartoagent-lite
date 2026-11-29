@@ -1,0 +1,73 @@
+{
+ "_comment": "cartoagent_lite.kit (the tier-1 domain kit) gate values for the Xenium Prime 5K P1 pup. Moved verbatim from cartoagent_lite/kit.py (generalizable-gates sweep 2026-10-27, docs/gate_audit_1027.tsv rows for cartoagent_lite/kit.py). Stays in code (PHYSICAL lattice geometry, the same on every dataset): the 1.6 x pitch component link (first ring of a hexagonal lattice), the 0.6 x pitch hex-row -> results-row join, the hexagon area 280.6 um^2 at 18 um ((sqrt 3 / 2) 18^2 = 280.59, rounded as the kit of record used it). UI only: the top-6 genes of classes.tsv and the 1 % class log line.",
+ "k_dom": {
+  "value": 24,
+  "provenance": "TUNED: K = 24 domain model, ARI-selected on the Xenium P1 pup against 14 hand-drawn organ ROIs (docs/domain_partition.md); not re-selected on other datasets",
+  "source": "cartoagent_lite/kit.py:64 (KDOM)"
+ },
+ "smooth_iters": {
+  "value": 10,
+  "provenance": "TUNED: 6-NN majority-vote iterations, ARI-selected s = 10 with K = 24 on the Xenium P1 pup (docs/domain_partition.md)",
+  "source": "cartoagent_lite/kit.py:64 (ITERS)"
+ },
+ "smooth_ladder": {
+  "value": [0, 2, 5, 10, 20],
+  "provenance": "DRAFT: report-only smoothing ladder written to kit_report.txt (sweep_iters*_floor* lines); nothing is gated on it",
+  "source": "cartoagent_lite/kit.py:65 (SMOOTH_ITERS)"
+ },
+ "floor_sweep": {
+  "value": [50, 100, 200, 400],
+  "provenance": "DRAFT: report-only floor ladder (floor swept {50,100,200,400}); nothing is gated on it",
+  "source": "cartoagent_lite/kit.py:66 (FLOOR_SWEEP)"
+ },
+ "knee_frac": {
+  "value": 0.90,
+  "provenance": "DRAFT: knee diagnostic at 90 % cumulative component size, written to kit_report.txt only (descriptive, not a gate)",
+  "source": "cartoagent_lite/kit.py:425"
+ },
+ "area_floor_hex18": {
+  "value": 200,
+  "provenance": "INHERITED: the pup's 200-hexagon domain floor at the 18 um lattice (generalizable_gates.md G7), frozen in the original analysis; the kit's area floor = this x 280.6 um^2 = 56,120 um^2. Size-dependent; not calibrated on any other section size",
+  "source": "cartoagent_lite/kit.py:67-69 (PUP_FLOOR, AREA_FLOOR)"
+ },
+ "area_floor_min_hex": {
+  "value": 20,
+  "provenance": "DRAFT: the floor never drops under 20 hexagons whatever the lattice; no source stated",
+  "source": "cartoagent_lite/kit.py:121 (area_floor)"
+ },
+ "floor_rungs": {
+  "value": [1, 2, 4],
+  "provenance": "DRAFT: floor descent divisors (the pup's 200/100/50 ladder); PENDING the user's rulings and three amendments (PROVENANCE row 423)",
+  "source": "cartoagent_lite/kit.py:71 (FLOOR_RUNGS)"
+ },
+ "floor_descent": {
+  "value": true,
+  "provenance": "DRAFT: floor descent on by default in build and the CLI (--no-floor-descent turns it off); PENDING the user's ruling (PROVENANCE row 423)",
+  "source": "cartoagent_lite/kit.py:376 (build floor_descent=True)"
+ },
+ "band": {
+  "value": [0.50, 0.999],
+  "provenance": "INHERITED: the gap rule's search band on nearest-neighbour sqrt-cosine, frozen in the kit preregistration (set on the pup)",
+  "source": "cartoagent_lite/kit.py:147, 181"
+ },
+ "band_min": {
+  "value": 20,
+  "provenance": "INHERITED: gap_rule's own precondition (fewer domains in the band -> NO-CLEAN-CUT), frozen in the kit preregistration (PROVENANCE row 423)",
+  "source": "cartoagent_lite/kit.py:70 (BAND_MIN)"
+ },
+ "gap_sides_frac": {
+  "value": 0.05,
+  "provenance": "INHERITED: >= 5 % of domains on each side of the gap, frozen in the kit preregistration ('Not changed: ... the 5 % sides rule')",
+  "source": "cartoagent_lite/kit.py:188"
+ },
+ "gap_ratio": {
+  "value": 5.0,
+  "provenance": "INHERITED: the largest admissible gap must be >= 5 x the median positive gap (kit preregistration Amendment 1, which retired the absolute 0.01 bar as a knife-edge on the pup); no derivation of 5x",
+  "source": "cartoagent_lite/kit.py:193"
+ },
+ "seed_unstable_ari": {
+  "value": 0.5,
+  "provenance": "DRAFT: G2 seed-stability label (log only: '** SEED-UNSTABLE **' when ARI(s1, sk) < 0.5), ported from the kit preregistration heredoc; no source for 0.5",
+  "source": "cartoagent_lite/kit.py:447"
+ }
+}

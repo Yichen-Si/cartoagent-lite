@@ -1,0 +1,193 @@
+factor	verdict	verified_alias	current_alias	overturned	source
+0	RELIABLE-PROGRAM	H19-Igf2-ImprintedLocusProgram	Imprinted-growthmetabolic	0	s2
+1	RELIABLE-PROGRAM	Igf2-high PerinatalInterstitialFibroblast	Fibroblast	0	s2
+2	RELIABLE-PROGRAM	FastTwitch-Myh1-Myofiber	SkeletalMuscleCell	0	s2
+3	RELIABLE-PROGRAM	AmbientBroadNuclearTranscript-Background (NOT a cell type)	RNAprocessingChromatinAccessibility	0	s2
+4	RELIABLE-PROGRAM	FibrillarCollagenI-DenseConnectiveTissueMatrix (tendon/perichondrium-biased)	CollagenousMatrixProgram	0	s2
+5	RELIABLE-PROGRAM	DermalFibroblast (Lum/Thbs2/Osr2/Tgfbr3) — reticular-vs-papillary UNRESOLVED	Fibroblast	1	s2
+6	RELIABLE-PROGRAM	EmbryonicMesenchyme-Igf2high (regional identity UNVERIFIED)	CraniofacialMesenchyme	0	s2
+7	RELIABLE-PROGRAM	Col6-high InterstitialFibroblast (basement-membrane associated)	MesenchymalCell	0	s2
+8	RELIABLE-PROGRAM	FetalNeonatalHepatocyte (Afp-high)	Hepatocyte	0	s2
+9	RELIABLE-PROGRAM	GlycolyticMetabolic-MyofiberProgram	SkeletalMuscleCell	0	s2
+10	RELIABLE-PROGRAM	ImmatureAxonogenicNeuron-Dpysl3high (brain; subtype/lineage UNRESOLVED)	ExcitatoryNeuron	1	s2
+11	RELIABLE-PROGRAM	Lepr+Lox ReticularFibroblast (dermal-dominant; marrow-stromal/CAR-like only conditionally)	Fibroblast	1	s2
+12	RELIABLE-PROGRAM	Chaperonin(CCT)-RNAprocessing AnabolicBiosynthesisProgram (haematopoietic-proliferative)	ChromatinNuclearMaintenance	1	s2
+13	RELIABLE-PROGRAM	PulmonaryCapillaryEndothelium (Epas1/Acvrl1/Calcrl/Bmpr2)	Epas1-HypoxicEndothelium	1	s2
+14	RELIABLE-PROGRAM	Wnt-active(Axin2/Wls) PapillaryDermalFibroblast	Twist-PeriostealProgenitor	0	s2
+15	RELIABLE-PROGRAM	PerinatalMyosin(Myh8) ImmatureMyofiber	FastTwitchSkeletalMuscle	0	s2
+16	RELIABLE-PROGRAM	SlowOxidativeMyofiber (Casq2/Slc2a4)	SlowTwitchOxidativeSkeletalMuscle	0	s2
+17	RELIABLE-PROGRAM	PanNeuronal-GproteinSignalingProgram (Uchl1/Gnao1)	Neuron	0	s2
+18	RELIABLE-PROGRAM	Perichondrium/Periosteum (Gdf10/Ogn/Prrx1)	Perichondrial	0	s2
+19	RELIABLE-PROGRAM	Microfibrillar/ElasticFiberFibroblast (Fbn1/Mfap5/Eln/Loxl1)	Fibroblast	0	s2
+20	RELIABLE-PROGRAM	SynapticAssembly/AxonalTransportNeuron (Vamp2/Dlg4/Kif5c)	Neuron	0	s2
+21	RELIABLE-PROGRAM	AngiogenicCapillaryEndothelium (Col4a1/2-Fscn1)	CapillaryTipEndothelium	0	s2
+22	RELIABLE-PROGRAM	S-phase (DNA replication)	S-phase	1	s2
+23	RELIABLE-PROGRAM	Myogenin+ NascentMyotube (Actc1/Myog/Rapsn)	Myocyte	0	s2
+24	RELIABLE-PROGRAM	MyelinatingSchwannCell	SchwannCell	0	s2
+25	RELIABLE-PROGRAM	BrownAdipocyte(Ucp1/Cidea thermogenic)	BrownAdipocyte	0	s2
+26	RELIABLE-PROGRAM	BasalKeratinocyte-Trp63Progenitor	Keratinocyte	0	s2
+27	RELIABLE-PROGRAM	TerminalErythroblast	Erythrocyte	0	s2
+28	RELIABLE-PROGRAM	MyogenicProgenitor(Myf5/MyoD, Cdkn1c-high)	SatelliteCell	0	s2
+29	RELIABLE-PROGRAM	Cd36-LipidTransportingCapillaryEndothelium	LipidTransportingCapillaryEndothelium(adiposeEnriched)	0	s2
+30	RELIABLE-PROGRAM			0	default-upheld
+31	RELIABLE-PROGRAM	BasalKeratinocyte-Desmosome/HemidesmosomeAdhesion	**TuftCell**	0	s2
+32	RELIABLE-PROGRAM	Anxa2-CorticalActin/MembraneRemodelingProgram	CytoskeletalRemodeling	0	s2
+33	RELIABLE-PROGRAM	HairGerm/Matrix-ShhProgenitor	HairFollicleCell	0	s2
+34	RELIABLE-PROGRAM	NewbornNeuron-AxonOutgrowth	Neuron	0	s2
+35	RELIABLE-PROGRAM	Sox4/Sox11-Neuroblast(immature neuron)	GlutamatergicNeuron	0	s2
+36	RELIABLE-PROGRAM	Caveolar-MembraneTransportProgram(endothelium-biased)	CapillaryCaveolarTransportProgram	0	s2
+37	RELIABLE-PROGRAM	DiffuseInterstitialMesenchyme(low-information; do not over-read)	MesenchymalCell	0	s2
+38	RELIABLE-PROGRAM	MaturingNeuron-AxonalCytoskeleton(F34/F38 band)	ProjectionNeuron	1	s2
+39	RELIABLE-PROGRAM	Myofiber-TriadEC-CouplingProgram(Trdn/Ryr1/Casq1)	SkeletalMuscleCell	0	s2
+40	RELIABLE-PROGRAM	PulmonaryMesenchyme(Tbx4/Tbx5/Gata5)	Tbx-MesodermalPatterning	0	s2
+41	RELIABLE-PROGRAM	Plvap+FenestratedSinusoidalEndothelium	PlvapFenestratedSinusoidalEndothelial	0	s2
+42	RELIABLE-PROGRAM	Pericyte/MuralCell(Pdgfrb/Kcnj8/Notch3)	PerivascularBasementMembrane	0	s2
+43	RELIABLE-PROGRAM	Adipocyte-NuclearReceptorLipidProgram(Rxrb/Nr1h2/Ppargc1b/Ebf2)	MetabolicLipidProgram	0	s2
+44	RELIABLE-PROGRAM	CartilageECMBiosynthesis(Sox9/Fgfr3 resting-proliferative)	CartilageECMBiosynthesis	0	s2
+45	RELIABLE-PROGRAM	ElasticArterialWall(arterialEC+SMC, mixed unit)	VascularSmoothMuscleCell	0	s2
+46	RELIABLE-PROGRAM	MatureEndothelium(pan-vascular, mild venous tilt: Ephb4)	MatureEndotheliumVenousBiased	1	s2
+47	RELIABLE-PROGRAM			0	default-upheld
+48	RELIABLE-PROGRAM	MyeloidInnateImmuneSignaling(Myd88-IRF5)	MyeloidLineageProgram	0	s2
+49	RELIABLE-PROGRAM	MatureOsteoblastBoneMatrix(Bglap-Ibsp-Sp7)	BoneMatrixDepositionProgram	1	s2
+50	RELIABLE-PROGRAM			0	default-upheld
+51	RELIABLE-PROGRAM	Adipocyte-Lipolysis-FattyAcidOxidation	Adipocyte	1	s2
+52	RELIABLE-PROGRAM	Gata3-NotchKeratinocyteDifferentiation(suprabasal+follicular)	Keratinocyte	1	s2
+53	RELIABLE-PROGRAM	NeutrophilGranulocyteProgram	NeutrophilOxidativeBurst	0	s2
+54	RELIABLE-PROGRAM	ErythroidNuclear-ChromatinMachinery(Gfi1b-Ldb1)	Erythrocyte	1	s2
+55	RELIABLE-PROGRAM	RenalStromal-IntermediateMesenchyme(Nr2f2-Aldh1a2-Pax2)	IntermediateMesoderm	1	s2
+56	RELIABLE-PROGRAM	PostmitoticCorticalProjectionNeuron(Pou3f3-Rbfox3)	Neuron	0	s2
+57	RELIABLE-PROGRAM			0	default-upheld
+58	RELIABLE-PROGRAM	EpidermalFollicularSignalingNiche(Gja1-Cxcl14)	Cxcl14-GapJunctionSignaling	0	s2
+59	RELIABLE-PROGRAM	Epcam-Cdh1-EpithelialIdentity(focal,unresolved-epithelium)	Cd24a-EpithelialSurfaceProgram	1	s2
+60	RELIABLE-PROGRAM	ReplicationDependentHistone-ChromatinAssembly(S-phase-coupled)	**M-phase**	1	s2
+61	RELIABLE-PROGRAM	Desmin-highImmatureSkeletalMyotube	**Cardiomyocyte**	1	s2
+62	RELIABLE-PROGRAM			0	default-upheld
+63	RELIABLE-PROGRAM	PosteriorHoxCaudalMesenchyme(Hoxa10/11-Meis1-Gdnf)	MesenchymalCell	0	s2
+64	RELIABLE-PROGRAM	NeuralBiasedHousekeepingProgram(do-not-anchor)	Neuron	1	s2
+65	RELIABLE-PROGRAM			0	default-upheld
+66	RELIABLE-PROGRAM	NeuromuscularJunction-AChRProgram(Chrna1-Chrnd-Chrng-Ache)	SkeletalMuscleCell	1	s2
+67	RELIABLE-PROGRAM	AlveolarType2Cell-SurfactantLamellarBody(Abca3-Lamp3)	SecretoryVesicle-LysosomalExocytosis	0	s2
+68	RELIABLE-PROGRAM	LensFiber-Cryab/Mip-Differentiating	LensFiberCell	1	s2
+69	RELIABLE-PROGRAM	CornifiedGranularKeratinocyte(Dsg1a-Evpl-Klf4)	Keratinocyte	0	s2
+70	RELIABLE-PROGRAM	MatureWhiteAdipocyte(Adipoq-Lpl-Slc7a10)	Adipocyte	1	s2
+71	RELIABLE-PROGRAM	Slc17a7-GlutamatergicSynapticProgram	GlutamatergicNeuron	0	s2
+72	RELIABLE-PROGRAM	PanEpithelialAssociatedProgram	Meis-HoxCofactorPatterning	1	s2
+73	RELIABLE-PROGRAM			0	default-upheld
+74	RELIABLE-PROGRAM	BLymphopoiesis-DevelopingBCell	BCell	1	s2
+75	RELIABLE-PROGRAM	VisceralSmoothMuscle-Muscularis	SmoothMuscleCell	1	s2
+76	RELIABLE-PROGRAM	FastOxidativeMyofiber-Myh2	SkeletalMuscleCell	0	s2
+77	RELIABLE-PROGRAM			0	default-upheld
+78	RELIABLE-PROGRAM	AT1AlveolarBarrier-VegfaCol4	AT1Cell	0	s2
+79	RELIABLE-PROGRAM	AirwayTubularEpithelium-BarrierDetox	**CiliatedCell**	1	s2
+80	RELIABLE-PROGRAM	RetinalAmacrine-HorizontalInterneuron	RetinalNeuron	0	s2
+81	RELIABLE-PROGRAM	DermalPapilla-ShhResponsiveCondensate	HedgehogSignalingResponse	0	s2
+82	RELIABLE-PROGRAM	Erythroblast-TerminalMembraneSkeleton	Erythrocyte	0	s2
+83	RELIABLE-PROGRAM	Eya1-Tbx18-PeriskeletalMesenchyme	**CartilageMatrixCol9**	1	s2
+84	RELIABLE-PROGRAM	OxPhos-FattyAcidOxidationProgram	**Hepatocyte**	1	s2
+85	RELIABLE-PROGRAM	Ctnnb1-Zeb1-SignalingScaffoldProgram	Zeb1-TranscriptionalRegulation	1	s2
+86	RELIABLE-PROGRAM	SlowTypeIMyofiber-Myh7-Myl2	**Cardiomyocyte**	0	s2
+87	RELIABLE-PROGRAM	MyofiberBasalLamina-SatelliteNiche	SatelliteCell	0	s2
+88	RELIABLE-PROGRAM			0	default-upheld
+89	RELIABLE-PROGRAM	HairFollicle-IRSDifferentiation	HairFollicleCell	1	s2
+90	RELIABLE-PROGRAM	HepaticStellate-PortalFibroblast	**Hepatocyte**	0	s2
+91	RELIABLE-PROGRAM	RadialGlia-AstroglialProgenitor	Astrocyte	0	s2
+92	RELIABLE-PROGRAM	NephricLineage-HoxPositionalIdentity	HoxB-PosteriorPositionalCode	0	s2
+93	RELIABLE-PROGRAM	PeripheralNerve-SchwannCellPrecursor	NeuralCrest-GlialProgram	1	s2
+94	RELIABLE-PROGRAM			0	default-upheld
+95	RELIABLE-PROGRAM			0	default-upheld
+96	RELIABLE-PROGRAM	Tgfb3-Thbs4 MesenchymalProgenitor (TF/receptor layer of F4's collagen factory; perichondrial/fibrous)	ScleraxisTendon-MesenchymalProgenitor	1	s2
+97	UNCERTAIN	Lif-high LowComplexityResidual (abdominal viscera; NOT trophoblast)	**Trophoblast**	0	s2
+98	RELIABLE-PROGRAM	BloodBrainBarrierEndothelium (Slc2a1/Mfsd2a; Zic1+ meningeal admixture)	BrainEndothelialCell	0	s2
+99	RELIABLE-PROGRAM	OligodendrocytePrecursorCell (Olig1/2-Pdgfra-Cspg5)	Pdgfra-ProgenitorIdentity	0	s2
+100	RELIABLE-PROGRAM	Matn1-Peg3 Resting/ProliferativeCartilageMatrix	RestingZoneECMProgram	0	s2
+101	RELIABLE-PROGRAM	IntestinalEpithelialIdentity (Cdx1/Hnf4a/Vil1/Gpa33)	Enterocyte	0	s2
+102	RELIABLE-PROGRAM	NonCanonicalNFkB LymphoidOrganizerAxis (RANK/LTbR; COJ niche)	RANKL-NFkB-SignalingAxis	0	s2
+103	RELIABLE-PROGRAM	Melanocyte-MelanosomeBiogenesis (follicular-dominant)	Melanocyte	0	s2
+104	RELIABLE-PROGRAM	TCell-TCRSignaling (Tcf7/Lat/Lcp2; subtype unresolved)	CD8+TCell	0	s2
+105	UNCERTAIN	Lif-high LowComplexityResidual (paired with F97; NOT germ cell)	**GermCell**	0	s2
+106	RELIABLE-PROGRAM	PhotoreceptorPrecursor (Crx+; connecting-cilium/IFT machinery)	Photoreceptor	0	s2
+107	RELIABLE-PROGRAM	Sebocyte-DeNovoLipogenesis (Fasn/Acaca/Hmgcr/Krt79)	Sebocyte	0	s2
+108	RELIABLE-PROGRAM	MediumSpinyNeuron-Immature (Tshz1/Pbx3/Pde1b/Rxrg)	MediumSpinyNeuron	0	s2
+109	RELIABLE-PROGRAM	GABAergicInterneuron (Dlx5/Arx/Gad2/Erbb4; migratory)	GABAergicNeuron	0	s2
+110	RELIABLE-PROGRAM	RetinalNeurogenicTransition (Ccnd1/Prdm13/Sncg; retina-restricted)	Neuroblast	1	s2
+111	RELIABLE-PROGRAM	Myh9/Thbs1 IntegrinActomyosinAdhesion (Mpl+, MK/platelet-biased; MK markers lift-only, identity unconfirmed)	Thbs1-ThrombospondinECMSignaling	1	s2
+112	RELIABLE-PROGRAM	Keratinocyte VesicleTrafficking/UbiquitinProteostasis (Rab7/Furin/Cul3/Itch; F69 partner)	Keratinocyte	1	s2
+113	RELIABLE-PROGRAM			0	default-upheld
+114	RELIABLE-PROGRAM	AbsorptiveEnterocyte-LipidUptake/FcRn (Apoa4/Mttp/Fcgrt)	Enterocyte	0	s2
+115	RELIABLE-PROGRAM	SalivaryAcinarCell-SecretoryProgram (Smgc/Rab3d/Sec61a1)	SalivaryAcinarCell	0	s2
+116	RELIABLE-PROGRAM	Osteocyte-Dmp1/Sost MineralizationProgram	OsteocyteMineralizationProgram	0	s2
+117	REAL-BUT-UNSTABLE	Ccn1/Egr1 Mechano-ImmediateEarlyResponse (YAP-TAZ axis; F129 partner)	HoxAB-ImmediateEarlyResponse	0	s3+s2
+118	RELIABLE-PROGRAM	Osteoclast-BoneResorption (Nfatc1/Ctsk/Acp5/V-ATPase)	MatrixResorptionProgram	0	s2
+119	REAL-BUT-UNSTABLE	RenalTubularEpithelium (proximal-biased; Ezr/Rdx/Casr — NOT RPE)	**RetinalPigmentEpithelium**	0	s3+s2
+120	UNCERTAIN	Unresolved-DiffuseFactor(Ruvbl2/Pcm1/Rab28)	CiliaHedgehogSignaling	1	s2
+121	REAL-BUT-UNSTABLE	Cxcl12-Kitl-PerivascularStromalNiche	**EpithelialCell**	1	s3+s2
+122	RELIABLE-PROGRAM	Lhx6-MGE-GABAergicInterneuron	SstNeuron	0	s2
+123	REAL-BUT-UNSTABLE	Crygd-LensCrystallinShard	LensFiberCell	0	s3+s2
+124	RELIABLE-PROGRAM	TypeI-InterferonResponse(ISG)Program	IFNResponsiveCell	0	s2
+125	RELIABLE-PROGRAM	Bmp2-HairFollicleDifferentiation(IRS/precortex)	HairFollicleCell	0	s2
+126	RELIABLE-PROGRAM	Ptch1/Wnt2b-IntestinalSubepithelialMesenchyme	**GermCell**	1	s2
+127	RELIABLE-PROGRAM	NKCell (gloss: NK/ILC1-CytotoxicLymphoid, Id2/Gzma)	NKCell	0	s2
+128	REAL-BUT-UNSTABLE	Mafb-LXR/RXR-ScavengerMacrophage(Kupffer-like)	KupfferCell	0	s3+s2
+129	REAL-BUT-UNSTABLE	CCN2-YAP/TAZ-MechanotransductionProgram	CCN2-HypertrophicSignaling	0	s3+s2
+130	UNCERTAIN	Unresolved-Otic?(Kcnq1/Slc12a2/Esrrb/Hmx2+Cfap45/Ttll6/Agr3)	**AdrenalCorticalCell**	1	s2
+131	UNCERTAIN	Pou4f3/Slc40a1-SingleGeneShard(gut-skin-liver, identity unresolved)	Keratinocyte	1	s2
+132	REAL-BUT-UNSTABLE	Myh4-FastIIbGlycolyticMyofiber	SkeletalMuscleCell	0	s3+s2
+133	REAL-BUT-UNSTABLE	DistalConvoluted-ConnectingTubule(DCT/CNT)	DistalConvolutedTubuleCell	0	s3+s2
+134	REAL-BUT-UNSTABLE	Stmn2-AxonOutgrowth/NeuriteProgram	**Mesoderm**	0	s3+s2
+135	REAL-BUT-UNSTABLE	CCL-ChemokineInflammatoryMyeloidActivation	Macrophage	1	s3+s2
+136	REAL-BUT-UNSTABLE	Complement-AcutePhaseProgram(C4b/Cfb/Serpina3n)	Leukocyte	0	s3+s2
+137	NOISE	Unassigned-LowMassResidual		0	s4
+138	NOISE	Unassigned-LowMassResidual		0	s4
+139	NOISE	Unassigned-LowMassResidual		0	s4
+140	NOISE	Unassigned-LowMassResidual		0	s4
+141	NOISE	Unassigned-LowMassResidual		0	s4
+142	NOISE	Unassigned-LowMassResidual		0	s4
+143	NOISE	Unassigned-LowMassResidual		0	s4
+144	NOISE	Noise-LowMassResidual(<gene> spike)		0	s4
+145	NOISE	Noise-LowMassResidual(<gene> spike)		0	s4
+146	NOISE	Noise-LowMassResidual(<gene> spike)		0	s4
+147	NOISE	Noise-LowMassResidual(<gene> spike)		0	s4
+148	NOISE	Noise-LowMassResidual(<gene> spike)		0	s4
+149	NOISE	Noise-LowMassResidual(<gene> spike)		0	s4
+150	NOISE	Noise-DiffuseMultiOrganResidual		1	s4
+151	NOISE	Noise-LowMassResidual(<gene> spike)		0	s4
+152	REAL-BUT-UNSTABLE	Apln-TipCell-SproutingAngiogenesis (GP/COJ role NOT established)	Neuron	1	s3+s2
+153	REAL-BUT-UNSTABLE	EnteroendocrineHormoneCell(Sct/Nts)	**GermCell**	0	s3+s2
+154	NOISE	Noise-LowMassResidual(...) / AmbientResidual-DiffuseMultiOrgan (F163)		0	s4
+155	NOISE	Noise-LowMassResidual(...) / AmbientResidual-DiffuseMultiOrgan (F163)		0	s4
+156	UNCERTAIN	UncertainLowMass-GutEndocrineTrace(Gcg/Sct)	**SertoliCell**	0	s2
+157	NOISE	Noise-LowMassResidual(...) / AmbientResidual-DiffuseMultiOrgan (F163)		0	s4
+158	UNCERTAIN	UncertainLowMass-DermalFibroblastAssociated(Vegfc/Lgr5)	**Trophoblast**	0	s2
+159	NOISE	Noise-LowMassResidual(...) / AmbientResidual-DiffuseMultiOrgan (F163)		0	s4
+160	NOISE	Noise-LowMassResidual(...) / AmbientResidual-DiffuseMultiOrgan (F163)		0	s4
+161	NOISE	Noise-LowMassResidual(...) / AmbientResidual-DiffuseMultiOrgan (F163)		0	s4
+162	UNCERTAIN	UncertainLowMass-SkeletalMuscleAssociated(Rtn2/Ptprn2)	Neuron	1	s2
+163	NOISE	Noise-LowMassResidual(...) / AmbientResidual-DiffuseMultiOrgan (F163)		0	s4
+164	REAL-BUT-UNSTABLE	EpidermalAdnexalAssociated-Residual(Nrg1)	SensoryNeuron	1	s3+s2
+165	NOISE	Noise-LowMassResidual(...) / AmbientResidual-DiffuseMultiOrgan (F163)		0	s4
+166	UNCERTAIN	UncertainLowMass-DesmosomalKeratinocyteTrace(Dsc3)	**Gonadotrope**	0	s2
+167	NOISE	Noise-LowMassResidual(...) / AmbientResidual-DiffuseMultiOrgan (F163)		0	s4
+168	UNCERTAIN	Rfx2-CiliaryRetinalGeneModule(unlocalized)	Photoreceptor	1	s2
+169	REAL-BUT-UNSTABLE	Prdm1-EpithelialDifferentiationProgram(skin+gut)	Keratinocyte	1	s3+s2
+170	NOISE	Residual-OrphanGeneSink(Dsg1b/Mapk8ip2)		1	s4
+171	NOISE	Residual-Orphan[Neuronal]GeneSink(...)		0	s4
+172	NOISE	Residual-Orphan[Neuronal]GeneSink(...)		0	s4
+173	REAL-BUT-UNSTABLE	Ina-Brsk2-NeurofilamentAxonogenesisProgram	Neuron	0	s3+s2
+174	NOISE	Residual-Orphan[Neuronal]GeneSink(...)		0	s4
+175	NOISE	Residual-Orphan[Neuronal]GeneSink(...)		0	s4
+176	NOISE	Residual-Orphan[Neuronal]GeneSink(...)		0	s4
+177	NOISE	Residual-Orphan[Neuronal]GeneSink(...)		0	s4
+178	NOISE	Residual-Orphan[Neuronal]GeneSink(...)		0	s4
+179	REAL-BUT-UNSTABLE	Msln-Upk1b SerosalMesothelium (unstable sub-partition of F95)	MesothelialCell	0	s3+s2
+180	UNCERTAIN	Slc18a2-CatecholaminergicPeripheralNeuronResidual	SympatheticNeuron	1	s2
+181	UNCERTAIN	Alk-Gpr20-GutWallNeuralResidual	Neuron	1	s2
+182	UNCERTAIN	Ccl19-LymphoidOrganizerResidual	**BCell**	0	s2
+183	REAL-BUT-UNSTABLE	Gabrg2-NeuronalResidual (real biology, unstable container)	Neuron	0	s3+s2
+184	UNCERTAIN	Klrb1c-NKMarkerResidual	NKCell	0	s2
+185	NOISE	Residual-OrphanGeneSink(Nr5a2/Ccna1)		0	s4
+186	NOISE	EMPTY-UninstantiatedFactorSlot		0	s4
+187	NOISE	EMPTY-UninstantiatedFactorSlot		0	s4
+188	NOISE	EMPTY-UninstantiatedFactorSlot		0	s4
+189	NOISE	EMPTY-UninstantiatedFactorSlot		0	s4
+190	NOISE	EMPTY-UninstantiatedFactorSlot		0	s4
+191	NOISE	EMPTY-UninstantiatedFactorSlot		0	s4

@@ -1,0 +1,21 @@
+{
+  "_provenance": "generalizable-gates sweep 2026-10-27 (io_ui group): the values cartoagent_lite/annotview.py carried as module constants before the sweep, moved verbatim (user ruling 'profile, not default'; docs/gate_audit_1027.tsv rows annotview.py:91, 92, 93). annotview also reads tree_regions.missing_max / align_min / align_refuse from this profile (the tree arm's own keys). Display counts (REGION_GENES 25, COMP_TOP 5, --k-top 12) stay in code: they decide how many items the page lists, not what is computed.",
+  "join_min": {
+    "value": 0.99,
+    "provenance": "DRAFT: author choice guarding the 'same hex build' invariant (a rows / assignment / large-domain file must land on the hex rows); fails loudly, not calibrated",
+    "source": "cartoagent_lite/annotview.py:91 (JOIN_MIN) before the sweep; docs/gate_audit_1027.tsv row 265",
+    "note": "used as the share of a file's rows that must join a hex row within pitch / 4, and the share of hex rows a region layer must cover"
+  },
+  "layer_min": {
+    "value": 0.5,
+    "provenance": "DRAFT: no calibration stated (comment only); pup peel draw 1 at bar 0.80 assigned 54 % of in-tissue hexagons, just above it",
+    "source": "cartoagent_lite/annotview.py:92 (LAYER_MIN) before the sweep; docs/gate_audit_1027.tsv row 113",
+    "note": "a region layer assigning fewer in-tissue hexagons refuses the build; the GATE line on stderr prints the layer's share"
+  },
+  "spec_share_min": {
+    "value": 0.0001,
+    "provenance": "DRAFT: no calibration stated (comment only); its meaning depends on panel size (uniform share 1/G = 2e-4 on this 5,010-gene panel)",
+    "source": "cartoagent_lite/annotview.py:93 (SPEC_SHARE_MIN) before the sweep; docs/gate_audit_1027.tsv row 114",
+    "note": "a gene enters a factor's / program's specific-gene list only with at least this share of it; written into the page's settings"
+  }
+}

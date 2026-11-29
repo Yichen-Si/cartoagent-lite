@@ -1,0 +1,10 @@
+{
+  "delta": {
+    "catalog_id": "cat-delta",
+    "zoom": 5,
+    "coordinate_frame": "EPSG:3857 (test fixture)",
+    "decode_ids": {
+      "delta-f2": {"decode_id": "delta-f2-p1-a1", "n_factors": 2}
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "t18": {
+    "catalog_id": "xenium-prime-mouse-pup-ffpe-v2-20251221",
+    "s3_base": "s3://cartostore/data/batch=2025_12/mouse-embryo-pup-collection/xenium-prime-mouse-pup-ffpe-v2-20251221",
+    "http_base": "https://cartostore.s3.amazonaws.com/data/batch=2025_12/mouse-embryo-pup-collection/xenium-prime-mouse-pup-ffpe-v2-20251221",
+    "zoom": 18,
+    "coordinate_frame": "EPSG:3857-style axes; 1 unit = 1 µm of tissue (the viewer displays as Web Mercator, but coordinates are the factor model's micrometre frame). All pmtiles geometry, ROI polygons, bboxes, and margins are in this frame.",
+    "decode_ids": {
+      "t18-f48": {"decode_id": "t18-f48-p18-a6", "n_factors": 48},
+      "t18-f96": {"decode_id": "t18-f96-p18-a6", "n_factors": 96},
+      "t18-f192": {"decode_id": "t18-f192-p18-a6", "n_factors": 192}
+    }
+  },
+  "t12": {
+    "catalog_id": "xenium-prime-mouse-pup-ffpe-t12-f384-20260227",
+    "s3_base": "s3://cartostore/data/batch=2025_12/xenium-public-dataset-collection/xenium-prime-mouse-pup-ffpe-t12-f384-20260227",
+    "http_base": "https://cartostore.s3.amazonaws.com/data/batch=2025_12/xenium-public-dataset-collection/xenium-prime-mouse-pup-ffpe-t12-f384-20260227",
+    "zoom": 18,
+    "coordinate_frame": "EPSG:3857-style axes; 1 unit = 1 µm of tissue (the viewer displays as Web Mercator, but coordinates are the factor model's micrometre frame). All pmtiles geometry, ROI polygons, bboxes, and margins are in this frame.",
+    "decode_ids": {
+      "t12-f96": {"decode_id": "t12-f96-p12-a6", "n_factors": 96},
+      "t12-f192": {"decode_id": "t12-f192-p12-a6", "n_factors": 192},
+      "t12-f384": {"decode_id": "t12-f384-p12-a6", "n_factors": 384}
+    }
+  },
+  "merged": {
+    "catalog_id": "xenium-prime-mouse-pup-ffpe-t12-t18-merged-20260315",
+    "s3_base": "s3://cartostore/data/batch=2025_12/xenium-public-dataset-collection/xenium-prime-mouse-pup-ffpe-t12-t18-merged-20260315",
+    "http_base": "https://cartostore.s3.amazonaws.com/data/batch=2025_12/xenium-public-dataset-collection/xenium-prime-mouse-pup-ffpe-t12-t18-merged-20260315",
+    "zoom": 18,
+    "coordinate_frame": "EPSG:3857-style axes; 1 unit = 1 µm of tissue (the viewer displays as Web Mercator, but coordinates are the factor model's micrometre frame). All pmtiles geometry, ROI polygons, bboxes, and margins are in this frame.",
+    "decode_ids": {
+      "t12-f96": {"decode_id": "t12-f96-p12-a6", "n_factors": 96},
+      "t12-f192": {"decode_id": "t12-f192-p12-a6", "n_factors": 192},
+      "t12-f384": {"decode_id": "t12-f384-p12-a6", "n_factors": 384},
+      "t18-f192": {"decode_id": "t18-f192-p18-a6", "n_factors": 192}
+    }
+  }
+}

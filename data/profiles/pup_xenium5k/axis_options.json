@@ -1,0 +1,20 @@
+{
+  "_provenance": "generalizable-gates sweep 2026-10-27: the dataset values of cartoagent_lite/axis_options.py, moved verbatim (user ruling 'profile, not default'; docs/gate_audit_1027.tsv rows axis_options.py:37, 111, 149, 173). The lattice pitch is _meta.lattice_um and the --sections auto glass rule is sections.hexagon_gap_um / hexagon_min_mm2 (both declared elsewhere in this profile), so they are not repeated here.",
+  "min_points": {
+    "value": 30,
+    "provenance": "DRAFT: set by the author (axis_options, PR #50); no origin stated",
+    "source": "cartoagent_lite/axis_options.py:37 (chains min_points=30); argparse --min-points",
+    "note": "a connected piece of the mask with fewer points gets no chain; an absolute point count whose area depends on the lattice pitch. The dropped pieces are now logged (GATE line on stderr)"
+  },
+  "links_um": {
+    "value": [200, 400, 600, 800],
+    "provenance": "DRAFT: the author's link distances for the mouse spine (P1 pup / embryo scale); options shown to a person who picks one",
+    "source": "cartoagent_lite/axis_options.py:173 (--links default '200,400,600,800')"
+  },
+  "um_per_unit": {
+    "value": 1.0,
+    "provenance": "DECLARED: pup coordinates are in micrometres (1 unit = 1 um)",
+    "source": "cartoagent_lite/axis_options.py:37, 111, 174 (um_per_unit=1.0 defaults; --um-per-unit)",
+    "note": "the former default; the region_shape README records the E18.5 embryo (0.5 um units) run under it, where every reported length was doubled (length_um = raw length x um_per_unit) and each link distance halved in um"
+  }
+}

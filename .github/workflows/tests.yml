@@ -1,0 +1,22 @@
+name: tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install numpy scipy matplotlib pandas
+      - name: python tests (each file is a standalone script)
+        run: |
+          set -eo pipefail
+          for t in tests/test_*.py; do echo "== $t"; python3 "$t" | tee -a test.log; done
+          # a dependency-gated test exits 0 with SKIP when numpy/scipy are missing; in CI that is a broken install
+          if grep -nE '^[[:space:]]*SKIP' test.log; then echo "tests skipped in CI" >&2; exit 1; fi
+      - name: js syntax
+        run: for f in js/*.js; do node --check "$f"; done

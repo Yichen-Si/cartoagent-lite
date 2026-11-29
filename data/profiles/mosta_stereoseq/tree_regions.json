@@ -1,0 +1,79 @@
+{
+  "_provenance": "authored 2026-10-27 (generalizable-gates sweep). The MOSTA tree arm ran cartoagent_lite.tree_route with the module defaults and --lam auto --target-classes N (or --lam L), so every value below is the pup default used unchanged on MOSTA; none was calibrated on Stereo-seq.",
+  "lams_logspace": {
+    "value": [1, 7, 19],
+    "provenance": "INHERITED: pup default, used unchanged on MOSTA (AMENDMENT_S lambda grid, generalizable_gates.md G6), not validated on MOSTA",
+    "source": "cartoagent_lite/tree_regions.py:68 (LAMS) before the sweep"
+  },
+  "min_region_um2": {
+    "value": 2500.0,
+    "provenance": "INHERITED: pup default, used unchanged on MOSTA, not validated on MOSTA",
+    "source": "cartoagent_lite/tree_regions.py:70 (MIN_REGION_UM2) before the sweep"
+  },
+  "maxreg": {
+    "value": 15000,
+    "provenance": "INHERITED: pup default, used unchanged on MOSTA (generalizable_gates.md G6b), not validated on MOSTA",
+    "source": "cartoagent_lite/tree_regions.py:71 (MAXREG) before the sweep"
+  },
+  "min_classes": {
+    "value": 40,
+    "provenance": "INHERITED: pup default, not validated on MOSTA; MOSTA runs pass --target-classes N (user ruling 2026-10-23), which does not read it",
+    "source": "cartoagent_lite/tree_regions.py:72 (MIN_CLASSES) before the sweep"
+  },
+  "min_section_rows": {
+    "value": 50,
+    "provenance": "INHERITED: pup default, used unchanged on MOSTA, not validated on MOSTA",
+    "source": "cartoagent_lite/tree_regions.py:74 (MIN_SECTION_ROWS) before the sweep"
+  },
+  "missing_max": {
+    "value": 0.01,
+    "provenance": "INHERITED: pup default, used unchanged on MOSTA, not validated on MOSTA",
+    "source": "cartoagent_lite/tree_regions.py:77 (MISSING_MAX) before the sweep"
+  },
+  "align_min": {
+    "value": 0.8,
+    "provenance": "INHERITED: pup default, used unchanged on MOSTA (generalizable_gates.md G4); descriptive only",
+    "source": "cartoagent_lite/tree_regions.py:84 (ALIGN_MIN) before the sweep"
+  },
+  "align_refuse": {
+    "value": 0.6,
+    "provenance": "INHERITED: pup default, used unchanged on MOSTA (generalizable_gates.md G4), not validated on MOSTA",
+    "source": "cartoagent_lite/tree_regions.py:85 (ALIGN_REFUSE) before the sweep"
+  },
+  "k": {
+    "value": 24,
+    "provenance": "RULING: K = 24 domain seeds (user ruling 2026-10-23), as on the pup; MOSTA sections ran K = 24 seeds",
+    "source": "cartoagent_lite/tree_regions.py:159, 702, 819 before the sweep (the section's own K=24 seeds)"
+  },
+  "tech_genes": {
+    "value": "^(Rp[ls]|RP[LS]|mt-|MT-)",
+    "provenance": "INHERITED: pup default, used unchanged on MOSTA (generalizable_gates.md G5), not validated on MOSTA",
+    "source": "cartoagent_lite/tree_regions.py:78 (TECH_GENES) before the sweep"
+  },
+  "tech_extra": {
+    "value": ["Gm42418"],
+    "provenance": "INHERITED: pup default, used unchanged on MOSTA (generalizable_gates.md G5), not validated on MOSTA",
+    "source": "cartoagent_lite/tree_regions.py:79 (TECH_EXTRA) before the sweep",
+    "note": "this is the tree's technical-factor gene list only, not the original analysis's fit mask (Gm42418 class, AY036118), which is a different gate (G3a)"
+  },
+  "tech_top": {
+    "value": 10,
+    "provenance": "INHERITED: pup default, used unchanged on MOSTA, not validated on MOSTA",
+    "source": "cartoagent_lite/tree_regions.py:80 (TECH_TOP) before the sweep"
+  },
+  "tech_min_hits": {
+    "value": 6,
+    "provenance": "INHERITED: pup default, used unchanged on MOSTA, not validated on MOSTA",
+    "source": "cartoagent_lite/tree_regions.py:81 (TECH_MIN_HITS) before the sweep"
+  },
+  "tech_section_share": {
+    "value": 0.5,
+    "provenance": "INHERITED: pup default, used unchanged on MOSTA, not validated on MOSTA",
+    "source": "cartoagent_lite/tree_regions.py:82 (TECH_SECTION_SHARE) before the sweep"
+  },
+  "tech_section_enrich": {
+    "value": 1.5,
+    "provenance": "INHERITED: pup default, used unchanged on MOSTA, not validated on MOSTA",
+    "source": "cartoagent_lite/tree_regions.py:83 (TECH_SECTION_ENRICH) before the sweep"
+  }
+}

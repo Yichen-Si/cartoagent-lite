@@ -1,0 +1,13 @@
+{
+  "_provenance": "generalizable-gates sweep 2026-10-27: echo_view had one value for every dataset; MOSTA uses the pup's, verbatim (byte-identical MOSTA outputs). Neither was checked on MOSTA.",
+  "enrich_min": {
+    "value": 2.0,
+    "provenance": "INHERITED from pup default, not validated on MOSTA (mirrors home_check.enr_bar)",
+    "source": "cartoagent_lite/echo_view.py:100 / :146 before the sweep; docs/gate_audit_1027.tsv row 251"
+  },
+  "record_pass_line": {
+    "value": 3.0,
+    "provenance": "INHERITED from pup default, not validated on MOSTA (the pre-v1 record line)",
+    "source": "cartoagent_lite/echo_view.py:132 before the sweep; docs/gate_audit_1027.tsv row 250"
+  }
+}

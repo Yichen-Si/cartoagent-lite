@@ -1,0 +1,18 @@
+{
+  "_provenance": "authored 2026-10-27 (generalizable-gates sweep): the simplification tolerance ladder scripts/a2_compose.py carried before the sweep, moved verbatim (docs/gate_audit_1027.tsv, scripts/a2_compose.py:199). Tolerances are in the partition GeoJSON's coordinate units, so they depend on the dataset's coordinate system and scale.",
+  "simplify_tol_start": {
+    "value": 5.0,
+    "provenance": "INHERITED: the shipped pup payload builder's first Douglas-Peucker tolerance (partition_payloads budget loop), not calibrated",
+    "source": "scripts/a2_compose.py:199 before the sweep"
+  },
+  "simplify_tol_step": {
+    "value": 1.6,
+    "provenance": "INHERITED: the shipped pup payload builder's tolerance step (x1.6 per rung), not calibrated",
+    "source": "scripts/a2_compose.py:199, 222 before the sweep"
+  },
+  "simplify_tol_cap": {
+    "value": 200.0,
+    "provenance": "INHERITED: the shipped pup payload builder's tolerance ceiling; a payload over --target-kb at this tolerance is refused",
+    "source": "scripts/a2_compose.py:199 before the sweep"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "one": {
+    "catalog_id": "same-id",
+    "s3_base": "s3://example-bucket/one",
+    "zoom": 3,
+    "decode_ids": {"one-f2": {"decode_id": "one-f2-p1-a1", "n_factors": 2}}
+  },
+  "two": {
+    "catalog_id": "same-id",
+    "s3_base": "s3://example-bucket/two",
+    "zoom": 4,
+    "decode_ids": {"two-f4": {"decode_id": "two-f4-p1-a1", "n_factors": 4}}
+  }
+}

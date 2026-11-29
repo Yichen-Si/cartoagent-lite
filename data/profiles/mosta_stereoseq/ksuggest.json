@@ -1,0 +1,63 @@
+{
+  "_provenance": "generalizable-gates sweep 2026-10-27: every dataset value of cartoagent_lite/ksuggest.py, moved verbatim (user ruling 'profile, not default'; docs/gate_audit_1027.tsv rows ksuggest.py:64-73, 125, 220). No MOSTA run or config in cartoagent-lite sets a ksuggest value, so each is the module's former default, inherited and not validated on MOSTA. The artefact genes stay a run argument (--artefact).",
+  "low_stab_tol": {
+    "value": 0.05,
+    "provenance": "INHERITED from the pup default (a DRAFT, 'starting values, not derived from a slide'); not validated on MOSTA",
+    "source": "cartoagent_lite/ksuggest.py:64 (LOW_STAB_TOL); argparse --low-stab-tol"
+  },
+  "low_coh_tol": {
+    "value": 0.05,
+    "provenance": "INHERITED from the pup default (a DRAFT); not validated on MOSTA",
+    "source": "cartoagent_lite/ksuggest.py:65 (LOW_COH_TOL); argparse --low-coh-tol"
+  },
+  "fine_stab_tol": {
+    "value": 0.10,
+    "provenance": "INHERITED from the pup default (a DRAFT); not validated on MOSTA",
+    "source": "cartoagent_lite/ksuggest.py:66 (FINE_STAB_TOL); argparse --fine-stab-tol"
+  },
+  "fine_coh_tol": {
+    "value": 0.10,
+    "provenance": "INHERITED from the pup default (a DRAFT); not validated on MOSTA",
+    "source": "cartoagent_lite/ksuggest.py:67 (FINE_COH_TOL); argparse --fine-coh-tol"
+  },
+  "noise_max_share": {
+    "value": 0.25,
+    "provenance": "INHERITED from the pup default (a DRAFT); not validated on MOSTA",
+    "source": "cartoagent_lite/ksuggest.py:68 (NOISE_MAX_SHARE); argparse --noise-max-share"
+  },
+  "distinct_max": {
+    "value": 0.8,
+    "provenance": "INHERITED from qc_checks.COS_MIN via the pup default; no origin stated; not validated on a whole-transcriptome panel (beta cosines deflate with panel size)",
+    "source": "cartoagent_lite/ksuggest.py:69 (DISTINCT_MAX = COS_MIN); argparse --distinct-max"
+  },
+  "match_cos_min": {
+    "value": 0.8,
+    "provenance": "INHERITED from qc_checks.COS_MIN via the pup default; no origin stated; not validated on MOSTA",
+    "source": "cartoagent_lite/ksuggest.py:220 (program_match(..., COS_MIN) in sweep_table)"
+  },
+  "twin_max_share": {
+    "value": 0.1,
+    "provenance": "INHERITED from the pup default (a DRAFT); not validated on MOSTA",
+    "source": "cartoagent_lite/ksuggest.py:70 (TWIN_MAX_SHARE); argparse --twin-max-share"
+  },
+  "tiny_share": {
+    "value": 0.001,
+    "provenance": "INHERITED from the pup default (a DRAFT); not validated on MOSTA",
+    "source": "cartoagent_lite/ksuggest.py:71 (TINY_SHARE); argparse --tiny-share"
+  },
+  "incoh": {
+    "value": 0.2,
+    "provenance": "INHERITED from the pup default (a DRAFT); not validated on MOSTA",
+    "source": "cartoagent_lite/ksuggest.py:72 (INCOH); argparse --incoh"
+  },
+  "art_share": {
+    "value": 0.5,
+    "provenance": "INHERITED from the pup default (a DRAFT); read only when --artefact names genes; not validated on MOSTA",
+    "source": "cartoagent_lite/ksuggest.py:73 (ART_SHARE); argparse --art-share"
+  },
+  "coherence_neighbours": {
+    "value": 6,
+    "provenance": "PHYSICAL: the 6 nearest neighbours of a hexagonal lattice (MOSTA is binned to hexagons, hex_dist 36 units = 18 um)",
+    "source": "cartoagent_lite/ksuggest.py:125 (neighbours k=6); data/profiles/mosta_stereoseq/_meta.json lattice_um"
+  }
+}

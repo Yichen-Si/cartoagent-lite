@@ -1,0 +1,28 @@
+{
+  "_provenance": "authored 2026-10-27 for the generalizable-gates sweep (docs/profiles.md; gate_audit rows scripts/class_evidence.py:52, :120, :142). Values moved verbatim out of scripts/class_evidence.py. The lattice-join tolerance (a quarter of the median pitch) stays in code as a data-internal geometric constant.",
+  "min_join_coverage": {
+    "value": 0.99,
+    "provenance": "DRAFT: refuse when more than 1% of assigned hexes have no evidence-model hex within the join tolerance; set by the author on the pup t18 lattice",
+    "source": "scripts/class_evidence.py:120"
+  },
+  "top_factors": {
+    "value": 8,
+    "provenance": "DRAFT: top factors listed per class (--top-factors default)",
+    "source": "scripts/class_evidence.py:52"
+  },
+  "genes_per_factor": {
+    "value": 8,
+    "provenance": "DRAFT: TopGene_pval genes taken from each contributing factor (--genes-per-factor default)",
+    "source": "scripts/class_evidence.py:53"
+  },
+  "gene_factors": {
+    "value": 4,
+    "provenance": "DRAFT: only the top 4 factors of a class contribute genes to top_genes (independent of --top-factors, as before)",
+    "source": "scripts/class_evidence.py:142"
+  },
+  "max_genes": {
+    "value": 24,
+    "provenance": "DRAFT: top_genes is capped at 24 genes",
+    "source": "scripts/class_evidence.py:155"
+  }
+}

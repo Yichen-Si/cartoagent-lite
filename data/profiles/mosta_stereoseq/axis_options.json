@@ -1,0 +1,19 @@
+{
+  "_provenance": "generalizable-gates sweep 2026-10-27: the dataset values of cartoagent_lite/axis_options.py (user ruling 'profile, not default'; docs/gate_audit_1027.tsv rows axis_options.py:37, 111, 149, 173). No MOSTA axis_options run is recorded in cartoagent-lite or the original analysis (region_shape ran it on VHD and E18.5), so um_per_unit is declared from the MOSTA coordinate unit rather than inherited from the pup's 1.0. The lattice pitch is _meta.lattice_um and the glass rule is sections.hexagon_*.",
+  "min_points": {
+    "value": 30,
+    "provenance": "INHERITED from the pup default (a DRAFT, no origin); not validated on MOSTA",
+    "source": "cartoagent_lite/axis_options.py:37 (chains min_points=30); argparse --min-points"
+  },
+  "links_um": {
+    "value": [200, 400, 600, 800],
+    "provenance": "INHERITED from the pup default (the author's mouse-spine link distances); not validated on MOSTA E9.5-E16.5 sections",
+    "source": "cartoagent_lite/axis_options.py:173 (--links default '200,400,600,800')"
+  },
+  "um_per_unit": {
+    "value": 0.5,
+    "provenance": "DECLARED: MOSTA coordinates are 0.5 um units (500 nm DNB pitch; hex_dist 36 units = 18 um)",
+    "source": "data/profiles/mosta_stereoseq/_meta.json lattice_um note; scripts/fit_harness/configs/mosta_E16.5_E1S3_phase1.json _hex_note",
+    "note": "differs from the former code default 1.0, which on 0.5 um data doubled every reported length (length_um = raw length x um_per_unit) and halved each link distance in um (raw link = link_um / um_per_unit) (region_shape README, E18.5); no MOSTA output relied on it"
+  }
+}

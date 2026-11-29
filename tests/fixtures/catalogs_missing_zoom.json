@@ -1,0 +1,10 @@
+{
+  "gamma": {
+    "catalog_id": "cat-gamma",
+    "s3_base": "s3://example-bucket/gamma",
+    "coordinate_frame": "EPSG:3857 (test fixture)",
+    "decode_ids": {
+      "gamma-f2": {"decode_id": "gamma-f2-p1-a1", "n_factors": 2}
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "dup": {
+    "catalog_id": "cat-dup-1",
+    "s3_base": "s3://example-bucket/dup1",
+    "zoom": 3,
+    "decode_ids": {"dup-f2": {"decode_id": "dup-f2-p1-a1", "n_factors": 2}}
+  },
+  "dup": {
+    "catalog_id": "cat-dup-2",
+    "s3_base": "s3://example-bucket/dup2",
+    "zoom": 4,
+    "decode_ids": {"dup-f4": {"decode_id": "dup-f4-p1-a1", "n_factors": 4}}
+  }
+}

@@ -1,0 +1,28 @@
+# class-token -> name key for domains_refined.geojson (CLS_NAME from the original analysis)
+C0	skeletal muscle
+C1	fibrous/tendon
+C2	liver
+C3	lung
+C4	skin dermis+adnexa
+C5	gut/pancreas
+C6	adipose (BAT+WAT)
+C7	brain/CNS
+C8	cartilage
+C9	bone
+C10	visceral smooth mm.
+C11	intestinal epi.
+C12	retina
+C13	lens
+C14	lymphoid
+C15	muscle (peri-ocular)
+C18	peripheral nerve
+C19	epidermis
+C21	salivary
+C28	osteoclast front
+C30	immature neurons
+C0_other	skeletal muscle
+C1_other	fibrous/tendon
+C4_other	skin dermis+adnexa
+C5_other	gut/pancreas
+C8_other	cartilage
+C9_other	bone

@@ -1,0 +1,68 @@
+{
+  "_provenance": "generalizable-gates sweep 2026-10-27: every dataset value of cartoagent_lite/ksuggest.py, moved verbatim (user ruling 'profile, not default'; docs/gate_audit_1027.tsv rows ksuggest.py:64-73, 125, 220). The module docstring called the tolerances 'starting values, not derived from a slide': none was tuned on the pup. The artefact genes stay a run argument (--artefact), not a profile entry.",
+  "low_stab_tol": {
+    "value": 0.05,
+    "provenance": "DRAFT: set by the author with the annotation loop (2026-10-18), 'starting values, not derived from a slide'; never tuned on the pup",
+    "source": "cartoagent_lite/ksuggest.py:64 (LOW_STAB_TOL); argparse --low-stab-tol",
+    "note": "K_low admissible when ari_mean >= the sweep's best - this (an absolute ARI width, not seed-spread based)"
+  },
+  "low_coh_tol": {
+    "value": 0.05,
+    "provenance": "DRAFT: set by the author (2026-10-18), 'starting values, not derived from a slide'",
+    "source": "cartoagent_lite/ksuggest.py:65 (LOW_COH_TOL); argparse --low-coh-tol"
+  },
+  "fine_stab_tol": {
+    "value": 0.10,
+    "provenance": "DRAFT: set by the author (2026-10-18), 'starting values, not derived from a slide'",
+    "source": "cartoagent_lite/ksuggest.py:66 (FINE_STAB_TOL); argparse --fine-stab-tol"
+  },
+  "fine_coh_tol": {
+    "value": 0.10,
+    "provenance": "DRAFT: set by the author (2026-10-18); comment 'programs may be finer than regions'",
+    "source": "cartoagent_lite/ksuggest.py:67 (FINE_COH_TOL); argparse --fine-coh-tol"
+  },
+  "noise_max_share": {
+    "value": 0.25,
+    "provenance": "DRAFT: set by the author (2026-10-18); runbooks/annotation_loop.md L69 repeats it as the example; no observed failure case cited",
+    "source": "cartoagent_lite/ksuggest.py:68 (NOISE_MAX_SHARE); argparse --noise-max-share",
+    "note": "the K walk stops at the first K whose noise layers exceed max(1, this * K): a hard monotone cut on every larger K"
+  },
+  "distinct_max": {
+    "value": 0.8,
+    "provenance": "INHERITED from qc_checks.COS_MIN (PROVENANCE row 465: 'DISTINCT_MAX is qc_checks.COS_MIN instead of a copy'); no origin stated for 0.8",
+    "source": "cartoagent_lite/ksuggest.py:69 (DISTINCT_MAX = COS_MIN); cartoagent_lite/qc_checks.py COS_MIN; argparse --distinct-max",
+    "note": "two factors of one fit at beta cosine >= this are a look-alike (twin) pair; beta cosine depends on panel size"
+  },
+  "match_cos_min": {
+    "value": 0.8,
+    "provenance": "INHERITED from qc_checks.COS_MIN ('program cosine for a match'); no origin stated; formerly hard-coded, not settable from the CLI",
+    "source": "cartoagent_lite/ksuggest.py:220 (program_match(..., COS_MIN) in sweep_table)",
+    "note": "the cross-seed matched-factor share (matched_frac) that drives K_fine; kept separate from distinct_max (--distinct-max never moved it)"
+  },
+  "twin_max_share": {
+    "value": 0.1,
+    "provenance": "DRAFT: set by the author (2026-10-18); runbooks/annotation_loop.md L70 gives it as the example; no source",
+    "source": "cartoagent_lite/ksuggest.py:70 (TWIN_MAX_SHARE); argparse --twin-max-share"
+  },
+  "tiny_share": {
+    "value": 0.001,
+    "provenance": "DRAFT: set by the author (2026-10-18), 'starting values, not derived from a slide'; PROVENANCE row 449 gives no origin",
+    "source": "cartoagent_lite/ksuggest.py:71 (TINY_SHARE); argparse --tiny-share",
+    "note": "a factor whose argmax share of rows is below this is a noise layer: on a whole-animal section a real minor program can fall under it"
+  },
+  "incoh": {
+    "value": 0.2,
+    "provenance": "DRAFT: set by the author (2026-10-18); the docstring admits a 1-hexagon ribbon reads incoherent",
+    "source": "cartoagent_lite/ksuggest.py:72 (INCOH); argparse --incoh"
+  },
+  "art_share": {
+    "value": 0.5,
+    "provenance": "DRAFT: set by the author (2026-10-18); no source for 0.5; read only when --artefact names genes",
+    "source": "cartoagent_lite/ksuggest.py:73 (ART_SHARE); argparse --art-share"
+  },
+  "coherence_neighbours": {
+    "value": 6,
+    "provenance": "PHYSICAL: the 6 nearest neighbours of a hexagonal lattice (the pup's 18 um hexagons); not valid on square bins or cell centroids",
+    "source": "cartoagent_lite/ksuggest.py:125 (neighbours k=6, 'kit's 6-NN'); recorded as settings neighbours=6 (L296)"
+  }
+}

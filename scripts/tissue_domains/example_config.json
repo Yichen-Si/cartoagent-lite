@@ -1,0 +1,28 @@
+{
+ "comment": "tissue-domains config template (cartoagent_lite.tissue_domains). Relative paths resolve against this file's directory. Values shown are a Xenium 18 um lattice; Stereo-seq at 2 units per um sets units_per_um 2. a23.specific true is the frozen Amendment 23 item 1 (the default); set it false only for an identity run against Amendment 21 / 22 outputs. a24.exact true is the frozen Amendment 24a (the default; it acts only with a23.specific); false replays the Amendment 23 verdicts. profile names the declared dataset profile (data/profiles/<name>/, docs/profiles.md): every gate value of every stage and every default a config leaves out comes from it; no profile = required values refuse (ProfileRequired). pup_xenium5k is the Xenium Prime 5K P1 pup; mosta_stereoseq the MOSTA Stereo-seq runs; a new dataset declares its own.",
+ "profile": "pup_xenium5k",
+ "name": "slide1",
+ "out": "tissue_domains/slide1",
+ "hex": "prep/hex_18.txt",
+ "meta": "prep/hex_18.json",
+ "features": "prep/hex_18.feature.stats.tsv",
+ "fit_features": "prep/tiles.features.tsv",
+ "seeds": ["k24_s1/k24.results.tsv", "k24_s2/k24.results.tsv", "k24_s3/k24.results.tsv"],
+ "fine": {"results": "fits/k192.results.tsv", "model": "fits/k192.model.tsv"},
+ "lattice_um": 18,
+ "units_per_um": 1,
+ "k": 24,
+ "record": "kit",
+ "sections": "auto",
+ "noise": {
+  "declared": "noise/declared.tsv",
+  "known_noise": "noise/known_noise.tsv"
+ },
+ "a23": {"specific": true, "enrichment_remainder": false, "molecules_report": false},
+ "a24": {"exact": true},
+ "thin": {"n_null": 20, "seed": 0},
+ "home": {"chunk": 250, "rho_check": true},
+ "figures": {"alias": "names/fine_alias.tsv", "orient": [], "model_label": "FICTURE k192 (192 programs, 18 um)", "zoom_mm": 3.0, "max_zooms": 4},
+ "punkst": "/path/to/punkst-0.1.2/bin/punkst",
+ "threads": 4
+}

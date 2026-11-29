@@ -1,0 +1,28 @@
+{
+ "_comment": "cartoagent_lite.domains (catalog hexagon-layer partition, the interactive loop) defaults for the Xenium Prime 5K P1 pup, moved from the CLI defaults of cartoagent_lite/domains.py (generalizable-gates sweep 2026-10-27). Each is a runtime parameter: an explicit CLI value wins. Stays in code: knn k = 6 (the six neighbours of a hexagonal lattice, PHYSICAL), the top-5 factors of the GeoJSON properties (UI).",
+ "smooth": {
+  "value": 10,
+  "provenance": "TUNED: majority-vote iterations, ARI-selected K = 24 s = 10 on the Xenium P1 pup against 14 hand-drawn organ ROIs (domains.py docstring; docs/domain_partition.md 'today's defaults')",
+  "source": "cartoagent_lite/domains.py:582 (--smooth)"
+ },
+ "min_hex": {
+  "value": 200,
+  "provenance": "INHERITED: minimum hexagons per domain, the pup's 200-hexagon domain floor (docs/domain_partition.md 'today's defaults'). Row counts sit ~20 % above distinct hexagons on pmtiles exports",
+  "source": "cartoagent_lite/domains.py:188, 583 (--min-hex)"
+ },
+ "alpha": {
+  "value": 90.0,
+  "provenance": "INHERITED: alpha-shape radius in dataset coordinate units (um for the shipped catalogs), docs/domain_partition.md 'today's defaults'",
+  "source": "cartoagent_lite/domains.py:584 (--alpha)"
+ },
+ "link_factor": {
+  "value": 1.6,
+  "provenance": "INHERITED: component link radius / the INFERRED median 1-NN pitch (the original hard-coded 18 x 1.6; on t18 the inferred pitch is 13.35, so the radius is 1.19 true pitches: not the first-ring geometry of kit.py), PROVENANCE row 171",
+  "source": "cartoagent_lite/domains.py:188, 587 (--link-factor)"
+ },
+ "cos_cut": {
+  "value": 0.90,
+  "provenance": "INHERITED: UPGMA cos_sqrtP merge cut, verbatim from domain_sharing2.py, where it was used on per-domain GENE profiles; this port applies it to mean factor posteriors, never re-validated (PROVENANCE row 173)",
+  "source": "cartoagent_lite/domains.py:344, 588 (--cos-cut)"
+ }
+}

@@ -1,0 +1,14 @@
+{
+  "_provenance": "generalizable-gates sweep 2026-10-27 (home_presence rows of cartoagent_lite/echo_view.py): the values echo_view carried as its argparse / signature default and as a literal reference line before the sweep, moved verbatim (docs/gate_audit_1027.tsv rows 250, 251). Both mirror home_check values on this profile (enr_bar, record_pass_line); kept as echo_view keys so the figure states what it drew.",
+  "enrich_min": {
+    "value": 2.0,
+    "provenance": "INHERITED: mirrors the home check's enrichment bar (home_check.enr_bar 2.0); a descriptive baseline ('what a plain enrichment screen would accept'), not a gate, never calibrated",
+    "source": "cartoagent_lite/echo_view.py:100 (screen enrich_min=2.0) and :146 (--enrich default) before the sweep; docs/gate_audit_1027.tsv row 251"
+  },
+  "record_pass_line": {
+    "value": 3.0,
+    "provenance": "INHERITED: the pre-v1 record pass line (fixed 3x), as home_check.record_pass_line; drawn as a dotted reference only",
+    "source": "cartoagent_lite/echo_view.py:132 (ax.axvline(3)) before the sweep; docs/gate_audit_1027.tsv row 250",
+    "note": "display only: the rule-v1 per-gene pass lines come from the table's v1_genes column"
+  }
+}

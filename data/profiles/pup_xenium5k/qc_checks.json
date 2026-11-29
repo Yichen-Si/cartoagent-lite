@@ -1,0 +1,87 @@
+{
+  "_provenance": "generalizable-gates sweep 2026-10-27: every dataset value of cartoagent_lite/qc_checks.py, moved verbatim (user ruling 'profile, not default'; docs/gate_audit_1027.tsv rows qc_checks.py:80-93, 148, 397). The values are the module's former defaults; this profile names where each came from. None was tuned on the pup.",
+  "mask_dilate_hex": {
+    "value": 2,
+    "provenance": "INHERITED: the earlier prototype code the module was adapted from (2026-10-16); not tuned on the pup",
+    "source": "cartoagent_lite/qc_checks.py:80 (DILATE_HEX); argparse --hops",
+    "note": "hops on the 1.6-pitch pair graph (2 hops = 19 rows around one hexagon)"
+  },
+  "mask_largest_piece": {
+    "value": true,
+    "provenance": "INHERITED: the research prototype's single-section assumption; not checked on a multi-section slide",
+    "source": "cartoagent_lite/qc_checks.py:148 (tissue_mask largest=True); CLI default unless --all-pieces",
+    "note": "keeps only the largest connected piece after dilation: on a slide of several sections it drops all but one (audit severity high)"
+  },
+  "artefact_reference_genes": {
+    "value": ["Gm42418"],
+    "provenance": "INHERITED from the module default (a mouse symbol, the MOSTA Stereo-seq artefact gene); not validated on the pup panel",
+    "source": "cartoagent_lite/qc_checks.py:81 (REFERENCE); argparse --reference",
+    "note": "a declared reference gene absent from the features refuses (artefact_check); whether Gm42418 is on xenium-prime-mouse-pup-ffpe-v2-20251221 was not checked in this sweep"
+  },
+  "artefact_proliferation_genes": {
+    "value": ["Mki67", "Top2a", "Cenpf"],
+    "provenance": "INHERITED from the module default (mouse proliferation symbols, the 'real biology' contrast); not calibrated",
+    "source": "cartoagent_lite/qc_checks.py:82 (PROLIFERATION); argparse --proliferation"
+  },
+  "artefact_smooth_um": {
+    "value": 180.0,
+    "provenance": "DRAFT: a starting value (10 hexagons at an 18 um pitch), not derived from a slide (module docstring)",
+    "source": "cartoagent_lite/qc_checks.py:83 (SMOOTH_UM); argparse --smooth-um"
+  },
+  "artefact_min_class_hex": {
+    "value": 50,
+    "provenance": "DRAFT: a starting value, a row count that should scale with depth (module docstring)",
+    "source": "cartoagent_lite/qc_checks.py:84 (MIN_CLASS_HEX); argparse --min-class-hex",
+    "note": "wc_ correlations skip classes with fewer on-mask rows"
+  },
+  "artefact_lawn_min_counts": {
+    "value": 1000,
+    "provenance": "DRAFT: a starting value, a molecule count that should scale with depth (module docstring)",
+    "source": "cartoagent_lite/qc_checks.py:85 (LAWN_MIN_COUNTS); argparse --lawn-min-counts",
+    "note": "<out>_lawn.tsv lists only genes with at least this many counts on + off the mask"
+  },
+  "artefact_r_art_min": {
+    "value": 0.2,
+    "provenance": "INHERITED from a DRAFT set after looking at one MOSTA section (E16.5_E1S3: control Col2a1 0.194, Camk1d 0.233); not validated on the pup",
+    "source": "cartoagent_lite/qc_checks.py:86 (R_ART_MIN); argparse --r-art-min; PROVENANCE.tsv row 477 (2026-10-24)",
+    "note": "the candidate floor; --controls raises it per run"
+  },
+  "artefact_r_margin": {
+    "value": 0.1,
+    "provenance": "INHERITED from a DRAFT set after looking at one MOSTA section (E16.5_E1S3); not validated on the pup",
+    "source": "cartoagent_lite/qc_checks.py:87 (R_MARGIN); argparse --r-margin; PROVENANCE.tsv row 477 (2026-10-24)"
+  },
+  "nuclear_anchor": {
+    "value": "Malat1",
+    "provenance": "INHERITED from the module default (a nuclear-retained mouse symbol, from the research prototype)",
+    "source": "cartoagent_lite/qc_checks.py:90 (NUC_ANCHOR); argparse --anchor",
+    "note": "sets the DAPI registration shift: without it nuclear_pileup refuses"
+  },
+  "nuclear_contrast": {
+    "value": "Actb",
+    "provenance": "INHERITED from the module default (a cytoplasmic mouse symbol, from the research prototype)",
+    "source": "cartoagent_lite/qc_checks.py:91 (NUC_CONTRAST); argparse --contrast"
+  },
+  "nuclear_shift_um": {
+    "value": 30.0,
+    "provenance": "INHERITED from the research prototype; the registration search half-width, not tuned",
+    "source": "cartoagent_lite/qc_checks.py:92 (NUC_SHIFT_UM)",
+    "note": "reads within this distance of the raster edge are excluded"
+  },
+  "nuclear_step_um": {
+    "value": 3.0,
+    "provenance": "INHERITED from the research prototype; the registration grid step, not tuned",
+    "source": "cartoagent_lite/qc_checks.py:93 (NUC_STEP_UM)"
+  },
+  "program_cos_min": {
+    "value": 0.8,
+    "provenance": "INHERITED: the research prototype's program-match bar; no calibration stated (runbooks/tree_regions.md L47)",
+    "source": "cartoagent_lite/qc_checks.py:88 (COS_MIN); argparse seeds --cos-min",
+    "note": "program_match 'matched', seed_stability partners, compare_kept with pairs"
+  },
+  "seeds_min": {
+    "value": 2,
+    "provenance": "INHERITED: the research prototype's seed-stability count (kept in >= 2 seeds, counting the first); not calibrated",
+    "source": "cartoagent_lite/qc_checks.py:89 (SEEDS_MIN)"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "_provenance": "authored 2026-10-27 for the generalizable-gates sweep (docs/profiles.md). The MOSTA suite ran the peel through cartoagent_lite.tissue_domains at the peel's module values (the MOSTA run configs set no floor_area_um2, bar or stop setting, and k 24), so every value here equals the pup's: INHERITED from the pup default, not validated on MOSTA.",
+  "bar": {"value": 0.70, "provenance": "INHERITED from pup default, not validated on MOSTA (Amendment 9 stability bar)", "source": "data/profiles/pup_xenium5k/peel.json bar"},
+  "k": {"value": 24, "provenance": "INHERITED from pup default, not validated on MOSTA (the MOSTA td configs state k 24)", "source": "data/profiles/pup_xenium5k/peel.json k; the MOSTA run configs (\"k\": 24)"},
+  "empty": {"value": 3, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/peel.json empty"},
+  "maxr": {"value": 12, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/peel.json maxr"},
+  "min_share": {"value": 0.02, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/peel.json min_share"},
+  "dense_frac": {"value": 0.0678, "provenance": "INHERITED from pup default, not validated on MOSTA (the pup's 50-molecule cut as a fraction of the pup mean; Stereo-seq depth differs)", "source": "data/profiles/pup_xenium5k/peel.json dense_frac"},
+  "rim_share": {"value": 0.05, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/peel.json rim_share"},
+  "floor_hex18": {"value": 200, "provenance": "INHERITED from pup default, not validated on MOSTA (the MOSTA td configs set no floor_area_um2: the 200-hexagon area ran)", "source": "data/profiles/pup_xenium5k/peel.json floor_hex18"},
+  "result_missing_max": {"value": 0.01, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/peel.json result_missing_max"},
+  "fit_min_count_train": {"value": 20, "provenance": "INHERITED from pup default, not validated on MOSTA (absolute molecule floor; Stereo-seq depth differs)", "source": "data/profiles/pup_xenium5k/peel.json fit_min_count_train"},
+  "fit_minibatch": {"value": 500, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/peel.json fit_minibatch"},
+  "fit_unit_epochs": {"value": 1200000, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/peel.json fit_unit_epochs"},
+  "fit_min_epochs": {"value": 2, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/peel.json fit_min_epochs"}
+}

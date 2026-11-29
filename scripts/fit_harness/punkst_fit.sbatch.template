@@ -1,0 +1,509 @@
+#!/bin/bash
+#SBATCH --job-name=@@JOB_NAME@@
+#SBATCH --partition=@@PARTITION@@
+#SBATCH --time=@@TIME@@
+#SBATCH --cpus-per-task=@@THREADS@@
+#SBATCH --mem=@@MEM@@
+#SBATCH --array=@@ARRAY@@
+#SBATCH --output=@@LOG_DIR@@/@@JOB_NAME@@_%A_%a.out
+#SBATCH --error=@@LOG_DIR@@/@@JOB_NAME@@_%A_%a.err
+# =============================================================================
+# punkst (FICTURE2) fit harness -- RENDERED FILE, DO NOT EDIT BY HAND.
+#   template : scripts/fit_harness/punkst_fit.sbatch.template
+#   renderer : scripts/fit_harness/render_sbatch.py
+#   config   : @@CONFIG_PATH@@
+#   dataset  : @@DATASET_ID@@
+#   rendered : @@RENDER_DATE@@
+#
+# Implements the canonical punkst pipeline
+#     pts2tiles  ->  tiles2hex  ->  topic-model (lda4hex)
+# with the sweep discipline of runbooks/slurm_fit_sweeps.md:
+#   * ARRAY TASK ID == LDA SEED (pattern 1).
+#   * Hexagons are built ONCE and SHARED by every array task, so the sweep
+#     varies only the LDA seed. The feature dictionary produced by the prep
+#     stage is likewise shared -- that is what "freeze the feature dictionary
+#     and reuse it for every arm" means operationally.
+#   * Each task self-adjudicates via POST_CMD and appends one greppable line
+#     to $RESULTS_FILE.
+#
+# TWO-SUBMISSION LAUNCH (the stages have different resource profiles):
+#     mkdir -p @@LOG_DIR@@
+#     P=$(sbatch --parsable --array=0 --partition=@@PREP_PARTITION@@ \
+#                --time=@@PREP_TIME@@ --mem=@@PREP_MEM@@ \
+#                --export=ALL,CARTOAGENT_LITE_STAGE=prep  <this file>)
+#     sbatch --dependency=afterok:$P --export=ALL,CARTOAGENT_LITE_STAGE=fit <this file>
+# Both stages are idempotent: completed steps are skipped via .done markers,
+# so a walltime kill is resumable by resubmitting the same command.
+# =============================================================================
+set -euo pipefail
+
+# ---- rendered configuration -------------------------------------------------
+DATASET_ID="@@DATASET_ID@@"
+ARM="@@ARM@@"
+INPUT_TSV="@@INPUT_TSV@@"
+OUT_DIR="@@OUT_DIR@@"
+BINARY="@@BINARY@@"
+
+# HEX_DIST is expressed in the INPUT FILE's COORDINATE UNITS, not micrometres.
+# UNITS_PER_UM records the conversion so the prep check can report both. Getting
+# this wrong silently halves/doubles the hexagon and ruins any cross-dataset
+# comparison -- hence the hard PREPCHECK gate below.
+HEX_DIST="@@HEX_DIST@@"
+UNITS_PER_UM="@@UNITS_PER_UM@@"
+
+K="@@K@@"
+THREADS="@@THREADS@@"
+TILE_SIZE="@@TILE_SIZE@@"
+HEX_SEED="@@HEX_SEED@@"
+SKIP="@@SKIP@@"
+ICOL_X="@@ICOL_X@@"
+ICOL_Y="@@ICOL_Y@@"
+ICOL_FEATURE="@@ICOL_FEATURE@@"
+ICOL_INT="@@ICOL_INT@@"
+
+PTS2TILES_ARGS=(@@PTS2TILES_ARGS@@)
+TILES2HEX_ARGS=(@@TILES2HEX_ARGS@@)
+TRAIN_ARGS=(@@TRAIN_ARGS@@)
+
+EXPECT_HEX_MIN="@@EXPECT_HEX_MIN@@"
+EXPECT_HEX_MAX="@@EXPECT_HEX_MAX@@"
+EXPECT_MOLHEX_MIN="@@EXPECT_MOLHEX_MIN@@"
+EXPECT_MOLHEX_MAX="@@EXPECT_MOLHEX_MAX@@"
+
+# Extra exported variables from the config's "extra_env" block. Visible to the
+# PREPCHECK reporters (FEATURE_EXCLUDE_EGREP, FEATURE_MIN_COUNT) and inherited
+# by POST_CMD.
+@@EXTRA_ENV@@
+
+# Per-task self-adjudication slot (pattern 1). Runs with MODEL_TSV, RESULTS_FILE,
+# SEED, ARM, K, DATASET_ID, FIT_OUT and every extra_env key exported.
+POST_CMD=$(cat <<'__CARTOAGENT_LITE_POST_CMD__'
+@@POST_CMD@@
+__CARTOAGENT_LITE_POST_CMD__
+)
+
+# ---- environment ------------------------------------------------------------
+@@MODULES@@
+
+PREP_DIR="$OUT_DIR/prep"
+FIT_ROOT="$OUT_DIR/fits"
+TMP_DIR="${CARTOAGENT_LITE_TMPDIR:-$OUT_DIR/tmp}"
+RESULTS_FILE="$OUT_DIR/results.txt"
+HEX_TXT="$PREP_DIR/hex_d${HEX_DIST}.txt"
+PREP_MANIFEST="$PREP_DIR/prep_manifest.tsv"
+
+STAGE="${CARTOAGENT_LITE_STAGE:-all}"
+TASK_ID="${SLURM_ARRAY_TASK_ID:-0}"
+SEED="$TASK_ID"                       # array task id == LDA seed (pattern 1)
+JOB_ID="${SLURM_ARRAY_JOB_ID:-${SLURM_JOB_ID:-local}}"
+
+mkdir -p "$OUT_DIR" "$PREP_DIR" "$FIT_ROOT" "$TMP_DIR"
+
+say() { echo "[$(date '+%Y-%m-%dT%H:%M:%S%z')] $*"; }
+
+die() { echo "FATAL: $*" >&2; exit 1; }
+
+say "harness start dataset=$DATASET_ID arm=$ARM stage=$STAGE task=$TASK_ID job=$JOB_ID host=$(hostname)"
+say "binary=$BINARY"
+[ -x "$BINARY" ] || die "punkst binary not executable: $BINARY"
+
+# Fail fast on the documented HPC failure mode. A prebuilt binary compiled for a
+# wider ISA than this node supports dies with SIGILL (rc 132); a glibc/libstdc++
+# mismatch dies in the loader. Both otherwise surface only AFTER the scheduler has
+# granted the allocation and the tile build has burned an hour.
+BINARY_PROBE_ERR="$TMP_DIR/binary_probe.$$.err"
+set +e
+"$BINARY" --help >/dev/null 2>"$BINARY_PROBE_ERR"
+BINARY_RC=$?
+set -e
+if [ "$BINARY_RC" -ge 128 ]; then
+  die "'$BINARY --help' died with signal (rc=$BINARY_RC) on $(hostname). rc=132 is SIGILL: this prebuilt binary needs a wider CPU ISA than this node has. Use the build matched to the WEAKEST node class you may land on (x86_64-v3/AVX2, not v4/AVX-512)."
+fi
+# A dynamic-loader failure exits 127, i.e. BELOW the signal threshold above, so
+# rc alone cannot tell "this build exits 1 on --help" from "this build cannot
+# load". The loader says so on stderr; read it instead of discarding it.
+if [ "$BINARY_RC" -ne 0 ]; then
+  LOADER_ERR="$(grep -E 'loading shared libraries|GLIBC|GLIBCXX' "$BINARY_PROBE_ERR" | head -1 || true)"
+  if [ -n "$LOADER_ERR" ]; then
+    die "'$BINARY --help' failed in the dynamic loader (rc=$BINARY_RC) on $(hostname): $LOADER_ERR
+This build's glibc/libstdc++ requirement is not met by this node. Use the glibc-matched tarball (punkst ships glibc2.28 builds), or 'module load' the toolchain the build was made against -- do not proceed: every later step would fail the same way after the allocation is spent."
+  fi
+fi
+rm -f "$BINARY_PROBE_ERR"
+say "binary smoke check rc=$BINARY_RC (nonzero but <128 with no loader error is fine; some builds exit 1 on --help)"
+
+# ANY prep-capable stage inside a multi-task array would have every task race on
+# the shared prep outputs. The rendered file carries the FIT array directive, so a
+# `stage=prep` submission that forgets `--array=0` inherits 1-N tasks — this must
+# refuse for `prep` too, not only `all`. Refuse rather than corrupt.
+case "$STAGE" in
+  prep|all)
+    if [ "${SLURM_ARRAY_TASK_COUNT:-1}" -gt 1 ]; then
+      die "CARTOAGENT_LITE_STAGE=$STAGE with an array of ${SLURM_ARRAY_TASK_COUNT} tasks would race on shared prep outputs (tiles, hexagons, markers). Submit prep with --array=0 exactly once, then stage=fit as the array."
+    fi
+    ;;
+esac
+
+# ---- helpers ----------------------------------------------------------------
+# Resolve the tiles2hex metadata sidecar. The canonical recipe passes a FILENAME
+# to --out (not a prefix) and documents hex_NN.json alongside hex_NN.txt, i.e.
+# extension replacement -- but do not assume it; probe both and fail loudly.
+resolve_hex_meta() {
+  local a="${HEX_TXT%.txt}.json" b="${HEX_TXT}.json"
+  if   [ -s "$a" ]; then echo "$a"
+  elif [ -s "$b" ]; then echo "$b"
+  else return 1
+  fi
+}
+
+# A .done marker means "this step already ran" — but ONLY for the same inputs AND
+# the same command line. Reusing an out_dir after changing input_tsv / skip /
+# columns / tile-size / the extra *_ARGS / the binary would otherwise silently
+# train on stale tiles while the manifest records the NEW input path. Each marker
+# therefore stores the fingerprint of the settings that produced it, and a
+# mismatch is fatal rather than a silent skip.
+fingerprint_pts2tiles() {
+  # GNU `stat -c %s` / BSD-macOS `stat -f %z` -- same dual idiom as the sha256 line
+  # below. This must NOT degrade to a placeholder: a fingerprint with a constant
+  # field in it stops discriminating, which is the whole point of having one.
+  local size bin_size head_sha args
+  size="$(stat -c %s "$INPUT_TSV" 2>/dev/null || stat -f %z "$INPUT_TSV")" \
+    || die "cannot read the size of $INPUT_TSV (neither GNU 'stat -c %s' nor BSD 'stat -f %z' worked). The anti-stale-input fingerprint needs it; install coreutils or run on a node whose stat is one of those two."
+  # The binary is part of the recipe: swapping builds (a rebuild, a different
+  # tarball at the same path) changes the tiles it produces, so path alone is not
+  # enough -- take its size too.
+  bin_size="$(stat -c %s "$BINARY" 2>/dev/null || stat -f %z "$BINARY")" \
+    || die "cannot read the size of $BINARY (neither GNU 'stat -c %s' nor BSD 'stat -f %z' worked). The anti-stale-input fingerprint needs it; install coreutils or run on a node whose stat is one of those two."
+  # Content probe. Path+size cannot see a same-size edit -- a re-export with two
+  # columns swapped, a patched header, a regenerated file with identical byte
+  # count -- and those are exactly the edits that make stale tiles wrong instead
+  # of merely old. Hashing the WHOLE file is not an option: these inputs are
+  # multi-GB and this runs on every marker check. So hash the first 1 MB only:
+  # enough to catch header/column/format edits, deliberately NOT a whole-file
+  # guarantee (an edit past byte 1048576 with an unchanged size still slips
+  # through -- use a fresh out_dir if that is a real possibility).
+  head_sha="$(head -c 1048576 "$INPUT_TSV" | (sha256sum 2>/dev/null || shasum -a 256) | awk '{print $1}')"
+  # Extra args change the command without changing any value above. `[*]+` keeps
+  # an unset/empty array from collapsing the field and shifting every later one.
+  args="${PTS2TILES_ARGS[*]+${PTS2TILES_ARGS[*]}}"
+  printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' "$INPUT_TSV" "$size" "$head_sha" \
+    "$SKIP" "$ICOL_X" "$ICOL_Y" "$ICOL_FEATURE" "$ICOL_INT" "$TILE_SIZE" \
+    "$BINARY" "$bin_size" "$args"
+}
+fingerprint_tiles2hex() {
+  local args="${TILES2HEX_ARGS[*]+${TILES2HEX_ARGS[*]}}"
+  printf '%s|%s|%s|%s\n' "$HEX_DIST" "$HEX_SEED" "$args" "$(fingerprint_pts2tiles)"
+}
+
+# gate_fail <gate-token> <reason> -- the ONE place ALLOW_PREP_GATE_FAIL is honoured,
+# so its scope stays FAIL_*: a stated gate that failed, or that could not run. It
+# is never consulted for NOGATE*, which report a check the config never asked for.
+gate_fail() {
+  if [ "${ALLOW_PREP_GATE_FAIL:-0}" = "1" ]; then
+    say "WARNING: prep gate $1 overridden by ALLOW_PREP_GATE_FAIL=1"
+  else
+    die "prep gate $1 -- $2"
+  fi
+}
+
+# Crude numeric test, used by the tiles.tsv column probe in run_prep.
+is_numeric() { case "$1" in ''|*[!0-9.eE+-]*) return 1 ;; esac; return 0; }
+# field <0-based-index> <tab-separated-row>
+field() { printf '%s\n' "$2" | cut -f"$(( $1 + 1 ))"; }
+
+# marker_ok <marker-file> <expected-fingerprint> <step-name>
+#   0 = present and matching (skip the step); 1 = absent (run it);
+#   fatal        = present but produced by different settings.
+marker_ok() {
+  local marker="$1" want="$2" step="$3"
+  [ -f "$marker" ] || return 1
+  local have; have="$(cat "$marker" 2>/dev/null || true)"
+  if [ -z "$have" ]; then
+    die "$step marker $marker has no fingerprint — it predates this check, so the settings that produced it are unknown. Delete the marker (and the outputs it claims) to rebuild, or point out_dir at a fresh directory."
+  fi
+  if [ "$have" != "$want" ]; then
+    # A field-COUNT mismatch is not "different settings" — it is a marker
+    # written by an older template whose fingerprint had fewer fields (the
+    # round-1.5 hardening grew pts2tiles 8 -> 12; the tiles2hex marker embeds
+    # that fingerprint, so it went 10 -> 15). Dying with the generic message
+    # would send the operator to a multi-hour rebuild when the honest remedy
+    # is a one-line marker refresh after they verify nothing changed.
+    local nh nw
+    nh=$(printf '%s' "$have" | awk -F'|' '{print NF}')
+    nw=$(printf '%s' "$want" | awk -F'|' '{print NF}')
+    if [ "$nh" != "$nw" ]; then
+      die "$step marker $marker was written by an OLDER TEMPLATE (its fingerprint has $nh field(s); this template produces $nw), so the recorded settings cannot be compared field-for-field. If you are POSITIVE the input and settings are unchanged since it ran, refresh the marker with:
+  printf '%s' '$want' > $marker
+Otherwise use a fresh out_dir, or delete $PREP_DIR to rebuild."
+    fi
+    die "$step marker $marker was produced by DIFFERENT settings.
+  marker: $have
+  now:    $want
+Reusing this out_dir would train on stale data while the manifest records the new input. Use a fresh out_dir, or delete $PREP_DIR to rebuild."
+  fi
+  return 0
+}
+
+# ---- stage: prep (pts2tiles -> tiles2hex, run ONCE, shared) ------------------
+run_prep() {
+  local FP_PTS FP_HEX row val spec
+  [ -s "$INPUT_TSV" ] || die "input not found or empty: $INPUT_TSV"
+  FP_PTS="$(fingerprint_pts2tiles)"
+  FP_HEX="$(fingerprint_tiles2hex)"
+
+  if marker_ok "$PREP_DIR/.pts2tiles.done" "$FP_PTS" "pts2tiles"; then
+    say "SKIP pts2tiles (marker present and fingerprint matches)"
+  else
+    say "pts2tiles: $INPUT_TSV -> $PREP_DIR/tiles.*  (skip=$SKIP cols x=$ICOL_X y=$ICOL_Y feature=$ICOL_FEATURE int=$ICOL_INT)"
+    "$BINARY" pts2tiles \
+      --in-tsv "$INPUT_TSV" \
+      --icol-x "$ICOL_X" --icol-y "$ICOL_Y" \
+      --icol-feature "$ICOL_FEATURE" --icol-int "$ICOL_INT" \
+      --skip "$SKIP" --tile-size "$TILE_SIZE" \
+      --out-prefix "$PREP_DIR/tiles" --temp-dir "$TMP_DIR" \
+      --threads "$THREADS" \
+      ${PTS2TILES_ARGS[@]+"${PTS2TILES_ARGS[@]}"}
+    printf '%s' "$FP_PTS" > "$PREP_DIR/.pts2tiles.done"
+    say "pts2tiles done"
+  fi
+
+  if marker_ok "$PREP_DIR/.tiles2hex.done" "$FP_HEX" "tiles2hex"; then
+    say "SKIP tiles2hex (marker present and fingerprint matches)"
+  else
+    # ★ pts2tiles PRESERVES the input file's column order in tiles.tsv — it does
+    # NOT normalise to a canonical x,y,feature,int layout. Measured 2026-08-10:
+    #   pup   input x,y,feature,int (0,1,2,3) -> tiles.tsv "5446.84  266.3  Cers6  1"
+    #   MOSTA input feature,x,y,int (0,1,2,3) -> tiles.tsv "Hdac2  298  799  1"
+    # Hardcoding 0,1,2,3 here therefore only works when the input happens to be
+    # x,y,feature,int; on any other layout tiles2hex aborts with
+    # `std::invalid_argument: stod` after the whole pts2tiles stage has run (6 h
+    # wasted on MOSTA). Pass the SAME indices used for pts2tiles.
+    # --feature-dict is REQUIRED when the feature column holds gene NAMES.
+    say "tiles2hex: hex-grid-dist=$HEX_DIST units ( = $(awk -v d="$HEX_DIST" -v u="$UNITS_PER_UM" 'BEGIN{printf "%.4g", d/u}') um ), cols x=$ICOL_X y=$ICOL_Y feature=$ICOL_FEATURE int=$ICOL_INT -> $HEX_TXT"
+    # Fail fast and legibly instead of aborting deep inside the binary. Probing
+    # only x would pass a config that swapped y and feature, so check every index
+    # against the KIND of value it names, from one read of the same first row.
+    row="$(head -1 "$PREP_DIR/tiles.tsv")"
+    [ "$ICOL_X" != "$ICOL_Y" ] || die "columns.x and columns.y are the same index ($ICOL_X). Every hexagon would land on one line, so tiles2hex would 'succeed' on a degenerate grid. Fix the config's columns block."
+    for spec in "x:$ICOL_X" "y:$ICOL_Y" "int:$ICOL_INT"; do
+      val="$(field "${spec##*:}" "$row")"
+      is_numeric "$val" || die "tiles.tsv column ${spec##*:} (the ${spec%%:*} column) reads '$val', which is not numeric. pts2tiles preserves the INPUT column order, so tiles2hex must use the same --icol-* values as pts2tiles. Check the config's columns block against: $row"
+    done
+    val="$(field "$ICOL_FEATURE" "$row")"
+    ! is_numeric "$val" || die "tiles.tsv column $ICOL_FEATURE (the feature column) reads '$val', which IS numeric -- the feature column holds gene NAMES (that is why --feature-dict is required). The config's columns block is transposed. Row: $row"
+    "$BINARY" tiles2hex \
+      --in-tsv "$PREP_DIR/tiles.tsv" \
+      --in-index "$PREP_DIR/tiles.index" \
+      --feature-dict "$PREP_DIR/tiles.features.tsv" \
+      --icol-x "$ICOL_X" --icol-y "$ICOL_Y" \
+      --icol-feature "$ICOL_FEATURE" --icol-int "$ICOL_INT" \
+      --hex-grid-dist "$HEX_DIST" \
+      --out "$HEX_TXT" \
+      --randomize --seed "$HEX_SEED" \
+      --temp-dir "$TMP_DIR" --threads "$THREADS" \
+      ${TILES2HEX_ARGS[@]+"${TILES2HEX_ARGS[@]}"}
+    printf '%s' "$FP_HEX" > "$PREP_DIR/.tiles2hex.done"
+    say "tiles2hex done"
+  fi
+
+  prep_check
+}
+
+# PREPCHECK: the units gate + the "do the feature filters actually bite" check.
+# Formats of the punkst sidecars are only partly documented, so anything parsed
+# is ALSO echoed raw into the log -- read the log before trusting a number.
+prep_check() {
+  local hex_meta n_hex total_mol mol_skipped mol_per_hex hex_um gate feat n_feat n_regex n_below rc
+  local hex_stated mol_stated
+  hex_meta=$(resolve_hex_meta) || die "no hexagon metadata json beside $HEX_TXT"
+
+  say "--- raw sidecars (eyeball these; the parsers below assume nothing) ---"
+  echo "### $hex_meta"                 ; head -c 2000 "$hex_meta"; echo
+  echo "### tiles.coord_range.tsv"     ; head -5 "$PREP_DIR/tiles.coord_range.tsv" || true
+  echo "### tiles.features.tsv (head)" ; head -3 "$PREP_DIR/tiles.features.tsv"    || true
+  echo "### hex count_hist (head)"     ; head -5 "${HEX_TXT%.txt}.count_hist.tsv"  2>/dev/null || true
+  say "--- end raw sidecars ---"
+
+  n_hex=$(wc -l < "$HEX_TXT" | tr -d ' ')
+  hex_um=$(awk -v d="$HEX_DIST" -v u="$UNITS_PER_UM" 'BEGIN{printf "%.4g", d/u}')
+
+  # Total molecules: sum the numeric last fields of the feature dictionary;
+  # NA only when NO row is numeric. A stricter any-bad-row->NA rule was tried
+  # in round 2 and retired in round 3: the sidecar format is only partly
+  # documented, so one legitimate header/footer line would turn the whole
+  # gate fatal with a false diagnosis. Skipped rows are instead COUNTED AND
+  # SHOWN — many skipped rows means a corrupt dictionary and an understated
+  # mol_per_hex, so read that line before trusting the gate.
+  feat="$PREP_DIR/tiles.features.tsv"
+  total_mol=$(awk -F'\t' '
+    { v=$NF; if (v ~ /^[0-9]+$/) { s+=v; n++ } }
+    END { if (n>0) printf "%d", s; else printf "NA" }' "$feat")
+  mol_skipped=$(awk -F'\t' '{ v=$NF; if (v !~ /^[0-9]+$/) n++ } END { printf "%d", n+0 }' "$feat")
+  if [ "$mol_skipped" != "0" ]; then
+    say "NOTE: total_mol skipped $mol_skipped non-numeric row(s) in $feat (one header/footer line is normal; MANY rows means a corrupt dictionary and an understated mol_per_hex)"
+  fi
+
+  if [ "$total_mol" = "NA" ]; then
+    mol_per_hex="NA"
+  else
+    mol_per_hex=$(awk -v m="$total_mol" -v h="$n_hex" 'BEGIN{ printf "%.1f", (h>0? m/h : 0) }')
+  fi
+
+  # Do the feature filters bite on THIS panel? (No-op on a curated 5k panel;
+  # emphatically not a no-op on whole-transcriptome input.)
+  n_feat=$(wc -l < "$feat" | tr -d ' ')
+  n_regex="NA"; n_below="NA"
+  if [ -n "${FEATURE_EXCLUDE_EGREP:-}" ]; then
+    # `|| true` here would swallow rc=2 (invalid ERE) as well as rc=1 (no match),
+    # leaving n_regex empty and the report silently missing its bite number.
+    set +e
+    n_regex=$(awk -F'\t' '{print $1}' "$feat" | grep -cE "$FEATURE_EXCLUDE_EGREP")
+    rc=$?
+    set -e
+    [ "$rc" -le 1 ] || die "FEATURE_EXCLUDE_EGREP is not a valid POSIX ERE (grep -E exited $rc): $FEATURE_EXCLUDE_EGREP -- grep -E has neither (?: nor \\d, so a punkst regex must be TRANSLATED, not copied."
+  fi
+  if [ -n "${FEATURE_MIN_COUNT:-}" ]; then
+    n_below=$(awk -F'\t' -v f="$FEATURE_MIN_COUNT" '
+      { v=$NF; if (v ~ /^[0-9]+$/ && v+0 < f+0) n++ } END { print n+0 }' "$feat")
+  fi
+
+  # Which HALF of the gate did the config actually state? Each bound PAIR is
+  # judged on its own: a config that states hex bounds and leaves mol bounds at
+  # the sentinel used to report the same PASS as one that stated both, leaving
+  # half the units trap wide open. The sentinel values are EXPECT_DEFAULTS in
+  # render_sbatch.py, already substituted above, so comparing them here needs no
+  # extra placeholder -- but compare NUMERICALLY: a config rendering the same
+  # bound as "1.0" or "1e9" is still the sentinel, and a string compare would
+  # mistake it for a stated gate.
+  hex_stated=1; mol_stated=1
+  awk -v lo="$EXPECT_HEX_MIN" -v hi="$EXPECT_HEX_MAX" \
+      'BEGIN{ exit !(lo+0==1 && hi+0==1000000000) }' && hex_stated=0
+  awk -v lo="$EXPECT_MOLHEX_MIN" -v hi="$EXPECT_MOLHEX_MAX" \
+      'BEGIN{ exit !(lo+0==0 && hi+0==1000000000) }' && mol_stated=0
+
+  gate=PASS
+  if [ "$hex_stated" = 1 ]; then
+    awk -v v="$n_hex" -v lo="$EXPECT_HEX_MIN" -v hi="$EXPECT_HEX_MAX" \
+        'BEGIN{ exit !(v+0>=lo+0 && v+0<=hi+0) }' || gate=FAIL_HEXCOUNT
+  fi
+  if [ "$mol_stated" = 1 ] && [ "$gate" = PASS ]; then
+    if [ "$mol_per_hex" = "NA" ]; then
+      # Bounds were STATED and the check could not run: that is a failure, not a
+      # note. Reporting NOGATE_MOLPERHEX here would file an unparseable feature
+      # dictionary under "nothing was asked for".
+      gate=FAIL_MOLPERHEX_UNKNOWN
+    else
+      awk -v v="$mol_per_hex" -v lo="$EXPECT_MOLHEX_MIN" -v hi="$EXPECT_MOLHEX_MAX" \
+          'BEGIN{ exit !(v+0>=lo+0 && v+0<=hi+0) }' || gate=FAIL_MOLPERHEX
+    fi
+  fi
+  # A check that never ran must not report the passing token, so name WHICH half
+  # was absent and keep `grep gate=PASS` meaning "every stated check ran and
+  # passed".
+  if [ "$gate" = PASS ]; then
+    if   [ "$hex_stated" = 0 ] && [ "$mol_stated" = 0 ]; then gate=NOGATE
+    elif [ "$hex_stated" = 0 ];                          then gate=NOGATE_HEXCOUNT
+    elif [ "$mol_stated" = 0 ];                          then gate=NOGATE_MOLPERHEX
+    fi
+  fi
+
+  local line="PREPCHECK dataset=$DATASET_ID hex_dist=$HEX_DIST units_per_um=$UNITS_PER_UM hex_um=$hex_um n_hex=$n_hex total_mol=$total_mol mol_skipped=$mol_skipped mol_per_hex=$mol_per_hex n_features=$n_feat n_regex_hit=$n_regex n_below_mincount=$n_below expect_hex=[$EXPECT_HEX_MIN,$EXPECT_HEX_MAX] expect_mol_per_hex=[$EXPECT_MOLHEX_MIN,$EXPECT_MOLHEX_MAX] gate=$gate"
+  echo "$line"
+  echo "$line" >> "$RESULTS_FILE"
+
+  {
+    printf 'key\tvalue\n'
+    printf 'dataset_id\t%s\n' "$DATASET_ID"
+    printf 'input_tsv\t%s\n' "$INPUT_TSV"
+    printf 'hex_dist_units\t%s\n' "$HEX_DIST"
+    printf 'hex_dist_um\t%s\n' "$hex_um"
+    printf 'hex_seed\t%s\n' "$HEX_SEED"
+    printf 'n_hex\t%s\n' "$n_hex"
+    printf 'total_molecules\t%s\n' "$total_mol"
+    printf 'total_mol_skipped_rows\t%s\n' "$mol_skipped"
+    printf 'mol_per_hex\t%s\n' "$mol_per_hex"
+    printf 'n_features\t%s\n' "$n_feat"
+    printf 'feature_dict\t%s\n' "$feat"
+    printf 'feature_dict_sha256\t%s\n' "$( (sha256sum "$feat" 2>/dev/null || shasum -a 256 "$feat") | awk '{print $1}')"
+    printf 'hex_txt\t%s\n' "$HEX_TXT"
+    printf 'hex_meta\t%s\n' "$hex_meta"
+    printf 'prep_job\t%s\n' "$JOB_ID"
+  } > "$PREP_MANIFEST"
+  say "wrote $PREP_MANIFEST"
+
+  # NOGATE* are notes about a check nobody asked for -- never fatal, and
+  # ALLOW_PREP_GATE_FAIL has nothing to override there. FAIL_* is fatal.
+  case "$gate" in
+    PASS) ;;
+    NOGATE)
+      say "NOTE: prep gate $gate -- this config states no \"expect\" block, so NOTHING was checked; that check did not run, which is neither a failure nor a pass. The units trap is wide open: read n_hex/mol_per_hex above and add an expect block before trusting the fit." ;;
+    NOGATE_HEXCOUNT)
+      say "NOTE: prep gate $gate -- the mol-per-hex check passed, but hex bounds are the sentinel defaults, so the hexagon-count check did not run (not a failure, not a pass). Add expect.n_hex to close that half." ;;
+    NOGATE_MOLPERHEX)
+      say "NOTE: prep gate $gate -- the hexagon-count check passed, but mol-per-hex bounds are the sentinel defaults, so that check did not run (not a failure, not a pass). Add expect.mol_per_hex to close that half." ;;
+    FAIL_MOLPERHEX_UNKNOWN)
+      gate_fail "$gate" "this config STATES mol_per_hex bounds [$EXPECT_MOLHEX_MIN,$EXPECT_MOLHEX_MAX], but mol_per_hex is NA -- $feat has no numeric count column, so a gate the config asked for could not run. Read the raw sidecars above: either the feature dictionary is not what this build emits, or the counts are unparseable. Drop expect.mol_per_hex if this input genuinely cannot report counts (that reports NOGATE_MOLPERHEX instead of failing)." ;;
+    *)
+      gate_fail "$gate" "the hexagon geometry is not what this config expects. Check --hex-grid-dist against the input's coordinate units BEFORE fitting (set ALLOW_PREP_GATE_FAIL=1 only if the expectation, not the run, is what is wrong)." ;;
+  esac
+}
+
+# ---- stage: fit (topic-model, one array task per seed) ----------------------
+run_fit() {
+  local hex_meta fit_out model_tsv FP_HEX
+  [ -f "$PREP_DIR/.tiles2hex.done" ] || die "prep not complete (no $PREP_DIR/.tiles2hex.done). Run CARTOAGENT_LITE_STAGE=prep first."
+  # The marker's EXISTENCE is not enough: re-render with an edited input_tsv /
+  # columns / hex_dist and submit CARTOAGENT_LITE_STAGE=fit into the same out_dir (a
+  # documented resume path) and every seed would train on the stale hexagons
+  # while the manifest records the new settings. marker_ok dies on a
+  # fingerprint mismatch; it returns 1 only if the file vanished since -f.
+  # Fingerprinting reads the ORIGINAL input (size + head hash), so fit now
+  # needs it to still exist — without this guard a scratch-purged input dies
+  # inside stat with a misleading "install coreutils" message.
+  [ -s "$INPUT_TSV" ] || die "input not found or empty: $INPUT_TSV -- the fit stage re-verifies the prep fingerprint, which reads the original input (size + 1MB head hash). Re-stage the input at that path, or rebuild prep in a fresh out_dir."
+  FP_HEX="$(fingerprint_tiles2hex)"
+  marker_ok "$PREP_DIR/.tiles2hex.done" "$FP_HEX" "tiles2hex" || die "prep marker vanished mid-check: $PREP_DIR/.tiles2hex.done"
+  hex_meta=$(resolve_hex_meta) || die "no hexagon metadata json beside $HEX_TXT"
+
+  fit_out="$FIT_ROOT/${ARM}_s${SEED}"
+  mkdir -p "$fit_out"
+
+  # Pin every stochastic knob that is NOT being swept.
+  export PYTHONHASHSEED="$SEED"
+  export OMP_NUM_THREADS="$THREADS" MKL_NUM_THREADS="$THREADS" \
+         OPENBLAS_NUM_THREADS="$THREADS" NUMEXPR_NUM_THREADS="$THREADS" \
+         VECLIB_MAXIMUM_THREADS="$THREADS"
+
+  say "topic-model arm=$ARM seed=$SEED K=$K threads=$THREADS -> $fit_out/${ARM}_s${SEED}"
+  "$BINARY" topic-model \
+    --in-data "$HEX_TXT" \
+    --in-meta "$hex_meta" \
+    --features "$PREP_DIR/tiles.features.tsv" \
+    --n-topics "$K" \
+    --out-prefix "$fit_out/${ARM}_s${SEED}" \
+    --threads "$THREADS" \
+    --seed "$SEED" \
+    ${TRAIN_ARGS[@]+"${TRAIN_ARGS[@]}"}
+  say "fit done arm=$ARM seed=$SEED"
+
+  model_tsv="$fit_out/${ARM}_s${SEED}.model.tsv"
+  [ -s "$model_tsv" ] || die "expected model matrix not produced: $model_tsv"
+
+  if [ -n "${POST_CMD//[[:space:]]/}" ]; then
+    say "POST_CMD: self-adjudicating $model_tsv"
+    MODEL_TSV="$model_tsv" FIT_OUT="$fit_out" RESULTS_FILE="$RESULTS_FILE" \
+    SEED="$SEED" ARM="$ARM" K="$K" DATASET_ID="$DATASET_ID" JOB_ID="$JOB_ID" \
+      bash -euo pipefail -c "$POST_CMD"
+  else
+    say "POST_CMD empty -- no self-adjudication configured"
+  fi
+}
+
+case "$STAGE" in
+  prep) run_prep ;;
+  fit)  run_fit ;;
+  all)  run_prep; run_fit ;;
+  *)    die "unknown CARTOAGENT_LITE_STAGE='$STAGE' (expected prep|fit|all)" ;;
+esac
+
+say "harness end stage=$STAGE task=$TASK_ID"

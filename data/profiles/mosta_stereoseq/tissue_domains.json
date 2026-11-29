@@ -1,0 +1,12 @@
+{
+  "_provenance": "authored 2026-10-27 for the generalizable-gates sweep (docs/profiles.md). Orchestrator switch defaults; a value in the run config wins. The MOSTA td configs set presence_rule 'v1' and thin.n_null 20 explicitly and leave a23 / a24 / the kit flags / home.large_domains at the defaults, so every value here equals the pup's: INHERITED from the pup default, not validated on MOSTA.",
+  "a23_specific": {"value": true, "provenance": "INHERITED from pup default, not validated on MOSTA (Amendment 23 item 1)", "source": "data/profiles/pup_xenium5k/tissue_domains.json a23_specific"},
+  "a23_enrichment_remainder": {"value": false, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/tissue_domains.json a23_enrichment_remainder"},
+  "a23_molecules_report": {"value": false, "provenance": "INHERITED from pup default, not validated on MOSTA (report only)", "source": "data/profiles/pup_xenium5k/tissue_domains.json a23_molecules_report"},
+  "a24_exact": {"value": true, "provenance": "INHERITED from pup default, not validated on MOSTA (Amendment 24a)", "source": "data/profiles/pup_xenium5k/tissue_domains.json a24_exact"},
+  "presence_rule": {"value": "3x", "provenance": "INHERITED from pup default, not validated on MOSTA (every MOSTA td config sets presence_rule 'v1' explicitly, which wins)", "source": "data/profiles/pup_xenium5k/tissue_domains.json presence_rule; the MOSTA run configs"},
+  "descended_kit_proceed": {"value": false, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/tissue_domains.json descended_kit_proceed"},
+  "kit_nn_run_wide": {"value": false, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/tissue_domains.json kit_nn_run_wide"},
+  "home_large_domains": {"value": true, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/tissue_domains.json home_large_domains"},
+  "thin_n_null": {"value": 20, "provenance": "INHERITED from pup default, not validated on MOSTA (the MOSTA td configs state n_null 20)", "source": "data/profiles/pup_xenium5k/tissue_domains.json thin_n_null"}
+}

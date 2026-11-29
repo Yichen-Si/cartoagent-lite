@@ -1,0 +1,11 @@
+{
+  "delta": {
+    "catalog_id": "cat-delta",
+    "s3_base": "s3://example-bucket/delta",
+    "zoom": 7,
+    "coordinate_frame": "EPSG:3857 (test fixture)",
+    "decode_ids": {
+      "delta-f2": {"n_factors": 2}
+    }
+  }
+}

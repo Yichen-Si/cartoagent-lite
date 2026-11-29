@@ -1,0 +1,21 @@
+{
+  "_provenance": "generalizable-gates sweep 2026-10-27: the dataset values of cartoagent_lite/subfactor.py, moved verbatim (user ruling 'profile, not default'; docs/gate_audit_1027.tsv rows subfactor.py:77, 78, 80). The child-stability bar is qc_checks.program_cos_min / seeds_min (qc_checks fragment), not repeated here.",
+  "min_rows": {
+    "value": 50,
+    "provenance": "DRAFT: set by the author (2026-10-18), 'a sub-factorized subset needs at least this many hexagons'; PROVENANCE row 451 gives no origin",
+    "source": "cartoagent_lite/subfactor.py:77 (MIN_ROWS); argparse --min-rows",
+    "note": "refuses when fewer in-tissue hexagons have their top program in the set (or fewer than K_child); an absolute hexagon count (18 um lattice)"
+  },
+  "missing_max": {
+    "value": 0.01,
+    "provenance": "INHERITED from cartoagent_lite.peel's tolerance ('punkst --transform results are FILTERED, not 1:1 -> tolerance 1 %'); no origin for 1 %",
+    "source": "cartoagent_lite/subfactor.py:78 (MISSING_MAX); cartoagent_lite/peel.py:313",
+    "note": "a child fit is refused when more than this share of the subset rows has no result; punkst drops low-count units, so shallower data is refused more"
+  },
+  "child_top_genes": {
+    "value": 8,
+    "provenance": "DRAFT: set by the author (2026-10-18); no source",
+    "source": "cartoagent_lite/subfactor.py:80 (K_TOP), passed to annotview.gene_tables",
+    "note": "top / specific genes kept per child; they are the genes a later name may cite (factor_catalog.judge): a fixed N whatever the panel size"
+  }
+}

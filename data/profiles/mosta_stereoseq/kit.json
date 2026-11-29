@@ -1,0 +1,17 @@
+{
+  "_provenance": "authored 2026-10-27 for the generalizable-gates sweep (docs/profiles.md). The MOSTA suite built its kits through cartoagent_lite.tissue_domains at the kit's module values (the MOSTA run configs set k 24, lattice_um 18, units_per_um 2 and no floor or band setting), so every value here equals the pup's: INHERITED from the pup default, not validated on MOSTA.",
+  "k_dom": {"value": 24, "provenance": "INHERITED from pup default, not validated on MOSTA (the MOSTA td configs state k 24 explicitly)", "source": "data/profiles/pup_xenium5k/kit.json k_dom; the MOSTA run configs (\"k\": 24)"},
+  "smooth_iters": {"value": 10, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/kit.json smooth_iters"},
+  "smooth_ladder": {"value": [0, 2, 5, 10, 20], "provenance": "INHERITED from pup default, not validated on MOSTA (report only)", "source": "data/profiles/pup_xenium5k/kit.json smooth_ladder"},
+  "floor_sweep": {"value": [50, 100, 200, 400], "provenance": "INHERITED from pup default, not validated on MOSTA (report only)", "source": "data/profiles/pup_xenium5k/kit.json floor_sweep"},
+  "knee_frac": {"value": 0.90, "provenance": "INHERITED from pup default, not validated on MOSTA (descriptive)", "source": "data/profiles/pup_xenium5k/kit.json knee_frac"},
+  "area_floor_hex18": {"value": 200, "provenance": "INHERITED from pup default, not validated on MOSTA (the pup's 200-hexagon floor at 18 um; MOSTA sections are smaller embryos)", "source": "data/profiles/pup_xenium5k/kit.json area_floor_hex18"},
+  "area_floor_min_hex": {"value": 20, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/kit.json area_floor_min_hex"},
+  "floor_rungs": {"value": [1, 2, 4], "provenance": "INHERITED from pup default, not validated on MOSTA (descent pending the user's ruling)", "source": "data/profiles/pup_xenium5k/kit.json floor_rungs"},
+  "floor_descent": {"value": true, "provenance": "INHERITED from pup default, not validated on MOSTA (the MOSTA td configs set no floor_descent: the default ran)", "source": "data/profiles/pup_xenium5k/kit.json floor_descent"},
+  "band": {"value": [0.50, 0.999], "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/kit.json band"},
+  "band_min": {"value": 20, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/kit.json band_min"},
+  "gap_sides_frac": {"value": 0.05, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/kit.json gap_sides_frac"},
+  "gap_ratio": {"value": 5.0, "provenance": "INHERITED from pup default, not validated on MOSTA", "source": "data/profiles/pup_xenium5k/kit.json gap_ratio"},
+  "seed_unstable_ari": {"value": 0.5, "provenance": "INHERITED from pup default, not validated on MOSTA (log label only)", "source": "data/profiles/pup_xenium5k/kit.json seed_unstable_ari"}
+}

@@ -1,0 +1,16 @@
+{
+  "name": "cartoagent-lite",
+  "owner": {
+    "name": "ChangHee Lee"
+  },
+  "metadata": {
+    "description": "cartoagent-lite as a Claude Code plugin; this repository is its own marketplace"
+  },
+  "plugins": [
+    {
+      "name": "cartoagent-lite",
+      "source": "./",
+      "description": "CartoScope ROI / bookmark / burst-draw / XR-segmentation, section-identification and tissue-domain skills over the cartoagent_lite library"
+    }
+  ]
+}

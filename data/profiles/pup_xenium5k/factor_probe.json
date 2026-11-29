@@ -1,0 +1,8 @@
+{
+  "_provenance": "authored 2026-10-27 for the generalizable-gates sweep (docs/profiles.md; gate_audit row scripts/factor_probe.py:74). MOSTA has no registry catalog in data/catalogs.json, so the MOSTA profile does not declare this key: a probe without a bookmark catalogId refuses there. The BASE_TITLE_RE (DOM./SUP.) filter stays in code: it matches this repo's own partition ROI titles, not a dataset; the top-8 composition / top-20 gene display lengths stay as UI.",
+  "fallback_catalog": {
+    "value": "t18",
+    "provenance": "DECLARED: the pup's registry catalog (xenium-prime-mouse-pup-ffpe-v2-20251221), used only for live/geojson probes that carry no catalogId",
+    "source": "scripts/factor_probe.py:74-75 (resolve_catalog)"
+  }
+}

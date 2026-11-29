@@ -1,0 +1,29 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"title": "A", "color": "#FF4444"},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {"title": "B", "color": "#44FF44"},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[8, 0], [18, 0], [18, 10], [8, 10], [8, 0]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {"title": "C", "color": "#4444FF"},
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [[[[100, 100], [110, 100], [110, 110], [100, 110], [100, 100]]]]
+      }
+    }
+  ]
+}

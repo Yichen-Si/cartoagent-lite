@@ -1,0 +1,18 @@
+{
+  "_provenance": "authored 2026-10-27 (generalizable-gates sweep). a2_compose never ran on MOSTA; the ladder is the pup default, inherited and not validated on MOSTA (its tolerances are in GeoJSON coordinate units, which differ between datasets).",
+  "simplify_tol_start": {
+    "value": 5.0,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA",
+    "source": "scripts/a2_compose.py:199 before the sweep"
+  },
+  "simplify_tol_step": {
+    "value": 1.6,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA",
+    "source": "scripts/a2_compose.py:199, 222 before the sweep"
+  },
+  "simplify_tol_cap": {
+    "value": 200.0,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA",
+    "source": "scripts/a2_compose.py:199 before the sweep"
+  }
+}

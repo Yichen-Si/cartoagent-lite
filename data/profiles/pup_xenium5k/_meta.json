@@ -1,0 +1,25 @@
+{
+  "_provenance": "authored 2026-10-27 for the generalizable-gates sweep (docs/profiles.md). Example fragment: the dataset identity only; module fragments are added by each module's owner.",
+  "dataset": {
+    "value": "10x Xenium Prime FFPE Neonatal Mouse, P1 pup sagittal section (public 10x dataset)",
+    "provenance": "DECLARED: the dataset cartoagent-lite's pup defaults were set on",
+    "source": "dataset record (public CartoStore catalog)"
+  },
+  "platform": {
+    "value": "Xenium Prime 5K",
+    "provenance": "DECLARED",
+    "source": "dataset record (public CartoStore catalog)"
+  },
+  "panel": {
+    "value": "xenium-prime-mouse-pup-ffpe-v2-20251221",
+    "provenance": "DECLARED",
+    "source": "dataset record (public CartoStore catalog) (5,010-gene curated panel: scripts/fit_harness/configs/mosta_E16.5_E1S3_phase1.json _train_note)",
+    "note": "targeted panel: genes outside it are absent, not zero"
+  },
+  "lattice_um": {
+    "value": 18,
+    "provenance": "DECLARED: model t18-f192, 18 um hexagons",
+    "source": "dataset record (public CartoStore catalog) (t18-f192)",
+    "note": "hexagon centre-to-centre pitch in um (punkst --hex-grid-dist in um); hexagon area (sqrt(3)/2) * 18^2 = 280.6 um2"
+  }
+}

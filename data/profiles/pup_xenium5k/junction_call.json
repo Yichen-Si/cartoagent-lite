@@ -1,0 +1,59 @@
+{
+  "_provenance": "authored 2026-10-27 for the generalizable-gates sweep (docs/profiles.md; gate_audit rows cartoagent_lite/junction_call.py:37, :50, :58). Values moved verbatim out of cartoagent_lite/junction_call.py (line numbers = the file before the sweep). The per-cell chondro-osseous junction call is a pup instrument: thresholds calibrated on the 1,841 hand-drawn cells of the P1 pup, F118 = a factor of model t18-f192. No other profile carries this fragment (MOSTA has no F118 and never ran this call): a dataset without it refuses.",
+  "t118": {
+    "value": 0.01263157894736842,
+    "provenance": "TUNED: the minimum F118 share over the 16 hand-drawn osteoclasts of the P1 pup (t18-f192)",
+    "source": "cartoagent_lite/junction_call.py:37"
+  },
+  "floor118": {
+    "value": 5,
+    "provenance": "INHERITED: the thin tier's frozen positive-call floor (>= 5 F118-core molecules), absolute count",
+    "source": "cartoagent_lite/junction_call.py:39"
+  },
+  "t_r": {
+    "value": -0.9244664436193164,
+    "provenance": "TUNED: midpoint of the pup hand osteoclasts' and septoclasts' median log2((ocax + 1) / (sept + 1))",
+    "source": "cartoagent_lite/junction_call.py:41"
+  },
+  "s118_strict": {
+    "value": 0.0832,
+    "provenance": "TUNED: the third-smallest F118 share among the 16 pup hand osteoclasts (Amendment 3)",
+    "source": "cartoagent_lite/junction_call.py:44"
+  },
+  "t_hc": {
+    "value": 0.023162883512097786,
+    "provenance": "TUNED: the 10th percentile Col10a1 share of the pup hand hypertrophic chondrocytes",
+    "source": "cartoagent_lite/junction_call.py:46"
+  },
+  "hc_min": {
+    "value": 5,
+    "provenance": "INHERITED: >= 5 Col10a1 molecules (original analysis), absolute count",
+    "source": "cartoagent_lite/junction_call.py:47"
+  },
+  "r_oc_pseudocount": {
+    "value": 1,
+    "provenance": "INHERITED: the frozen rule's +1 pseudo-count in r_oc = log2((ocax + c) / (sept + c)); t_r was calibrated on this statistic",
+    "source": "cartoagent_lite/junction_call.py:13, :58",
+    "note": "dominates at a few molecules per cell (shallow data pulls r_oc toward 0, gate_audit row junction_call.py:58)"
+  },
+  "n118_genes": {
+    "value": ["Acp5", "Atp6v0d2", "Ctsk", "Mmp9"],
+    "provenance": "DECLARED: the frozen core members of factor F118 of model t18-f192 (the count column n118 is built upstream from them)",
+    "source": "cartoagent_lite/junction_call.py:11, :24"
+  },
+  "ocax_genes": {
+    "value": ["Ctsk", "Acp5", "Atp6v0d2"],
+    "provenance": "DECLARED: the cathepsin axis (count column ocax, built upstream)",
+    "source": "cartoagent_lite/junction_call.py:12"
+  },
+  "sept_genes": {
+    "value": ["Mmp13", "Mmp14", "Pdgfrb"],
+    "provenance": "DECLARED: the MMP / septoclast-like axis (count column sept, built upstream)",
+    "source": "cartoagent_lite/junction_call.py:12"
+  },
+  "hc_genes": {
+    "value": ["Col10a1"],
+    "provenance": "DECLARED: the hypertrophic-chondrocyte gene (count column col10a1, built upstream)",
+    "source": "cartoagent_lite/junction_call.py:18, :50"
+  }
+}

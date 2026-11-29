@@ -1,0 +1,43 @@
+{
+  "_provenance": "authored 2026-10-27 for the generalizable-gates sweep (docs/profiles.md). MOSTA has no factor-vetting partition or focus registry, so default_model / default_assignments / default_geojson / focus_registry are NOT declared: a MOSTA build must pass --model, --assignments, --geojson and --focus-classes explicitly. The sizes below are the pup values, declared as inherited and unvalidated.",
+  "hotspot_min_hex": {
+    "value": 50,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA (absolute hexagon count)",
+    "source": "scripts/factor_evidence.py:185-186; data/profiles/pup_xenium5k/factor_evidence.json"
+  },
+  "global_hotspot_divisor": {
+    "value": 100,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA (top 1% hotspot)",
+    "source": "scripts/factor_evidence.py:185"
+  },
+  "focus_hotspot_frac": {
+    "value": 0.05,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA",
+    "source": "scripts/factor_evidence.py:186"
+  },
+  "neighbour_list_len": {
+    "value": 8,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA",
+    "source": "scripts/factor_evidence.py:202, :210"
+  },
+  "class_share_floor": {
+    "value": 0.005,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA",
+    "source": "scripts/factor_evidence.py:219"
+  },
+  "class_share_top": {
+    "value": 5,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA",
+    "source": "scripts/factor_evidence.py:222"
+  },
+  "top_genes": {
+    "value": 20,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA",
+    "source": "scripts/factor_evidence.py:230-231"
+  },
+  "attractor_top_k": {
+    "value": 6,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA",
+    "source": "scripts/factor_evidence.py:275-276"
+  }
+}

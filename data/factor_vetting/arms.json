@@ -1,0 +1,51 @@
+{
+  "_comment": "Per-dataset registry for the factor-verification surface. The site generator (scripts/factor_review_site.py) is a generic workflow template; everything dataset-specific renders from here. States: 'de-novo' = annotated by this repo's agentic run; 'inherited' = a prior (manual) vetting effort ingested unchanged via scripts/factor_ingest_prior.py. focus_classes must match the evidence build (factor_evidence.py reads them from this file). In figure captions, {agree} is replaced by the audit agreement computed at build time.",
+  "dataset": "Xenium Prime mouse pup FFPE (t18 catalog)",
+  "cartoscope": {
+    "_comment": "Bookmarks are this build's ONLY deep link (?uri= bounces to the picker, verified 2026-08-15) and a URL-loaded session starts with zero layers. s3_dataset_url is what gets pasted into the picker's Load-by-URL dialog. base_bookmarks: one UI-saved view per model (SGE background + that model's factor grid, no factor soloed) — fill in after saving; cards upgrade to one-click automatically.",
+    "app": "https://test.cartoscope.app",
+    "s3_dataset_url": "s3://cartostore/data/batch=2025_12/mouse-embryo-pup-collection/xenium-prime-mouse-pup-ffpe-v2-20251221/",
+    "base_bookmarks": {},
+    "domain_bookmarks": {}
+  },
+  "focus_label": "skeletal focus",
+  "focus_classes": ["CARTILAGE", "HYPERTROPHIC-CARTILAGE", "BONE", "ENDOCHONDRAL-FRONT"],
+  "arms": [
+    {
+      "arm": "f48",
+      "model": "t18-f48",
+      "state": "de-novo",
+      "note": "auto-generated aliases, vetted by the agentic run; the domain partition is built on this model",
+      "report": "REPORT_f48.md"
+    },
+    {
+      "arm": "f96",
+      "model": "t18-f96",
+      "state": "de-novo",
+      "note": "shipped unaliased and named de novo; it resolves the skeletal focus worse than f48, so f48 stays the partition basis",
+      "report": "REPORT_f96.md"
+    },
+    {
+      "arm": "f192",
+      "model": "t18-f192",
+      "state": "inherited",
+      "note": "vetted manually in the original analysis before this repo existed",
+      "audit_agreement": "agreement_f192val.tsv",
+      "extra_links": {"prior table": "prior_verdicts_f192.tsv"}
+    }
+  ],
+  "figures": [
+    {
+      "file": "figs/fig_xk_validation.png",
+      "title": "Validation of the stability proxy",
+      "what": "Cross-K stability (xk_min) plotted against true refit recovery for the 192 prior-labeled t18-f192 factors; open circles are empty-slot artifacts.",
+      "point": "The proxy separates stable from unstable containers exactly as true recovery does (Spearman 0.907), so xk_min can stand in where same-K refits do not exist; empty slots fake both metrics and are caught by the effective-gene count."
+    },
+    {
+      "file": "figs/fig_agreement_f192val.png",
+      "title": "Held-out verdict agreement",
+      "what": "Verdict-by-verdict agreement between this workflow and the inherited effort on the stratified 48-factor audit sample ({agree}).",
+      "point": "The workflow reproduces the inherited verdicts except on the UNCERTAIN boundary, so the audit disagreements mark judgment calls for human review, not mechanical failures."
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "_provenance": "authored 2026-10-27 for the generalizable-gates sweep (docs/profiles.md; gate_audit rows scripts/anchor_concordance.py:134). Value moved verbatim out of the --min-cover default. The level=class filter and first-match rule stay in code: they follow this repo's own partition GeoJSON format, not a dataset.",
+  "min_cover": {
+    "value": 0.05,
+    "provenance": "DRAFT: an anchor layer covering < 5% of a partition class casts no vote ('-'); set by the author on the pup labeling loop, no derivation",
+    "source": "scripts/anchor_concordance.py:134 (--min-cover default)"
+  }
+}

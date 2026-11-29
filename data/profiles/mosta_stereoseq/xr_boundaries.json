@@ -1,0 +1,9 @@
+{
+  "_provenance": "generalizable-gates sweep 2026-10-27 (io_ui group): xr_boundaries had one value for every dataset; it is declared here verbatim only so a MOSTA run behaves as before. Stereo-seq has no Xenium Ranger segmentation, so this filter has no known MOSTA use.",
+  "exclude_distance": {
+    "value": 15.0,
+    "provenance": "INHERITED from pup default, not validated on MOSTA (no Xenium Ranger segmentation exists for Stereo-seq)",
+    "source": "cartoagent_lite/xr_boundaries.py:229 / :432 before the sweep; docs/gate_audit_1027.tsv row 19",
+    "note": "raw coordinate units: on MOSTA's 0.5 um DNB units 15 units = 7.5 um, half the pup's physical radius (audit row 19, not rescaled here: byte identity)"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "_provenance": "generalizable-gates sweep 2026-10-27 (io_ui group): the value cartoagent_lite/xr_boundaries.py carried as its signature and argparse default before the sweep, moved verbatim (docs/gate_audit_1027.tsv row 19).",
+  "exclude_distance": {
+    "value": 15.0,
+    "provenance": "TUNED: concordance of Xenium Ranger cells with 817 manual ROIs of this P1 pup dataset (92.9 % matched at 15 units, centroid distance median 1.76; 52 unmatched in the dense hypertrophic zone); one dataset, vertex-mean centroids",
+    "source": "cartoagent_lite/xr_boundaries.py:229 (distance_threshold=15.0) and :432 (--exclude-distance default) before the sweep; PROVENANCE.tsv row 142; docs/gate_audit_1027.tsv row 19",
+    "note": "raw coordinate units (um on Xenium); an XR cell whose centroid is within this distance of an existing ROI centroid is dropped (the kept / excluded counts go to stderr). --exclude-distance wins over it"
+  }
+}

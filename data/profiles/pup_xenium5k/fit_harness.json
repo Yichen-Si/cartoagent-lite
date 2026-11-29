@@ -1,0 +1,18 @@
+{
+  "_provenance": "authored 2026-10-27 for the generalizable-gates sweep (docs/profiles.md; gate_audit rows runbooks/slurm_fit_sweeps.md:171 and the MOSTA config rows that inherit from it). The pup canonical punkst recipe as the runbook states it. No pup config renders through scripts/fit_harness/ today; these keys are declared so a pup config can reference them as {{profile:fit_harness.<key>}} tokens. EFFK floor / instantiation ratio are not declared for the pup: the runbook pattern states no pup value.",
+  "min_count_per_feature": {
+    "value": 100,
+    "provenance": "INHERITED: the pup canonical punkst recipe (the original analysis); absolute molecule count",
+    "source": "runbooks/slurm_fit_sweeps.md:170"
+  },
+  "min_count_train": {
+    "value": 20,
+    "provenance": "INHERITED: the pup canonical punkst recipe (the original analysis); absolute molecule count",
+    "source": "runbooks/slurm_fit_sweeps.md:170"
+  },
+  "exclude_feature_regex": {
+    "value": "^(?:Gm\\d+|(?:Blank|BLANK|NegCon|NegPrb|mt-|MT-).*)$",
+    "provenance": "INHERITED: the pup canonical punkst recipe; on the 5,010-gene pup panel the Gm\\d+ alternative removed 0 genes",
+    "source": "runbooks/slurm_fit_sweeps.md:171; scripts/fit_harness/configs/mosta_E16.5_E1S3_phase1.json _train_note"
+  }
+}

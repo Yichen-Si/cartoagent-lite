@@ -1,0 +1,170 @@
+{
+  "_provenance": "generalizable-gates sweep 2026-10-27: every dataset value of cartoagent_lite/sections.py, moved verbatim (user ruling 'profile, not default'; docs/gate_audit_1027.tsv rows sections.py:62-124, 588-702). The detect_* values are DetectParams' former defaults, fitted on Stereo-seq chips, inherited here; the hexagon_* glass rule was registered on the pup thin tier.",
+  "detect_min_count": {
+    "value": 5,
+    "provenance": "INHERITED from the Stereo-seq chip fit (25 um/bin, four hand-reviewed chips, original chip segmenter default); not validated on Xenium",
+    "source": "cartoagent_lite/sections.py:62 (DetectParams.min_count); argparse --min-count"
+  },
+  "detect_open_px": {
+    "value": 3,
+    "provenance": "INHERITED from the Stereo-seq chip fit (25 um/bin); not validated on Xenium",
+    "source": "cartoagent_lite/sections.py:63 (DetectParams.open_px)"
+  },
+  "detect_close_px": {
+    "value": 5,
+    "provenance": "INHERITED from the Stereo-seq chip fit (25 um/bin); not validated on Xenium",
+    "source": "cartoagent_lite/sections.py:64 (DetectParams.close_px)"
+  },
+  "detect_fill_holes": {
+    "value": true,
+    "provenance": "CONVENTION: hole filling on (a section has no interior glass)",
+    "source": "cartoagent_lite/sections.py:65 (DetectParams.fill_holes)"
+  },
+  "detect_erode_px": {
+    "value": 0,
+    "provenance": "CONVENTION: off (erosion seeds split touching sections but delete small ones; set per slide)",
+    "source": "cartoagent_lite/sections.py:66 (DetectParams.erode_px)"
+  },
+  "detect_min_area_um2": {
+    "value": 30000.0,
+    "provenance": "INHERITED from the Stereo-seq chip fit (four hand-reviewed chips); not validated on Xenium",
+    "source": "cartoagent_lite/sections.py:68 (DetectParams.min_area_um2); argparse --min-area-um2",
+    "note": "a component floor applied before the merge: a real fragment below it is dropped, not attached"
+  },
+  "detect_row_gap_um": {
+    "value": 400.0,
+    "provenance": "INHERITED from the Stereo-seq chip fit; numbering only",
+    "source": "cartoagent_lite/sections.py:70 (DetectParams.row_gap_um)",
+    "note": "the centroid-y jump that starts a new row band of section ids; changes ids, never membership"
+  },
+  "detect_extent_thresh": {
+    "value": 0.25,
+    "provenance": "INHERITED from the Stereo-seq chips' two-signal (extent + cores) path",
+    "source": "cartoagent_lite/sections.py:71 (DetectParams.extent_thresh)"
+  },
+  "detect_core_ratio": {
+    "value": 0.25,
+    "provenance": "INHERITED from the Stereo-seq chips' two-signal (extent + cores) path",
+    "source": "cartoagent_lite/sections.py:72 (DetectParams.core_ratio)"
+  },
+  "detect_merge_gap_um": {
+    "value": -1.0,
+    "provenance": "CONVENTION: < 0 = derive the merge distance per slide from its own gap valley",
+    "source": "cartoagent_lite/sections.py:74 (DetectParams.merge_gap_um)"
+  },
+  "detect_merge_min_jump": {
+    "value": 1.5,
+    "provenance": "INHERITED from the Stereo-seq chip fit (reviewed chips' jumps 2.04-3.77); not validated on Xenium",
+    "source": "cartoagent_lite/sections.py:78 (DetectParams.merge_min_jump)"
+  },
+  "detect_merge_diameter_um": {
+    "value": 1200.0,
+    "provenance": "INHERITED from the Stereo-seq chip fit (largest legitimate multi-piece section 690 um; chained over-merge 2,225 um)",
+    "source": "cartoagent_lite/sections.py:82 (DetectParams.merge_diameter_um); argparse --merge-diameter-um"
+  },
+  "detect_merge_touch_um": {
+    "value": 50.0,
+    "provenance": "INHERITED from the original chip segmenter; active only with merge_size_frac > 0 (off here)",
+    "source": "cartoagent_lite/sections.py:84 (DetectParams.merge_touch_um)"
+  },
+  "detect_merge_size_frac": {
+    "value": 0.0,
+    "provenance": "CONVENTION: off (any useful value caught nearly every component on a fragment-median slide)",
+    "source": "cartoagent_lite/sections.py:88 (DetectParams.merge_size_frac)"
+  },
+  "detect_merge_max_area_mult": {
+    "value": 1.4,
+    "provenance": "INHERITED from the Stereo-seq chip fit (true sections within 1.12-1.18x of their median; over-merge 1.74x)",
+    "source": "cartoagent_lite/sections.py:93 (DetectParams.merge_max_area_mult)"
+  },
+  "detect_merge_frag_reach_um": {
+    "value": 0.0,
+    "provenance": "CONVENTION: off; set per slide, never globally",
+    "source": "cartoagent_lite/sections.py:101 (DetectParams.merge_frag_reach_um)"
+  },
+  "detect_merge_absorb_frac": {
+    "value": 0.0,
+    "provenance": "CONVENTION: off; opt-in per run",
+    "source": "cartoagent_lite/sections.py:109 (DetectParams.merge_absorb_frac)"
+  },
+  "count_valley_bins": {
+    "value": 200,
+    "provenance": "CONVENTION: kernel-density resolution of the log-count histogram (grid = 4 x bins points)",
+    "source": "cartoagent_lite/sections.py:119 / :124 (count_valley / count_valley_explain bins=200)"
+  },
+  "count_valley_sigma": {
+    "value": 2.0,
+    "provenance": "CONVENTION: minimum kernel width in bins of the log range",
+    "source": "cartoagent_lite/sections.py:119 / :124 (sigma=2.0)"
+  },
+  "count_valley_min_peak": {
+    "value": 0.05,
+    "provenance": "DRAFT: a count group qualifies at >= 5 % of the non-empty bins or of the molecules; not calibrated",
+    "source": "cartoagent_lite/sections.py:119 / :124 (min_peak=0.05)"
+  },
+  "count_valley_depth": {
+    "value": 0.5,
+    "provenance": "DRAFT: a valley must fall below half the smaller peak; not calibrated",
+    "source": "cartoagent_lite/sections.py:119 / :124 (depth=0.5)"
+  },
+  "hexagon_gap_um": {
+    "value": 100.0,
+    "provenance": "RULING: registered for the pup thin tier (Amendment 23 item 4: a section is tissue apart by > 100 um of glass); not calibrated on data",
+    "source": "cartoagent_lite/sections.py:591 (hexagon_sections gap_um=100.0); runbooks/tissue_domains.md L190 (sections_gap_um)"
+  },
+  "hexagon_min_mm2": {
+    "value": 1.0,
+    "provenance": "RULING: registered for the pup thin tier (Amendment 23 item 4: a piece under 1 mm2 joins its nearest larger section); not calibrated on data",
+    "source": "cartoagent_lite/sections.py:591 (hexagon_sections min_mm2=1.0); runbooks/tissue_domains.md L190 (sections_min_mm2)"
+  },
+  "hexagon_small_slide_share": {
+    "value": 0.1,
+    "provenance": "DRAFT: Amendment 23 item 7 'Tiny slides', a default the user was not asked to rule on, kept until a tiny-sample dataset arrives",
+    "source": "cartoagent_lite/sections.py:588 (SMALL_SLIDE_SHARE)"
+  },
+  "point_bin_um": {
+    "value": 25.0,
+    "provenance": "CONVENTION: the bin DetectParams' pixel defaults were fitted at (25 um/bin, Stereo-seq chips)",
+    "source": "cartoagent_lite/sections.py:684 (POINT_BIN_UM)"
+  },
+  "split_mult": {
+    "value": 3.0,
+    "provenance": "TUNED: two reviewed serial-section slides (one Stereo-seq, one Xenium): at 2x / 3x the same blocks split, at 1.5x real necks were cut",
+    "source": "cartoagent_lite/sections.py:692 (SPLIT_MULT) and its comment L685-691"
+  },
+  "split_disc_pitch": {
+    "value": 5.5,
+    "provenance": "TUNED: two reviewed serial-section slides (one Stereo-seq, one Xenium): flat over 4.5-6.5 pitches",
+    "source": "cartoagent_lite/sections.py:692 (SPLIT_DISC_PITCH)"
+  },
+  "split_occ": {
+    "value": 0.9,
+    "provenance": "TUNED: two reviewed serial-section slides (one Stereo-seq, one Xenium)",
+    "source": "cartoagent_lite/sections.py:692 (SPLIT_OCC)"
+  },
+  "split_core_ratio": {
+    "value": 0.5,
+    "provenance": "TUNED: two reviewed serial-section slides (one Stereo-seq, one Xenium): 0.25 / 0.5 split the same blocks",
+    "source": "cartoagent_lite/sections.py:692 (SPLIT_CORE_RATIO)"
+  },
+  "flag_frag_frac": {
+    "value": 0.25,
+    "provenance": "DRAFT: report-only review flag (possible_fragment); not calibrated",
+    "source": "cartoagent_lite/sections.py:693 (FRAG_FRAC)"
+  },
+  "flag_pair_mult": {
+    "value": 1.8,
+    "provenance": "DRAFT: report-only review flag (possible_touching_pair); not calibrated",
+    "source": "cartoagent_lite/sections.py:693 (PAIR_MULT)"
+  },
+  "flag_reach_um": {
+    "value": 200.0,
+    "provenance": "DRAFT: report-only review flag reach; not calibrated",
+    "source": "cartoagent_lite/sections.py:693 (FLAG_REACH_UM)"
+  },
+  "lattice_share": {
+    "value": 0.8,
+    "provenance": "DRAFT: point_sections refuses a point set where fewer than this share sit on the lattice; not calibrated",
+    "source": "cartoagent_lite/sections.py:694 (LATTICE_SHARE)"
+  }
+}

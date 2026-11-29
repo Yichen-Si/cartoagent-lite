@@ -1,0 +1,222 @@
+{
+  "_provenance": "authored 2026-10-27 for the generalizable-gates sweep (docs/profiles.md, docs/gate_audit_1027.tsv group home_presence). Every value moved verbatim out of cartoagent_lite/home_check.py (line numbers = the file before the sweep); the pup is the dataset they were set on. Moving a value here changes where it is stored, never what it is.",
+  "units_per_um": {
+    "value": 1.0,
+    "provenance": "DECLARED: pup coordinates are in micrometres",
+    "source": "cartoagent_lite/home_check.py:1449,1453 (--units-per-um default 1.0)",
+    "note": "raw coordinate units per micrometre: claim radius = lattice x units_per_um / 2, peel-row join / 4"
+  },
+  "lam": {
+    "value": 0.6,
+    "provenance": "CONVENTION: LDAvis relevance lambda ~0.6; value of the original run",
+    "source": "cartoagent_lite/home_check.py:118 (LAM)"
+  },
+  "near_tie": {
+    "value": 1.5,
+    "provenance": "INHERITED: original presence pass verbatim (owner share < 1.5 x rank-2 share); no calibration stated",
+    "source": "cartoagent_lite/home_check.py:119 (NEAR_TIE)"
+  },
+  "core_top_n": {
+    "value": 20,
+    "provenance": "INHERITED: original presence pass verbatim ('relevance-20 owned cores'); 20 not justified",
+    "source": "cartoagent_lite/home_check.py:536 (rel20)",
+    "note": "fixed count: a different share of a 300-gene vs a 19k-gene panel (gate_audit row home_check.py:536)"
+  },
+  "shadow_top_n": {
+    "value": 10,
+    "provenance": "INHERITED: original core census / presence pass verbatim (sibling shadow = all top 10 owned elsewhere)",
+    "source": "cartoagent_lite/home_check.py:543-547"
+  },
+  "res_bar": {
+    "value": 0.01,
+    "provenance": "INHERITED: original presence pass triage bar (residency >= 1 %); the pre-v1 record scored only pairs passing it, rule v1 scores all",
+    "source": "cartoagent_lite/home_check.py:120 (RES_BAR)"
+  },
+  "enr_bar": {
+    "value": 2.0,
+    "provenance": "INHERITED: original presence pass triage bar (enrichment >= 2x); the pre-v1 record scored only pairs passing it, rule v1 scores all",
+    "source": "cartoagent_lite/home_check.py:120 (ENR_BAR)"
+  },
+  "floor_mol_per_hex": {
+    "value": 0.05,
+    "provenance": "DRAFT: the pup's absolute areal floor (original presence pass); scaled for lattice area only, not depth",
+    "source": "cartoagent_lite/home_check.py:121 (FLOOR_VERBATIM)",
+    "note": "FLOOR = floor_mol_per_hex x (pitch_um / floor_ref_pitch_um)^2"
+  },
+  "floor_ref_pitch_um": {
+    "value": 18.0,
+    "provenance": "DECLARED: the lattice (um) the floor was set at, the pup's 18 um hexagons",
+    "source": "cartoagent_lite/home_check.py:817 (pitch_um / 18.0)"
+  },
+  "not_measured_min_section_count": {
+    "value": 20,
+    "provenance": "INHERITED: original presence pass verbatim (a gene under 20 molecules in the bed's sections is NOT_MEASURED)",
+    "source": "cartoagent_lite/home_check.py:902 (gene_band sc < 20), :1076 (v1 nm)"
+  },
+  "not_measured_min_expected": {
+    "value": 5,
+    "provenance": "INHERITED: original presence pass verbatim (expected count under 5 in the bed is NOT_MEASURED)",
+    "source": "cartoagent_lite/home_check.py:902 (gene_band exp < 5), :1076 (v1 nm)"
+  },
+  "record_pass_line": {
+    "value": 3.0,
+    "provenance": "INHERITED: the pre-v1 record's fixed 3x composition-fold pass line (original presence pass verbatim)",
+    "source": "cartoagent_lite/home_check.py:904 (gene_band comp >= 3.0), :733 (presence_v1 line '3x')"
+  },
+  "fail_fold": {
+    "value": 1.4,
+    "provenance": "INHERITED: original presence pass verbatim (composition fold <= 1.4 = fail; raw fold <= 1.4 under the floor = scatter-fail); no source stated",
+    "source": "cartoagent_lite/home_check.py:646-647 (v1_bands), :906,908 (gene_band)"
+  },
+  "rung2_fail_pass_max": {
+    "value": 0.25,
+    "provenance": "INHERITED: original presence pass verbatim (rung-2 FAIL needs pass weight < 0.25); no source stated",
+    "source": "cartoagent_lite/home_check.py:932"
+  },
+  "single_gene_core_w": {
+    "value": 0.9,
+    "provenance": "INHERITED: original presence pass verbatim (flag 'single-gene-core' when one gene holds > 0.9 of the testable weight); report only",
+    "source": "cartoagent_lite/home_check.py:928"
+  },
+  "rung1_c1": {
+    "value": 0.01,
+    "provenance": "INHERITED: original presence pass verbatim (1 % carrier share); also the fail-type carrier cut",
+    "source": "cartoagent_lite/home_check.py:947, :967, :981"
+  },
+  "rung1_c5": {
+    "value": 0.05,
+    "provenance": "INHERITED: original presence pass verbatim (5 % carrier share)",
+    "source": "cartoagent_lite/home_check.py:948"
+  },
+  "rung1_fail_max": {
+    "value": 0.25,
+    "provenance": "INHERITED: original presence pass verbatim (rung-1 FAIL when every owned fraction < 0.25)",
+    "source": "cartoagent_lite/home_check.py:958"
+  },
+  "rung1_carriers_max": {
+    "value": 15,
+    "provenance": "INHERITED: original presence pass verbatim (carriers listed per pair, at most 15); descriptive",
+    "source": "cartoagent_lite/home_check.py:967"
+  },
+  "spec_rank": {
+    "value": 50,
+    "provenance": "DRAFT: Amendment 23 item 1, chosen on the pup (F46's Eng ranks 21st, F97's Polr2f 249th; every cut 23-248 decides F97 alike); no ruling on 50 itself",
+    "source": "cartoagent_lite/home_check.py:128 (SPEC_RANK); docstring L53-65",
+    "note": "absolute rank: a different share of a 300-gene panel than of a 5,000-gene one (gate_audit)"
+  },
+  "spec_min": {
+    "value": 1,
+    "provenance": "RULING: user ruling 'At least 1', Amendment 23 item 1 frozen 2026-10-06",
+    "source": "cartoagent_lite/home_check.py:128 (SPEC_MIN); docstring L53, L66-68"
+  },
+  "exact_nmin": {
+    "value": 10,
+    "provenance": "DRAFT: Amendment 24a, frozen 2026-10-06 before any run (>= 10 molecules in the bed); pre-v1 rescue rule, ruling pending",
+    "source": "cartoagent_lite/home_check.py:130 (EXACT_NMIN)"
+  },
+  "exact_fold": {
+    "value": 4.0,
+    "provenance": "DRAFT: Amendment 24a, frozen 2026-10-06 (raw fold >= 4)",
+    "source": "cartoagent_lite/home_check.py:131 (EXACT_FOLD)"
+  },
+  "exact_alpha": {
+    "value": 1e-06,
+    "provenance": "DRAFT: Amendment 24a, frozen 2026-10-06 (one-sided exact Poisson p < 1e-6; no multiplicity statement)",
+    "source": "cartoagent_lite/home_check.py:132 (EXACT_ALPHA)"
+  },
+  "bg_rare_q": {
+    "value": 0.1,
+    "provenance": "TUNED: background flag (report only, user ruling 2026-10-08), set on pup t18-f192 (flags F105 66 / F97 39; controls own 0-2): the panel's rarest decile by model total",
+    "source": "cartoagent_lite/home_check.py:133 (BG_RARE_Q), :1265"
+  },
+  "bg_own": {
+    "value": 0.5,
+    "provenance": "TUNED: background flag on pup t18-f192 ('owned' = more than half the gene's model mass)",
+    "source": "cartoagent_lite/home_check.py:133 (BG_OWN)"
+  },
+  "bg_fold": {
+    "value": 4.0,
+    "provenance": "TUNED: background flag on pup t18-f192 (flag at >= 4 x the even share of rare genes)",
+    "source": "cartoagent_lite/home_check.py:134 (BG_FOLD)"
+  },
+  "bg_min": {
+    "value": 3,
+    "provenance": "TUNED: background flag on pup t18-f192 (flag at >= 3 owned rare genes at least)",
+    "source": "cartoagent_lite/home_check.py:134 (BG_MIN)"
+  },
+  "pool_band": {
+    "value": [0.5, 1.5],
+    "provenance": "TUNED: pool labels (report only) on the pup: borderline = null ratio in [0.5, 1.5) x C5_NULL (10 of the 11 pools whose admission changed under the quadrant split)",
+    "source": "cartoagent_lite/home_check.py:135 (POOL_BAND), :1316-1320"
+  },
+  "pool_min_size_mult": {
+    "value": 1.5,
+    "provenance": "TUNED: pool labels on the pup: borderline when the pool holds < 1.5 x the unit minimum",
+    "source": "cartoagent_lite/home_check.py:1326"
+  },
+  "rho_min": {
+    "value": 0.9,
+    "provenance": "INHERITED: original presence pass integrity stop (Spearman(theta mass, beta column mass) >= 0.90); no null",
+    "source": "cartoagent_lite/home_check.py:136 (RHO_MIN); PROVENANCE 411"
+  },
+  "v1_nbin": {
+    "value": 20,
+    "provenance": "RULING: presence rule v1 (adopted 2026-10-23): 20 equal-count abundance bins",
+    "source": "cartoagent_lite/home_check.py:140 (V1_NBIN)"
+  },
+  "v1_q": {
+    "value": 0.95,
+    "provenance": "RULING: presence rule v1 (adopted 2026-10-23): region line = 95th percentile fold of same-bin genes",
+    "source": "cartoagent_lite/home_check.py:140 (V1_Q)"
+  },
+  "v1_lo": {
+    "value": 1.5,
+    "provenance": "RULING: presence rule v1 (adopted 2026-10-23): region line never below 1.5x",
+    "source": "cartoagent_lite/home_check.py:140 (V1_LO)"
+  },
+  "v1_cap": {
+    "value": 3.0,
+    "provenance": "RULING: presence rule v1 (adopted 2026-10-23): region line capped at 3x",
+    "source": "cartoagent_lite/home_check.py:140 (V1_CAP)"
+  },
+  "v1_alpha": {
+    "value": 0.05,
+    "provenance": "CONVENTION: BH FDR q < 0.05 (presence rule v1, Amendment 3: over the pairs with factor mass)",
+    "source": "cartoagent_lite/home_check.py:142 (V1_ALPHA)"
+  },
+  "v1_credit": {
+    "value": 0.5,
+    "provenance": "RULING: presence rule v1 (adopted 2026-10-23): >= 50 % of the evidence genes' molecules attributed to the factor; an author constant inside the ruling",
+    "source": "cartoagent_lite/home_check.py:142 (V1_CREDIT)"
+  },
+  "v1_chance": {
+    "value": 0.05,
+    "provenance": "RULING: presence rule v1, Amendment 2: small-core exception kept while expected chance <= 5 % of admitted",
+    "source": "cartoagent_lite/home_check.py:143 (V1_CHANCE)"
+  },
+  "v1_rare_rate": {
+    "value": 0.005,
+    "provenance": "RULING: presence rule v1 background check: rare probe = reference rate < 0.005 mol / hex at the declared floor (scaled with the floor)",
+    "source": "cartoagent_lite/home_check.py:144 (V1_RARE_PUP)"
+  },
+  "untheta_mass_max": {
+    "value": 0.001,
+    "provenance": "DRAFT: census refusal when more than 0.1 % of molecules have no theta row (PROVENANCE 400: replaced hard-coded totals); 0.1 % not justified",
+    "source": "cartoagent_lite/home_check.py:375"
+  },
+  "theta_cover_min": {
+    "value": 0.999,
+    "provenance": "DRAFT: verdict refusal when theta mass covers < 99.9 % of molecules (PROVENANCE 400)",
+    "source": "cartoagent_lite/home_check.py:841"
+  },
+  "calibration_pos_min": {
+    "value": 3,
+    "provenance": "INHERITED: original presence pass calibration (>= 3 positive controls supported, else UNDERPOWERED -> DESCRIPTIVE)",
+    "source": "cartoagent_lite/home_check.py:1211"
+  },
+  "region_composition_enr_min": {
+    "value": 2.0,
+    "provenance": "DRAFT: report-only naming aid for peel regions (programs enriched >= 2x over their sections); no calibration",
+    "source": "cartoagent_lite/home_check.py:1301 (region_composition enr_min=2.0)"
+  }
+}

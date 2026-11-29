@@ -1,0 +1,9 @@
+{
+  "_provenance": "generalizable-gates sweep 2026-10-27: the anatomy gate's one dataset value, moved verbatim out of cartoagent_lite/anatomy_gate.py (user ruling 'profile, not default'). docs/gate_audit_1027.tsv rows anatomy_gate.py:70.",
+  "persist_passes": {
+    "value": 2,
+    "provenance": "DRAFT: set by the author with the annotation loop (2026-10-18); never tuned on any dataset",
+    "source": "cartoagent_lite/anatomy_gate.py:70 (PERSIST_PASSES); argparse --persist",
+    "note": "a term or region contradicted in this many distinct passes earns the 'RECOMMEND revisit lambda / K' report line; a report line only, it changes no label"
+  }
+}

@@ -1,0 +1,49 @@
+index	alias
+0	Imprinted-growthmetabolic
+5	DermalFibroblast (Lum/Thbs2/Osr2)
+10	Neuron-ImmatureAxonogenic (Dpysl3/Dcx)
+15	PerinatalMyh8-ImmatureMyofiber
+20	Neuron
+25	BrownAdipocyte
+30	G2M-phase
+35	Sox4/Sox11-Neuroblast (immature neuron)
+40	PulmonaryMesenchyme (Tbx4/Tbx5)
+45	ElasticArterialWall (Eln; SMC+EC mixed unit)
+50	EndochondralOssificationNiche
+55	RenalStroma-NephrogenicMesenchyme (Pax2/Nr2f2/Aldh1a2)
+60	ReplicationHistone-ChromatinAssembly (S-phase-coupled)
+65	Astrocyte
+70	Adipocyte
+75	VisceralSmoothMuscle (gut muscularis, Actg2/Myh11)
+80	RetinalNeuron-AmacrineHorizontal (Tfap2a/b, Barhl2)
+85	Zeb1-TranscriptionalRegulation
+90	HepaticStellate-PortalFibroblast (Col14a1/Gdf2/Lhx2/Hgf)
+95	MesothelialCell
+97	AmbientResidualSink (low-count/luminal; not trophoblast)
+101	Enterocyte
+107	Sebocyte
+117	ImmediateEarly-MechanoResponse (Egr1/Ccn1)
+120	CiliogenesisProgram (Pcm1/Rab28/Ruvbl2)
+121	Cxcl12-Kitl-StromalNiche (CAR-like marrow stroma)
+128	KupfferCell
+131	DegenerateSpike-Pou4f3/Slc40a1
+132	EmergingFastIIb-Myofiber (Myh4/Pvalb)
+134	Stmn2-AxonalSpike (degenerate pan-neuronal; gp background attractor)
+136	AcutePhaseComplementProgram (Serpina3n/C4b/Cfb)
+137	Noise (incoherent residual)
+140	Noise (Bbs9/Mcub residual spike)
+143	Noise (gp-background residual attractor)
+146	Noise (incoherent epithelial-flavoured residual)
+149	Noise (residual with trace Gip)
+153	EnteroendocrineCell (Sct/Nts)
+154	Noise (receptor-soup residual)
+158	Noise (near-background residual)
+159	Noise (incoherent residual)
+163	Noise (multi-organ residual smear)
+166	DesmosomalEpithelium-Shard (Dsc3/Dsg2/Trpv3)
+169	Prdm1-Spike (Blimp1+ neonatal-enterocyte candidate)
+170	Noise (multi-spike residual)
+174	Noise (liver-shadow residual)
+177	Noise (neuronal-flavoured residual)
+180	PeripheralAutonomicNeuron-Scatter (Elavl4/Slc18a2)
+186	DeadFactor (uniform/empty)

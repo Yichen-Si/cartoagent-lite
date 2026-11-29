@@ -1,0 +1,719 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Region Annotation</title>
+<style>
+:root{--bg:#fbfaf7;--panel:#ffffff;--ink:#1f1e1b;--muted:#6b6a64;--line:#dedcd4;--accent:#2a78d6;--empty:#e4e2da;--warn:#a85d00;--ok:#2e7d32;
+--bad:#c62828;--cA:#1f6fd1;--cB:#e8590c;--tis:#d6d6d0}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#161614;--panel:#1f1f1c;--ink:#ecebe6;--muted:#a5a39b;
+--line:#3a3934;--accent:#6aa5ec;--empty:#2e2d29;--warn:#f2b632;--ok:#7bd88f;--bad:#ff6b6b;--cA:#5ea2ff;--cB:#ff9248;--tis:#3a3a3f}}
+:root[data-theme="dark"]{--bg:#161614;--panel:#1f1f1c;--ink:#ecebe6;--muted:#a5a39b;--line:#3a3934;--accent:#6aa5ec;--empty:#2e2d29;
+--warn:#f2b632;--ok:#7bd88f;--bad:#ff6b6b;--cA:#5ea2ff;--cB:#ff9248;--tis:#3a3a3f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{position:sticky;top:0;z-index:3;background:var(--bg);border-bottom:1px solid var(--line);padding:8px 16px;display:flex;
+flex-wrap:wrap;gap:8px 14px;align-items:center}
+h1{font-size:15px;margin:0 8px 0 0}h2{font-size:13px;margin:0 0 6px}
+select,input,button,textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:3px 6px}
+button{cursor:pointer}button.on{border-color:var(--accent);color:var(--accent)}
+label{color:var(--muted)}
+main{display:grid;grid-template-columns:300px minmax(0,1fr) 440px;gap:12px;padding:12px 16px;align-items:start}
+main.noleg{grid-template-columns:0 minmax(0,1fr) 440px}main.noside{grid-template-columns:300px minmax(0,1fr) 0}
+main.noleg.noside{grid-template-columns:0 minmax(0,1fr) 0}main.noleg #leg,main.noside #side{display:none}
+#leg{grid-column:1;grid-row:1}#mapbox{grid-column:2;grid-row:1}#side{grid-column:3;grid-row:1}   /* a hidden panel leaves its column empty */
+@media (max-width:1100px){main,main.noleg,main.noside,main.noleg.noside{grid-template-columns:minmax(0,1fr)}
+#leg,#mapbox,#side{grid-column:1;grid-row:auto}}
+.panel{display:flex;flex-direction:column;gap:10px;min-width:0;position:sticky;top:56px;max-height:calc(100vh - 68px);overflow:auto}
+.ptitle{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);display:flex;justify-content:space-between}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow-wrap:anywhere;min-width:0}
+details.card>summary{cursor:pointer;font-weight:600}details.card[open]>summary{margin-bottom:6px}
+#mapbox{position:relative}
+canvas{width:100%;height:auto;display:block;cursor:crosshair;touch-action:none}canvas.drag{cursor:grabbing}
+#zoombar{position:absolute;top:14px;right:14px;display:flex;gap:4px}#zoombar button{width:30px;padding:2px 0}
+.muted{color:var(--muted)}.warn{color:var(--warn);font-weight:600}.ok{color:var(--ok)}
+table{border-collapse:collapse;width:100%}
+td,th{text-align:left;padding:2px 4px;border-bottom:1px solid var(--line);vertical-align:top;font-size:12px}th{color:var(--muted);font-weight:500}
+.num{text-align:right;white-space:nowrap}
+.chip{display:inline-block;border-radius:4px;padding:0 4px;margin:1px;font-size:11px;background:var(--empty)}
+.lab{font-weight:600}.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:3px;vertical-align:middle;background:var(--muted)}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
+.dot.unk{background:transparent;box-shadow:inset 0 0 0 2px var(--bad)}
+.link{color:var(--accent);cursor:pointer;text-decoration:underline;font-size:11px;margin-left:4px;background:none;border:0;padding:0}
+#legend{margin-top:6px;font-size:12px}tr[data-l]{cursor:pointer}tr.hi td{background:var(--empty)}.cur td{font-weight:600}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}textarea{width:100%;min-height:90px;resize:vertical}input.ed{width:100%}
+.row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:6px 0}svg text{font-family:inherit}
+[data-sc],[data-sf],[data-sp]{cursor:pointer}a[data-sc],button[data-sc],button[data-sf],button[data-sp]{margin-left:0}
+</style>
+</head>
+<body>
+<header><h1>Region annotation</h1>
+<label>Dataset <select id="ds"></select></label>
+<label>Regions <select id="layer"></select></label>
+<label id="cmpw" title="Compare the regions above (A) with another region layer (B)" hidden>Compare with <select id="cmp"></select></label>
+<label>Show <select id="view">
+<option value="both">regions + fine domains</option><option value="regions">regions only</option>
+<option value="fine">fine domains only</option><option value="prog">top fine program per hexagon</option>
+<option value="label">regions coloured by label</option></select></label>
+<label>Section <select id="sec"></select></label>
+<label title="What a click on the map selects. Shift-click always selects the region.">Click selects <select id="mode">
+<option value="auto">fine domain if one is there, else region</option><option value="region">region</option>
+<option value="fd">fine domain</option></select></label>
+<button id="tleg" type="button">Legend panel</button><button id="tside" type="button">Selection panel</button>
+<button id="exp" type="button">Export my notes (JSON)</button>
+<span id="status" class="muted">loading manifest.json ...</span></header>
+<main id="main">
+<div id="leg" class="panel"><div class="ptitle">Whole map <button class="link" type="button" data-hide="leg">hide</button></div>
+<details class="card" id="cmpcard" open hidden><summary>Compare A vs B</summary><div id="cmpbody"></div></details>
+<details class="card" id="roicard"><summary>ROI overlay</summary><div class="muted">Draws the polygons of a GeoJSON file
+(Polygon / MultiPolygon features) over the map and lists the regions each one covers. The polygons must be in this page's frame
+(below); <code>python -m cartoagent_lite.hex_outline --view DIR --name NAME --layer LAYER</code> writes a layer's exact region outlines
+in it (<code>rois_&lt;name&gt;_&lt;layer&gt;.geojson</code>).</div>
+<div class="row"><label class="link" style="font-size:12px">load a GeoJSON file<input type="file" id="roifile" accept=".json,.geojson" hidden></label>
+<button id="roioff" type="button">clear</button></div><div id="roibody"></div></details>
+<div class="card" id="labels"></div>
+<details class="card"><summary>What the layers are</summary><div class="muted">
+<b>Tissue regions</b>: classes of the tree arm (one colour = one class in every section), or a peel draw's stable beds.
+Each region shows its domain-seed consensus composition, its own specific genes and its fine-program mix.
+Grey hexagons have no region in this layer (tree: a piece under the region minimum area; peel: residue or an unstable bed).<br>
+<b>Fine domains</b>: <i>small</i> = thin-tier units of programs the home check kept in the fine tier; <i>rescued</i> = a
+large domain of a program kept in the large tier that its region's average hides. Other large domains are pieces of a
+region and appear only in its evidence.<br>
+<b>Labels</b> are provisional evidence, not calls. The provisional ones and their history come from
+<code>labels_&lt;name&gt;.json</code>. Your notes save in this browser and, when the page is served by
+<code>python -m cartoagent_lite.annotview serve</code>, into <code>notes_&lt;name&gt;.json</code>.<br>
+Frame: <span id="frame">raw hex coordinates</span>.</div></details></div>
+<div id="mapbox" class="card"><canvas id="cv" width="1000" height="700"></canvas>
+<div id="zoombar"><button id="zin" type="button" title="zoom in">+</button><button id="zout" type="button" title="zoom out">−</button><button id="zfit" type="button" title="fit">⤢</button></div>
+<div id="legend" class="muted"></div>
+<details class="card" id="allu" open style="margin-top:8px"><summary>Alluvial: how the regions of each layer split and merge (whole map)</summary>
+<div class="muted">One column per region layer, in the build's order. A bar is a class (height = hexagons); a column counts its
+classes among the hexagons that have a region in every ticked layer, so it can be below the layer's own count. A ribbon is the
+hexagons two neighbouring columns share: overlap, not ancestry. Click a bar or its number to select that class, a ribbon to
+select the overlap (as a map click: highlight, evidence, annotation).</div>
+<div id="allulayers" class="row"></div>
+<div class="row"><label>Order <select id="aluord"></select></label>
+<label><input type="checkbox" id="alucol" checked> colour each class by its best match in the first column</label></div>
+<div id="allusvg"></div>
+<div class="muted" style="font-size:11px;margin-top:4px">The weighted crossing score, the best-match colouring and the
+precomputed-ordering option follow wompwomp (Rich, Oakes &amp; Pachter, "Optimizing alluvial plots", arXiv:2509.03761;
+pachterlab/wompwomp, MIT License). The barycentre sweeps are this page's own.</div></details></div>
+<div id="side" class="panel"><div class="ptitle">Selected <button class="link" type="button" data-hide="side">hide</button></div>
+<details class="card" id="annot" open><summary>Annotation: history, reasoning, your notes</summary><div id="annbody" class="muted">Select something on the map.</div></details>
+<details class="card" open><summary>Evidence for the selection</summary><div id="pick"><h2>Click a hexagon</h2></div></details>
+</div>
+</main>
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+var MAN=[],D=null,LB={},MY={},LGRP={},GROUPS={},WARN="",DLABEL="",DISK=null,ORD=null,CM=null,ROI=null,ALU={on:null,model:null,key:""};
+/* pl: the layer the evidence and annotation refer to when a link selected a class of a layer other than the main one (null:
+   the main layer). cmp: the "Compare with" layer B ("" off). */
+var st={ds:null,layer:"tree",pl:null,cmp:"",view:"both",sec:-1,mode:"auto",sel:null,pick:null,tgt:null};
+var VIEWS=["both","regions","fine","prog","label"],W=1000,PAD=10,HMAX=900,V=null,raf=0;
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];});}
+/* Pages built before build ids (the public-data-20261018 release) name the factor and program tables k24 / fine and
+   carry no k, build or frame: read them as this build's page once, here, so nothing downstream has to know. */
+function upgrade(D){
+  if(!D.factors&&D.k24)D.factors=D.k24;
+  if(!D.programs&&D.fine)D.programs=D.fine;
+  D.factors=D.factors||{};D.programs=D.programs||{};
+  if(D.k==null)D.k=Object.keys(D.factors).length;
+  if(D.build===undefined)D.build=null;
+  if(!D.frame)D.frame="raw hex coordinates";
+  return D;}
+function decI(b64,n){return dec(b64,atob(b64).length===4*n?Int32Array:Int16Array);}   /* older builds wrote int16 */
+function dec(b64,T){var s=atob(b64),u=new Uint8Array(s.length);for(var i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new T(u.buffer);}
+function hue(k){return "hsl("+((k*137.508)%360).toFixed(1)+" "+(55+(k*7)%25)+"% "+(62+(k*11)%14)+"%)";}
+function hue2(k){return "hsl("+((k*97.3+40)%360).toFixed(1)+" 85% 42%)";}
+function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim();}
+function lsGet(k,d){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v&&typeof v==="object"?v:d;}catch(e){return d;}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true;}catch(e){return false;}}
+function store(){return "annotview:"+st.ds+":"+(D?D.build:"");}
+function getJSON(url,optional){
+  return fetch(url,{cache:"no-store"}).then(function(r){
+    if(!r.ok){if(optional)return null;throw new Error(url+": HTTP "+r.status);}
+    return r.json();});}
+function fail(e){
+  var m=String(e&&e.message||e);
+  if(location.protocol==="file:")m+=" (this page fetches its JSON files: serve its directory with python -m cartoagent_lite.annotview serve --out DIR, and open it over http)";
+  $("status").innerHTML='<span class="warn">'+esc(m)+'</span>';}
+
+function parseHash(){
+  var m=/^#?([A-Za-z0-9_-]+)(?::(\d+))?(?:@(\w+))?$/.exec(location.hash);
+  return m?{ds:m[1],pick:m[2]!=null?+m[2]:null,view:m[3]||null}:{ds:null,pick:null,view:null};}
+function setHash(pick){
+  var h="#"+st.ds+(pick!=null?":"+pick:"")+(st.view!=="both"?"@"+st.view:"");
+  try{history.replaceState(null,"",h);}catch(e){location.hash=h;}}
+
+/* ---- panels */
+var UI=lsGet("annotview:ui",{leg:true,side:true});
+function panels(){$("main").classList.toggle("noleg",!UI.leg);$("main").classList.toggle("noside",!UI.side);
+  $("tleg").classList.toggle("on",UI.leg);$("tside").classList.toggle("on",UI.side);lsSet("annotview:ui",UI);if(D)fit();}
+$("tleg").addEventListener("click",function(){UI.leg=!UI.leg;panels();});
+$("tside").addEventListener("click",function(){UI.side=!UI.side;panels();});
+document.querySelectorAll("[data-hide]").forEach(function(b){b.addEventListener("click",function(){UI[b.getAttribute("data-hide")]=false;panels();});});
+
+/* ---- notes: MY[kind][id] = {label, comment, t}; this browser + notes_<name>.json when served by annotview serve */
+var EPOCH="1970-01-01T00:00:00.000Z";            /* an entry with no valid time: older than any edit */
+function tms(t){var v=Date.parse(t||"");return isNaN(v)?0:v;}
+function note(kind,id){var v=(MY[kind]||{})[id];if(typeof v==="string")v={label:v,comment:"",t:EPOCH};return v||{label:"",comment:"",t:""};}
+function mergeNotes(a,b){var o={};[a,b].forEach(function(src){Object.keys(src||{}).forEach(function(k){Object.keys(src[k]||{}).forEach(function(i){
+  var e=src[k][i];if(typeof e==="string")e={label:e,comment:"",t:EPOCH};if(!e||typeof e!=="object")return;
+  var t=tms(e.t)?new Date(tms(e.t)).toISOString():EPOCH,c=(o[k]=o[k]||{})[i];   /* compared as times, stored as ISO UTC */
+  if(!c||tms(t)>=tms(c.t))o[k][i]={label:String(e.label||""),comment:String(e.comment||""),t:t};});});});return o;}
+/* Pending work is captured when it is scheduled (item, values, dataset, build, payload) and flushed before the form or the
+   dataset changes, so a late timer can never save one item's text under another or one dataset's notes into another. */
+var PEND={edit:null,put:null};
+function later(slot,ms,fn){if(PEND[slot])clearTimeout(PEND[slot].tm);PEND[slot]={fn:fn,tm:setTimeout(function(){PEND[slot]=null;fn();},ms)};}
+function flush(slot){var p=PEND[slot];if(p){clearTimeout(p.tm);PEND[slot]=null;p.fn();}}
+function saveNote(kind,id,label,comment,done){
+  (MY[kind]=MY[kind]||{})[id]={label:label,comment:comment,t:new Date().toISOString()};
+  var local=lsSet(store(),MY),ds=st.ds,body=JSON.stringify({name:ds,build:D.build,notes:MY});
+  later("put",400,function(){
+    fetch("notes_"+ds+".json",{method:"PUT",headers:{"Content-Type":"application/json"},body:body})
+      .then(function(r){return r.json().catch(function(){return {};}).then(function(j){return {code:r.status,j:j};});})
+      .then(function(x){DISK=x.code===200?true:(x.code===501||x.code===405)?false:(x.j.error||"HTTP "+x.code);done(local);})   /* 501 / 405: a static server */
+      .catch(function(){DISK=false;done(local);});});}
+function savedLine(local){
+  var t=new Date().toLocaleTimeString();
+  if(DISK===true)return '<span class="ok">saved to disk '+t+'</span> · notes_'+esc(st.ds)+'.json';
+  if(typeof DISK==="string")return '<span class="warn">NOT saved to disk: '+esc(DISK)+'</span>'+(local?" · kept in this browser":"");
+  return (local?'<span class="ok">saved in this browser '+t+'</span>':'<span class="warn">NOT saved: browser storage blocked</span>')+
+    ' · to save to disk, serve the page with <code>python -m cartoagent_lite.annotview serve --out DIR</code>; Export keeps a file';}
+
+function init(){
+  getJSON("manifest.json").then(function(man){
+    if(!Array.isArray(man)||!man.length)throw new Error("manifest.json lists no dataset");
+    MAN=man;
+    $("ds").innerHTML=MAN.map(function(m){return '<option value="'+esc(m.name)+'">'+esc(m.label||m.name)+'</option>';}).join("");
+    var h=parseHash();
+    if(h.view&&VIEWS.indexOf(h.view)>=0){st.view=h.view;$("view").value=h.view;}
+    var name=h.ds&&MAN.some(function(m){return m.name===h.ds;})?h.ds:MAN[0].name;
+    return open(name,h.pick);
+  }).catch(fail);}
+
+function open(name,pick){
+  var m=MAN.filter(function(x){return x.name===name;})[0];
+  if(!m)return Promise.reject(new Error("no dataset "+name+" in manifest.json"));
+  if(D){flush("edit");flush("put");}           /* the previous dataset's pending note goes to its own file first */
+  st.ds=name;st.sel=st.pick=st.tgt=null;$("ds").value=name;$("status").textContent="loading "+(m.data||name+".json")+" ...";
+  return Promise.all([getJSON(m.data||name+".json"),getJSON(m.labels||"labels_"+name+".json",true),getJSON("notes_"+name+".json",true),
+      m.order?getJSON(m.order,true).catch(function(){return null;}):Promise.resolve(null)]).then(function(r){   /* unparseable: warned below */
+    if(st.ds!==name)return;                      /* a later choice won */
+    D=upgrade(r[0]);HO=null;
+    getJSON("handoff_"+name+".json",true).then(function(h){if(st.ds===name&&h&&h.build===D.build&&h.queue){HO=h;if(st.pick!=null)show();}}).catch(function(){});   /* arrives after the first show() */
+    var L=r[1]||{},N=r[2];
+    WARN="";DLABEL=m.label||name;DISK=null;ORD=r[3]&&r[3].layers&&r[3].order?r[3]:null;
+    if(m.order&&!ORD)WARN="ordering file "+m.order+" listed but not readable";
+    if(L.build&&L.build!==D.build){LB={};WARN="labels file is of another build: provisional labels not shown";}
+    else LB=L.labels||{};
+    if(N&&N.build&&N.build!==D.build){N=null;WARN+=(WARN?"; ":"")+"notes file is of another build: not loaded";}
+    MY=mergeNotes(lsGet(store(),{}),N&&N.notes);
+    D.X=dec(D.x,Float32Array);D.Y=dec(D.y,Float32Array);D.S=decI(D.sec,D.X.length);D.I=dec(D.inn,Uint8Array);
+    D.T=decI(D.top,D.X.length);D.F=dec(D.fd,Int32Array);D.L={};
+    Object.keys(D.layers).forEach(function(k){D.L[k]=dec(D.layers[k],Int32Array);});
+    var secs=Array.from(new Set(Array.from(D.S))).sort(function(a,b){return a-b;});
+    $("sec").innerHTML='<option value="-1">whole slide</option>'+secs.map(function(s){return '<option value="'+s+'">section '+s+'</option>';}).join("");
+    var ls=Object.keys(D.L);$("layer").innerHTML=ls.map(function(k){return '<option>'+esc(k)+'</option>';}).join("");
+    if(ls.indexOf(st.layer)<0)st.layer=ls[0];$("layer").value=st.layer;
+    st.sec=-1;
+    if(pick!=null&&pick>=0&&pick<D.n)st.sec=D.S[pick];
+    $("sec").value=String(st.sec);
+    $("frame").textContent=D.frame;
+    D.NB=null;CM=null;ROI=null;st.cmp="";st.pl=null;cmpOptions();cmpUpdate();roiPanel();ALU.on=null;ALU.key="";
+    statusLine();legendPanel();fit();alluLayers();
+    if(pick!=null&&pick>=0&&pick<D.n)select(pick,false);else clearPick();
+  });}
+function statusLine(){
+  var cal=D.calibration?String(D.calibration):"",nreg=Object.keys(D.regions[st.layer]||{}).length;
+  $("status").innerHTML=esc(DLABEL+" · "+D.n.toLocaleString()+" hexagons · "+nreg+" regions ("+st.layer+") · "+Object.keys(D.L).length+" region layer(s) · "+D.fine_domains.length+" fine domains · build "+(D.build||"none (release page)"))
+    +(cal?' · <span class="'+(/UNDERPOWERED|MISCALIBRATED/.test(cal)?"warn":"muted")+'">home calibration: '+esc(cal)+'</span>':"")
+    +(WARN?' · <span class="warn">'+esc(WARN)+'</span>':"");}
+function clearPick(){st.sel=st.pick=st.tgt=st.pl=null;$("pick").innerHTML='<h2>Click a hexagon</h2>';$("annbody").textContent="Select something on the map.";setHash(null);req();alluRender();}
+
+/* ---- whole-map legend */
+function regLabel(r){var k="region_"+st.layer,my=note(k,r).label,lb=(LB[k]||{})[r];return String((my&&my.trim())||(lb&&lb.label)||"").trim();}
+function legendPanel(){
+  var R=D.regions[st.layer]||{},g={},hi=st.sel&&st.sel.kind==="label"?st.sel.l:null;
+  Object.keys(R).forEach(function(r){var l=regLabel(r)||"(no label)";(g[l]=g[l]||{n:0,hex:0,ids:[]});g[l].ids.push(+r);g[l].n++;g[l].hex+=R[r].hex;});
+  var keys=Object.keys(g).sort(function(a,b){return g[b].hex-g[a].hex;});
+  LGRP={};GROUPS=g;keys.forEach(function(k,i){LGRP[k]=i;});
+  $("labels").innerHTML='<h2>Regions by label ('+keys.length+')</h2><div class="muted">Applies to the whole map. Click a label to highlight all its regions; click again to clear. Your labels override the provisional ones.</div><table><tr><th>label</th><th class="num">regions</th><th class="num">hexagons</th></tr>'
+    +keys.map(function(k){return '<tr data-l="'+esc(k)+'"'+(k===hi?' class="hi"':'')+'><td><span class="sw" style="background:'+hue(LGRP[k])+'"></span>'+esc(k)+'</td><td class="num">'+g[k].n+'</td><td class="num">'+g[k].hex.toLocaleString()+'</td></tr>';}).join("")+'</table>';
+  $("labels").querySelectorAll("tr[data-l]").forEach(function(tr){tr.onclick=function(){var l=tr.getAttribute("data-l"),G=GROUPS[l];if(!G)return;
+    st.sel=(st.sel&&st.sel.l===l)?null:{kind:"label",l:l,ids:new Set(G.ids)};legendPanel();req();};});}
+
+/* ---- map: one transform. Base fit (s, x0, y0) then zoom Z and pan PX, PY in canvas pixels; draw and click both use sx / sy */
+function ids(){var o=[];for(var i=0;i<D.n;i++)if(D.I[i]&&(st.sec<0||D.S[i]===st.sec))o.push(i);return o;}
+function fit(){
+  var I=ids(),x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+  I.forEach(function(j){if(D.X[j]<x0)x0=D.X[j];if(D.X[j]>x1)x1=D.X[j];if(D.Y[j]<y0)y0=D.Y[j];if(D.Y[j]>y1)y1=D.Y[j];});
+  if(!I.length){x0=y0=0;x1=y1=1;}
+  var s=Math.min((W-2*PAD)/Math.max(x1-x0,D.pitch),(HMAX-2*PAD)/Math.max(y1-y0,D.pitch)),H=Math.max(120,Math.ceil((y1-y0)*s+2*PAD));
+  V={ids:I,x0:x0,y0:y0,s:s,Z:1,PX:(W-2*PAD-(x1-x0)*s)/2,PY:0};$("cv").width=W;$("cv").height=H;req();}
+function sx(j){return (PAD+(D.X[j]-V.x0)*V.s)*V.Z+V.PX;}
+function sy(j){return (PAD+(D.Y[j]-V.y0)*V.s)*V.Z+V.PY;}
+function req(){if(!raf&&V)raf=requestAnimationFrame(function(){raf=0;draw();});}
+function draw(){
+  var cv=$("cv"),g=cv.getContext("2d"),L=D.L[st.layer],H=cv.height,sel=st.sel,empty=css("--empty"),c=CM;
+  var cA=css("--cA"),cB=css("--cB"),ink=css("--ink"),tis=css("--tis");
+  var w=Math.max(1,D.pitch*V.s*V.Z),h=Math.max(1,w*Math.sqrt(3)/2);   /* brick tiling: row spacing = pitch x sqrt(3)/2 */
+  g.clearRect(0,0,W,H);
+  if(!V.ids.length){$("legend").textContent="no in-tissue hexagon here";return;}
+  V.ids.forEach(function(j){
+    var x=sx(j),y=sy(j);if(x<-w||y<-h||x>W+w||y>H+h)return;
+    var r=L[j],f=D.F[j],col,a=1;
+    if(c){var b=c.B[j];   /* compare: boundaries over neutral tissue; a selected A region shows B's classes on its footprint */
+      if(sel&&sel.kind==="region"&&r===sel.id)col=b<0?empty:hue(b);
+      else if(sel&&sel.kind==="pair"&&D.L[sel.k1][j]===sel.a&&D.L[sel.k2][j]===sel.b)col=ink;
+      else if(sel&&sel.kind==="lay"&&D.L[sel.k][j]===sel.id)col=hue(sel.id);
+      else if(sel&&sel.kind==="fd"&&f===sel.id)col=hue2(D.fine_domains[f].program);
+      else{col=c.BA[j]&&c.BB[j]?ink:c.BA[j]?cA:c.BB[j]?cB:(r<0&&b<0?empty:tis);if(sel&&!(sel.kind==="roi"&&ROI&&ROI.hit[j]===sel.id)&&!(sel.kind==="label"&&sel.ids.has(r)))a=0.35;}
+      g.globalAlpha=a;g.fillStyle=col;g.fillRect(x-w/2,y-h/2,w,h);return;}
+    if(st.view==="label"){col=r<0?empty:hue(LGRP[regLabel(r)||"(no label)"]||0);}
+    else if(st.view==="prog")col=D.T[j]<0?empty:hue2(D.T[j]);
+    else if(st.view==="fine")col=f<0?empty:hue2(D.fine_domains[f].program);
+    else{col=r<0?empty:hue(r);if(st.view==="both"){if(f>=0)col=hue2(D.fine_domains[f].program);else a=0.55;}}
+    if(sel){if(sel.kind==="label"&&!sel.ids.has(r))a*=0.15;if(sel.kind==="region"&&r!==sel.id)a*=0.15;if(sel.kind==="fd"&&f!==sel.id)a*=0.15;
+      if(sel.kind==="roi"&&ROI&&ROI.hit[j]!==sel.id)a*=0.15;
+      if(sel.kind==="lay"){if(D.L[sel.k][j]===sel.id){col=hue(sel.id);a=1;}else a*=0.15;}
+      if(sel.kind==="pair"){if(D.L[sel.k1][j]===sel.a&&D.L[sel.k2][j]===sel.b){col=hue(sel.a);a=1;}else a*=0.15;}}
+    g.globalAlpha=a;g.fillStyle=col;g.fillRect(x-w/2,y-h/2,w,h);});
+  g.globalAlpha=1;roiDraw(g);
+  if(st.pick!=null){g.strokeStyle=css("--ink");g.lineWidth=2;g.beginPath();g.arc(sx(st.pick),sy(st.pick),Math.max(6,w*1.5),0,2*Math.PI);g.stroke();}
+  var what=!sel?"nothing":sel.kind==="region"?"region "+sel.id:sel.kind==="fd"?"fine domain "+D.fine_domains[sel.id].unit:
+    sel.kind==="lay"?sel.k+" class "+sel.id:sel.kind==="pair"?sel.k1+" "+sel.a+" ∩ "+sel.k2+" "+sel.b:
+    sel.kind==="roi"&&ROI?"ROI "+ROI.F[sel.id].title:'label "'+sel.l+'"';
+  if(c){$("legend").innerHTML='Compare: <span style="color:'+cA+'">A ('+esc(st.layer)+') boundaries only</span>, <span style="color:'+cB+'">B ('+esc(st.cmp)+
+    ') boundaries only</span>, both in the ink colour; a clicked A region is filled by B\'s classes. Pinch or mouse wheel to zoom, two-finger scroll or drag to pan, ⤢ to fit. Highlighted: <b>'+esc(what)+"</b>. Zoom "+V.Z.toFixed(1)+"×.";return;}
+  $("legend").innerHTML=esc({both:"Faded fill = tissue region; strong colour = fine domain (one colour per fine program).",
+    regions:"One colour per region class.",fine:"Fine domains only, one colour per fine program.",prog:"Each hexagon coloured by its top fine-model program.",
+    label:"Regions coloured by their label group (see the list)."}[st.view])+" Pinch or mouse wheel to zoom, two-finger scroll or drag to pan, ⤢ to fit. Highlighted: <b>"+esc(what)+"</b>. Zoom "+V.Z.toFixed(1)+"×.";}
+function canvasXY(ev){var cv=$("cv"),b=cv.getBoundingClientRect();return [(ev.clientX-b.left)*W/b.width,(ev.clientY-b.top)*cv.height/b.height];}
+function zoomAt(mx,my,f){var Z=Math.min(400,Math.max(0.5,V.Z*f));f=Z/V.Z;V.PX=mx-(mx-V.PX)*f;V.PY=my-(my-V.PY)*f;V.Z=Z;req();}
+// Trackpad pinch arrives as wheel+ctrlKey (Chrome/Firefox/Edge); two-finger scroll as pixel-mode wheel with small deltas; a mouse wheel as line mode or large steps.
+$("cv").addEventListener("wheel",function(ev){if(!V)return;ev.preventDefault();var p=canvasXY(ev),k=W/$("cv").getBoundingClientRect().width;
+  if(ev.ctrlKey){zoomAt(p[0],p[1],Math.exp(-ev.deltaY*0.01));return;}
+  var mouse=ev.deltaMode!==0||(ev.deltaX===0&&Math.abs(ev.deltaY)>=50&&Number.isInteger(ev.deltaY));
+  if(mouse){zoomAt(p[0],p[1],Math.exp(-Math.sign(ev.deltaY)*Math.min(Math.abs(ev.deltaY),100)*0.003));return;}
+  V.PX-=ev.deltaX*k;V.PY-=ev.deltaY*k;req();},{passive:false});
+// Safari pinch
+var gs=1;$("cv").addEventListener("gesturestart",function(ev){ev.preventDefault();gs=1;});
+$("cv").addEventListener("gesturechange",function(ev){if(!V)return;ev.preventDefault();var p=canvasXY(ev);zoomAt(p[0],p[1],ev.scale/gs);gs=ev.scale;});
+$("cv").addEventListener("gestureend",function(ev){ev.preventDefault();});
+$("zin").addEventListener("click",function(){if(V)zoomAt(W/2,$("cv").height/2,1.6);});
+$("zout").addEventListener("click",function(){if(V)zoomAt(W/2,$("cv").height/2,1/1.6);});
+$("zfit").addEventListener("click",function(){if(D)fit();});
+var drag=null;
+$("cv").addEventListener("pointerdown",function(ev){if(!V)return;drag={x:ev.clientX,y:ev.clientY,px:V.PX,py:V.PY,moved:false};$("cv").setPointerCapture(ev.pointerId);});
+$("cv").addEventListener("pointermove",function(ev){if(!drag)return;var b=$("cv").getBoundingClientRect(),k=W/b.width,dx=(ev.clientX-drag.x)*k,dy=(ev.clientY-drag.y)*k;
+  if(Math.abs(dx)+Math.abs(dy)>4){drag.moved=true;$("cv").classList.add("drag");}if(drag.moved){V.PX=drag.px+dx;V.PY=drag.py+dy;req();}});
+$("cv").addEventListener("pointerup",function(ev){var d=drag;drag=null;$("cv").classList.remove("drag");if(d&&!d.moved)clickAt(ev);});
+$("cv").addEventListener("dblclick",function(ev){if(!V)return;var p=canvasXY(ev);zoomAt(p[0],p[1],2);});
+function clickAt(ev){
+  var p=canvasXY(ev),bi=-1,bd=Infinity;
+  V.ids.forEach(function(j){var dx=sx(j)-p[0],dy=sy(j)-p[1],d=dx*dx+dy*dy;if(d<bd){bd=d;bi=j;}});
+  var tol=Math.max(8,D.pitch*V.s*V.Z*2);
+  if(bi<0||bd>tol*tol){clearPick();return;}
+  select(bi,ev.shiftKey);}
+function select(j,forceRegion){   /* a map click: the main layer; in compare mode always the A region */
+  var f=D.F[j],r=D.L[st.layer][j],fd=!forceRegion&&!CM&&f>=0&&(st.mode==="fd"||(st.mode==="auto"&&st.view!=="regions"));
+  st.pl=null;st.pick=j;st.sel=fd?{kind:"fd",id:f}:r>=0?{kind:"region",id:r}:null;
+  st.tgt=fd?{kind:"domain",id:f}:r>=0?{kind:"region_"+st.layer,id:r}:f>=0?{kind:"domain",id:f}:null;
+  show();legendPanel();req();setHash(j);alluRender();if(CM)peelRounds();}
+
+/* ---- evidence for the selection */
+function chips(t,k){return (t||[]).slice(0,k).map(function(g){return '<span class="chip">'+esc(g[0])+'</span>';}).join("")||'<span class="muted">none</span>';}
+function curLab(kind,id){
+  var m=note(kind,id),lb=(LB[kind]||{})[id];
+  return (m.label?'<span class="lab">'+esc(m.label)+'</span> <span class="muted">(yours)</span>':lb&&lb.label?'<span class="lab">'+esc(lb.label)+'</span> <span class="muted">(provisional'+(lb.confidence?", "+esc(lb.confidence):"")+')</span>':'<span class="muted">no label</span>')
+    +(m.comment?' <span class="muted" title="'+esc(m.comment)+'">✎</span>':"")+' <button class="link" type="button" data-ak="'+esc(kind)+'" data-ai="'+esc(id)+'">annotate</button>';}
+function factorRow(j,sh){var f=D.factors[j]||{};
+  return '<tr><td><span class="sw" style="background:'+hue(j)+'"></span>F'+j+(f.technical?' <span class="warn">technical</span>':"")+'</td><td>'+(100*sh).toFixed(0)+'%</td><td>'+chips(f.specific,6)+'<div>'+curLab("factor",j)+'</div></td></tr>';}
+function lamp(v){   /* the home-check traffic light of cartoagent_lite.catalog.light (green / amber / red) + grey = no verdict;
+                       presence rule v1 labels first (unassessable grey); the pre-v1 codes only for a table without presence;
+                       a verdict catalog.light does not know (it refuses those) is an open ring, never grey */
+  return v==null||v==="unassessable"?"":v==="program supported"?"ok":v==="genes only"?"warn":v==="no qualifying core evidence"?"bad":
+    v==="GENUINE"?"ok":v==="MIDDLE"||v==="INCONCLUSIVE"?"warn":/^(NOTPROG-[A-Z]+|ECHO-\d+)$/.test(v)||v==="AMBIENT-DECLARED"||v==="EYES"?"bad":"unk";}
+function progRow(p,sh){var f=D.programs[p]||{},hm=f.home||{},t=Object.keys(hm).filter(function(k){return hm[k].kept;}).join(", ");
+  /* show the v1 label (codes stay out of figures); a pre-v1 table shows its record code */
+  var vs=Object.keys(hm).map(function(k){var w=hm[k].presence||hm[k].verdict,c=lamp(w);return '<span class="dot '+c+'" title="home check, '+esc(k)+' tier: '+esc(w)+(hm[k].presence?" (record code "+esc(hm[k].verdict)+")":" (pre-v1 code)")+(c==="unk"?" (unknown verdict: no traffic light)":"")+'"></span>'+esc(k)+' '+esc(w)+(c==="unk"?' <span class="warn">unknown verdict</span>':"");}).join(" · ")||'<span class="dot" title="no home verdict"></span>not measured';
+  return '<tr><td><span class="sw" style="background:'+hue2(p)+'"></span>P'+p+'</td><td>'+(sh!=null?(100*sh).toFixed(0)+"%":"")+'</td><td>'+chips(f.specific,6)+'<div class="muted">'+vs+' · '+(t?"kept: "+esc(t):"not kept")+'</div><div>'+curLab("program",p)+'</div></td></tr>';}
+/* ---- CartoScope hand-off: POST handoff_<name>.json queues a region's outline; an agent turns it into a bookmark
+   (runbooks/annotview_localhost.md) and records the URL, which shows here after a reload */
+var HO=null;
+function hoCell(layer,r){
+  var e=HO&&HO.queue[st.ds+"."+layer+"."+r];
+  if(e&&e.bookmark)return '<a href="'+esc(e.bookmark)+'" target="_blank" rel="noopener">CartoScope bookmark</a>';
+  if(e)return '<span class="muted">'+esc(e.status==="too_big"?"too big for one bookmark":"queued for CartoScope")+'</span>';
+  return '<button class="link" type="button" id="hsend">send to CartoScope</button>';}
+function hoSend(layer,r){
+  fetch("handoff_"+st.ds+".json",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({layer:layer,region:r})})
+    .then(function(x){return x.json().then(function(j){if(!x.ok)throw new Error(j.error||"HTTP "+x.status);return j;});})
+    .then(function(e){HO=HO||{queue:{}};HO.queue[e.id]=e;show();})
+    .catch(function(e){$("status").innerHTML='<span class="warn">hand-off not queued: '+esc(e.message)+' (needs annotview serve)</span>';});}
+function scLink(k,id,txt){return '<button type="button" class="link" data-sc="'+esc(k)+"|"+id+'">'+(txt==null?esc(id):txt)+'</button>';}
+function show(){
+  var j=st.pick,PLy=st.pl||st.layer,f=D.F[j],r=D.L[PLy][j],R=r>=0?(D.regions[PLy]||{})[r]:null,sk=st.sel&&st.sel.kind,h='<div class="muted">hexagon '+j+' · section '+D.S[j]+'</div>';
+  if(f>=0){var d=D.fine_domains[f];
+    h+='<h2>Fine domain '+esc(d.unit)+' · '+esc(d.kind)+' '+(sk==="fd"?'<span class="ok">● highlighted</span>':'<button class="link" type="button" id="hfd">highlight this fine domain</button>')+'</h2><div class="muted">program P'+d.program+' · '+d.hex.toLocaleString()+' hexagons'+(d.shape?" · shape "+esc(d.shape):"")+(d.width!=null?" · width "+Number(d.width).toFixed(1)+" hex":"")+(d.extent_um!=null?" · extent "+Number(d.extent_um).toFixed(0)+" µm":"")+' · sections '+d.sections.join(", ")+' · in region '+(d.region[st.layer]>=0?scLink(st.layer,d.region[st.layer]):"none")+' ('+esc(st.layer)+')</div>'
+      +'<div>'+curLab("domain",f)+'</div><table>'+progRow(d.program,null)+'</table>';}
+  if(R){h+='<h2 style="margin-top:10px">Tissue region '+r+' ('+esc(PLy)+') '+(sk==="region"||sk==="lay"?'<span class="ok">● highlighted</span>':'<button class="link" type="button" id="hreg">highlight this region</button>')+' '+hoCell(PLy,r)+'</h2><div class="muted">'+R.hex.toLocaleString()+' hexagons · '+R.sections.length+' section(s) · '+R.fine_domains.length+' fine domains inside</div><div>'+curLab("region_"+PLy,r)+'</div>'
+    +(R.fine_domains.length?'<div style="margin-top:4px" class="muted">Fine domains inside (click to select): '+R.fine_domains.slice(0,40).map(function(x){var d=D.fine_domains[x];
+      return '<button type="button" class="link" data-sf="'+x+'"><span class="sw" style="background:'+hue2(d.program)+'"></span>'+esc(d.unit)+'</button>';}).join(" ")+(R.fine_domains.length>40?" …":"")+'</div>':"")
+    +'<div style="margin-top:6px" class="muted">Region-specific genes (sqrt share minus the in-tissue background)</div><div>'+chips(R.genes,16)+'</div>'
+    +'<div style="margin-top:6px" class="muted">Consensus composition, K = '+D.k+' (top factors and their specific genes)</div><table>'+R.comp.map(function(c){return factorRow(c[0],c[1]);}).join("")+'</table>'
+    +'<div style="margin-top:6px" class="muted">Fine-program mix (share of its hexagons whose top program it is)</div><table>'+R.programs.map(function(c){return progRow(c[0],c[1]);}).join("")+'</table>';}
+  else h+='<h2 style="margin-top:10px">No region here</h2><div class="muted">This hexagon has no region in the '+esc(PLy)+' layer (tree: a piece under the region minimum area; peel: residue or an unstable bed).</div>';
+  if(CM)h=(R&&PLy===st.layer?cmpPick(r):"")+'<div class="muted" style="margin-top:6px">B ('+esc(st.cmp)+') class at this hexagon: '+(CM.B[j]>=0?scLink(st.cmp,CM.B[j]):"none")+'</div>'+h;
+  $("pick").innerHTML=h;
+  if($("hfd"))$("hfd").onclick=function(){st.sel={kind:"fd",id:f};st.tgt={kind:"domain",id:f};show();req();alluRender();if(CM)peelRounds();};
+  if($("hsend"))$("hsend").onclick=function(){hoSend(PLy,r);};
+  if($("hreg"))$("hreg").onclick=function(){st.sel=PLy===st.layer?{kind:"region",id:r}:{kind:"lay",k:PLy,id:r};st.tgt={kind:"region_"+PLy,id:r};show();req();alluRender();if(CM)peelRounds();};
+  $("pick").querySelectorAll("[data-ak]").forEach(function(b){b.onclick=function(){st.tgt={kind:b.getAttribute("data-ak"),id:+b.getAttribute("data-ai")};annot();
+    if(!UI.side){UI.side=true;panels();}$("annot").open=true;$("annot").scrollIntoView({block:"nearest"});};});
+  annot();}
+
+/* ---- annotation: history, reasoning, your notes */
+function kname(k){return k.indexOf("region_")===0?"region ("+k.slice(7)+") ":{factor:"factor F",program:"program P",domain:"fine domain "}[k]||k;}
+function idName(k,id){return k==="domain"&&D.fine_domains[id]?D.fine_domains[id].unit:String(id);}
+function annot(){
+  flush("edit");                               /* the form about to be replaced may hold an unsaved edit */
+  var t=st.tgt;if(!t){$("annbody").className="muted";$("annbody").textContent="Select something on the map.";return;}
+  var PLy=st.pl||st.layer,j=st.pick,tabs=[],f=j!=null?D.F[j]:-1,r=j!=null?D.L[PLy][j]:-1;
+  if(r>=0)tabs.push(["region_"+PLy,r]);if(f>=0){tabs.push(["domain",f]);tabs.push(["program",D.fine_domains[f].program]);}
+  if(!tabs.some(function(x){return x[0]===t.kind&&x[1]===t.id;}))tabs.push([t.kind,t.id]);
+  var lb=(LB[t.kind]||{})[t.id]||null,m=note(t.kind,t.id),hist=lb&&lb.history&&lb.history.length?lb.history:lb&&lb.label?[{pass:lb.pass,label:lb.label,confidence:lb.confidence,evidence:lb.evidence}]:[];
+  function row(n,v,cls){return '<tr'+(cls||"")+'><td>'+n+'</td><td><span class="lab">'+esc(v.label||"—")+'</span>'+(v.confidence?'<div class="muted">'+esc(v.confidence)+'</div>':"")+'</td><td class="muted">'+esc(v.evidence||"")+'</td></tr>';}
+  var h='<div class="tabs">'+tabs.map(function(x){return '<button type="button" data-tk="'+esc(x[0])+'" data-ti="'+x[1]+'"'+(x[0]===t.kind&&x[1]===t.id?' class="on"':"")+'>'+esc(kname(x[0])+idName(x[0],x[1]))+'</button>';}).join("")+'</div>';
+  h+='<div class="muted" style="margin-bottom:4px">Label history of <b>'+esc(kname(t.kind)+idName(t.kind,t.id))+'</b>, oldest first; the reasoning column is the evidence each pass gave.</div>';
+  h+=hist.length?'<table><tr><th>step</th><th>label</th><th>reasoning</th></tr>'+hist.map(function(v,i){return row("pass "+esc(v.pass)+(i===hist.length-1?" (current)":""),v,i===hist.length-1?' class="cur"':"");}).join("")+'</table>':'<div class="muted">No provisional label for this item.</div>';
+  if(lb&&lb.checks&&lb.checks.length)h+='<div class="muted" style="margin-top:8px">Independent checks (annotators that saw none of the passes; they test reproducibility and never change the label)</div><table>'+lb.checks.map(function(v){return row("check "+esc(v.pass),v);}).join("")+'</table>';
+  h+='<h2 style="margin-top:10px">Your notes</h2><label>Your label<input class="ed" id="myl" placeholder="leave empty to keep the provisional label" value="'+esc(m.label)+'"></label>'
+    +'<label>Comment<textarea id="myc" placeholder="why, doubts, what to check">'+esc(m.comment)+'</textarea></label>'
+    +'<div id="saved" class="muted">'+(m.t?"last saved "+esc(new Date(m.t).toLocaleString()):"not edited yet")+' · saves as you type</div>';
+  $("annbody").className="";$("annbody").innerHTML=h;
+  $("annbody").querySelectorAll("[data-tk]").forEach(function(b){b.onclick=function(){st.tgt={kind:b.getAttribute("data-tk"),id:+b.getAttribute("data-ti")};annot();};});
+  function edit(){var lab=$("myl").value.trim(),com=$("myc").value;   /* this item's values, read now */
+    later("edit",300,function(){
+      saveNote(t.kind,t.id,lab,com,function(local){if($("saved")&&st.tgt&&st.tgt.kind===t.kind&&st.tgt.id===t.id)$("saved").innerHTML=savedLine(local);});
+      if(t.kind.indexOf("region_")===0){legendPanel();if(st.view==="label")req();}});}
+  $("myl").addEventListener("input",edit);$("myc").addEventListener("input",edit);}
+
+/* ---- links: select a class of any layer, a fine domain or the overlap of two classes, as a map click would */
+function repHex(test){   /* the member nearest the selection's centroid, in the current section when it has members there */
+  var cnt={},i,s=st.sec,n=0,mx=0,my=0,bi=-1,bd=Infinity;
+  for(i=0;i<D.n;i++)if(D.I[i]&&test(i))cnt[D.S[i]]=(cnt[D.S[i]]||0)+1;
+  var ks=Object.keys(cnt);if(!ks.length)return -1;
+  if(s>=0&&!cnt[s]){s=+ks.sort(function(a,b){return cnt[b]-cnt[a];})[0];st.sec=s;$("sec").value=String(s);fit();}
+  for(i=0;i<D.n;i++)if(D.I[i]&&test(i)&&(s<0||D.S[i]===s)){mx+=D.X[i];my+=D.Y[i];n++;}
+  mx/=n;my/=n;
+  for(i=0;i<D.n;i++)if(D.I[i]&&test(i)&&(s<0||D.S[i]===s)){var d=(D.X[i]-mx)*(D.X[i]-mx)+(D.Y[i]-my)*(D.Y[i]-my);if(d<bd){bd=d;bi=i;}}
+  return bi;}
+function afterLink(i){
+  var x=sx(i),y=sy(i),H=$("cv").height;if(x<0||x>W||y<0||y>H){V.PX+=W/2-x;V.PY+=H/2-y;}
+  if(!UI.side){UI.side=true;panels();}
+  show();legendPanel();req();setHash(i);alluRender();if(CM)peelRounds();}
+function selectClass(k,id){
+  if(!D.L[k])return;var L=D.L[k],i=repHex(function(j){return L[j]===id;});if(i<0)return;
+  st.pl=k===st.layer?null:k;st.pick=i;st.sel=k===st.layer?{kind:"region",id:id}:{kind:"lay",k:k,id:id};st.tgt={kind:"region_"+k,id:id};afterLink(i);}
+function selectFd(f){
+  var i=repHex(function(j){return D.F[j]===f;});if(i<0)return;
+  st.pl=null;st.pick=i;st.sel={kind:"fd",id:f};st.tgt={kind:"domain",id:f};afterLink(i);}
+function selectPair(k1,a,k2,b){
+  if(!D.L[k1]||!D.L[k2])return;var A=D.L[k1],B=D.L[k2],i=repHex(function(j){return A[j]===a&&B[j]===b;});if(i<0)return;
+  st.pl=k1===st.layer?null:k1;st.pick=i;st.sel={kind:"pair",k1:k1,a:a,k2:k2,b:b};st.tgt={kind:"region_"+k1,id:a};afterLink(i);}
+function selOn(k,id){var s=st.sel;if(!s)return false;
+  return (s.kind==="lay"&&s.k===k&&s.id===id)||(s.kind==="region"&&k===st.layer&&s.id===id)||(s.kind==="pair"&&((s.k1===k&&s.a===id)||(s.k2===k&&s.b===id)));}
+function selAny(){return !!st.sel&&["lay","region","pair"].indexOf(st.sel.kind)>=0;}
+document.addEventListener("click",function(e){
+  var t=e.target&&e.target.closest?e.target.closest("[data-sc],[data-sf],[data-sp]"):null;if(!t||!D)return;e.preventDefault();
+  var sc=t.getAttribute("data-sc"),sf=t.getAttribute("data-sf"),sp=t.getAttribute("data-sp"),p;
+  if(sc){p=sc.split("|");selectClass(p[0],+p[1]);}else if(sf!=null)selectFd(+sf);
+  else if(sp){p=sp.split("|");selectPair(p[0],+p[1],p[2],+p[3]);}});
+
+/* ---- compare mode: A = the "Regions" layer, B = the "Compare with" layer, both read from the class-per-hexagon layers */
+function cmpOptions(){
+  var o=Object.keys(D.L).filter(function(k){return k!==st.layer;});$("cmpw").hidden=!o.length;if(o.indexOf(st.cmp)<0)st.cmp="";
+  $("cmp").innerHTML='<option value="">off</option>'+o.map(function(k){return '<option value="'+esc(k)+'"'+(k===st.cmp?" selected":"")+'>'+esc(k)+'</option>';}).join("");}
+function neighbours(){   /* six lattice neighbours per hexagon (-1 none): columns pitch / 2, rows pitch x sqrt(3) / 2, lattice offset per section */
+  if(D.NB)return D.NB;
+  var ux=D.pitch/2,uy=D.pitch*Math.sqrt(3)/2,C=new Int32Array(D.n),R=new Int32Array(D.n),M=new Map(),off0={},i,k;
+  for(i=0;i<D.n;i++){var o=off0[D.S[i]]||(off0[D.S[i]]=[0,0,0,0]),tx=2*Math.PI*D.X[i]/ux,ty=2*Math.PI*D.Y[i]/uy;   /* circular means: no wrap-around at half a step */
+    o[0]+=Math.cos(tx);o[1]+=Math.sin(tx);o[2]+=Math.cos(ty);o[3]+=Math.sin(ty);}
+  Object.keys(off0).forEach(function(s){var o=off0[s];off0[s]=[Math.atan2(o[1],o[0])*ux/(2*Math.PI),Math.atan2(o[3],o[2])*uy/(2*Math.PI)];});
+  for(i=0;i<D.n;i++){var q=off0[D.S[i]];C[i]=Math.round((D.X[i]-q[0])/ux);R[i]=Math.round((D.Y[i]-q[1])/uy);M.set(D.S[i]+":"+C[i]+","+R[i],i);}
+  var NB=new Int32Array(D.n*6).fill(-1),off=[[2,0],[-2,0],[1,1],[-1,1],[1,-1],[-1,-1]],any=0,nin=0;
+  for(i=0;i<D.n;i++){var got=false;for(k=0;k<6;k++){var j=M.get(D.S[i]+":"+(C[i]+off[k][0])+","+(R[i]+off[k][1]));if(j!=null){NB[i*6+k]=j;got=true;}}
+    if(D.I[i]){nin++;if(got)any++;}}
+  D.NBshare=nin?any/nin:0;return D.NB=NB;}
+function boundary(L){   /* a hexagon on a border between two regions; tissue edges and region-less hexagons are not borders */
+  var NB=neighbours(),b=new Uint8Array(D.n);
+  for(var i=0;i<D.n;i++){if(!D.I[i]||L[i]<0)continue;
+    for(var k=0;k<6;k++){var j=NB[i*6+k];if(j>=0&&D.I[j]&&L[j]>=0&&L[j]!==L[i]){b[i]=1;break;}}}
+  return b;}
+function ari(A,B,ok){   /* adjusted Rand index over the hexagons ok(i) */
+  var n=0,ab=new Map(),na=new Map(),nb=new Map();
+  for(var i=0;i<D.n;i++){if(!ok(i))continue;n++;var a=A[i],b=B[i],k=a+","+b;ab.set(k,(ab.get(k)||0)+1);na.set(a,(na.get(a)||0)+1);nb.set(b,(nb.get(b)||0)+1);}
+  function c2(m){var s=0;m.forEach(function(v){s+=v*(v-1)/2;});return s;}
+  var s=c2(ab),sa=c2(na),sb=c2(nb),e=n>1?sa*sb/(n*(n-1)/2):0,mx=(sa+sb)/2;
+  return {ari:mx-e?(s-e)/(mx-e):1,n:n};}
+function cmpUpdate(){
+  $("cmpcard").hidden=!st.cmp;if(!st.cmp){CM=null;return;}
+  var A=D.L[st.layer],B=D.L[st.cmp],X=new Map(),na=new Map(),nb=new Map(),nin=0,onlyA=0,onlyB=0,i;
+  for(i=0;i<D.n;i++){if(!D.I[i])continue;nin++;var a=A[i],b=B[i];if(a<0&&b<0)continue;if(b<0){onlyA++;continue;}if(a<0){onlyB++;continue;}
+    var k=a+","+b;X.set(k,(X.get(k)||0)+1);na.set(a,(na.get(a)||0)+1);nb.set(b,(nb.get(b)||0)+1);}
+  var bestB=new Map(),bestA=new Map();
+  X.forEach(function(v,k){var p=k.split(","),a=+p[0],b=+p[1];if(v>(bestB.get(a)||[0,0])[1])bestB.set(a,[b,v]);if(v>(bestA.get(b)||[0,0])[1])bestA.set(b,[a,v]);});
+  function nest(best,n){var c=0;best.forEach(function(o,k){if(o[1]/n.get(k)>=0.95)c++;});return c;}   /* >= 95 % of its shared hexagons in one class */
+  var r=ari(A,B,function(i){return D.I[i]&&A[i]>=0&&B[i]>=0;});
+  CM={A:A,B:B,X:X,na:na,nb:nb,bestB:bestB,bestA:bestA,BA:boundary(A),BB:boundary(B),ari:r.ari,n:r.n,nin:nin,onlyA:onlyA,onlyB:onlyB,
+      nestA:nest(bestB,na),nestB:nest(bestA,nb)};
+  cmpPanel();}
+function cmpPanel(){
+  var c=CM,mutual=0;c.bestB.forEach(function(o,a){if((c.bestA.get(o[0])||[])[0]===a)mutual++;});
+  var h='<div class="muted">A = <b>'+esc(st.layer)+'</b> ('+c.na.size+' classes) · B = <b>'+esc(st.cmp)+'</b> ('+c.nb.size+' classes)<br>'
+    +'ARI '+c.ari.toFixed(3)+' on '+c.n.toLocaleString()+' hexagons in a region in both · '+(100*c.onlyA/Math.max(c.nin,1)).toFixed(1)+'% only in A, '
+    +(100*c.onlyB/Math.max(c.nin,1)).toFixed(1)+'% only in B (the other has no region there) · '+mutual+' class pairs are each other\'s best match.<br>'
+    +'Nesting: '+c.nestA+' of '+c.na.size+' A classes lie ≥95% inside one B class; '+c.nestB+' of '+c.nb.size+' B classes lie ≥95% inside one A class (a finer cut nested in a coarser one scores high on its side).</div>'
+    +(D.NBshare<0.5?'<div class="warn">Only '+(100*D.NBshare).toFixed(0)+'% of the in-tissue hexagons found a lattice neighbour: the borders on the map are incomplete (coordinates off one hexagon lattice at pitch '+esc(D.pitch)+').</div>':"")
+    +'<div class="row"><span><span class="sw" style="background:var(--cA)"></span>A border only</span><span><span class="sw" style="background:var(--cB)"></span>B border only</span><span><span class="sw" style="background:var(--ink)"></span>both</span></div>'
+    +'<div class="muted">The map shows region borders only. Click a region to colour its footprint by B\'s classes. Overlap is not correctness: a clean split of one A region into two B regions shows as two partners, not as an error.</div>'
+    +'<h2 style="margin-top:8px">Contingency (rows A, columns B; shade = share of the A row)</h2><canvas id="ctab" width="300" height="300" style="width:100%;max-width:300px;cursor:pointer"></canvas>'
+    +'<div id="ctip" class="muted">Hover a cell; click it to select A∩B (as a map click).</div><div id="prounds"></div>';
+  $("cmpbody").innerHTML=h;ctab();peelRounds();}
+function ctab(){
+  var c=CM,cv=$("ctab"),g=cv.getContext("2d"),ink=css("--ink"),RA=[],RB=[],cap=150;
+  c.na.forEach(function(v,a){RA.push(a);});RA.sort(function(x,y){return c.na.get(y)-c.na.get(x);});RA=RA.slice(0,cap);
+  var pos=new Map();RA.forEach(function(a,i){pos.set(a,i);});
+  function at0(b){var p=pos.get((c.bestA.get(b)||[])[0]);return p==null?1e9:p;}
+  c.nb.forEach(function(v,b){RB.push(b);});RB.sort(function(x,y){return at0(x)-at0(y)||c.nb.get(y)-c.nb.get(x);});RB=RB.slice(0,cap);
+  var s=300/Math.max(RA.length,RB.length,1);g.clearRect(0,0,300,300);
+  RA.forEach(function(a,i){RB.forEach(function(b,j){var v=c.X.get(a+","+b);if(!v)return;g.globalAlpha=Math.min(1,0.08+v/c.na.get(a));g.fillStyle=ink;g.fillRect(j*s,i*s,Math.max(s,1),Math.max(s,1));});});
+  g.globalAlpha=1;
+  if(c.na.size>cap||c.nb.size>cap)$("ctip").textContent="The "+cap+" largest classes per side are drawn. "+$("ctip").textContent;
+  function at(ev){var b=cv.getBoundingClientRect(),i=Math.floor((ev.clientY-b.top)*300/b.height/s),j=Math.floor((ev.clientX-b.left)*300/b.width/s);return [RA[i],RB[j]];}
+  cv.onmousemove=function(ev){var p=at(ev),a=p[0],b=p[1];if(a==null||b==null)return;var v=c.X.get(a+","+b)||0;
+    $("ctip").textContent="A "+a+" × B "+b+": "+v.toLocaleString()+" hexagons = "+(100*v/c.na.get(a)).toFixed(0)+"% of A "+a+", "+(100*v/c.nb.get(b)).toFixed(0)+"% of B "+b;};
+  cv.onclick=function(ev){var p=at(ev);if(p[0]==null||p[1]==null||!c.X.get(p[0]+","+p[1]))return;selectPair(st.layer,p[0],st.cmp,p[1]);};}
+function cmpPick(r){   /* the selected A region against B: partners, a per-region alluvial, fine-program composition */
+  var c=CM;if(!c||r<0)return "";
+  var rows=[];c.X.forEach(function(v,k){var p=k.split(",");if(+p[0]===r)rows.push([+p[1],v]);});rows.sort(function(x,y){return y[1]-x[1];});
+  var tot=c.na.get(r)||1,best=(c.bestB.get(r)||[])[0],top=rows.slice(0,6),rest=rows.slice(6).reduce(function(s,x){return s+x[1];},0);
+  var h='<h2 style="margin-top:10px">Compared with '+esc(st.cmp)+'</h2><div class="muted">Region A '+r+'\'s footprint is coloured by the B class each hexagon falls in. "of B" = share of that B class supplied by A '+r+'.</div>'
+    +'<table><tr><th>B class</th><th class="num">hexagons</th><th class="num">of A '+r+'</th><th class="num">of B</th><th></th></tr>'
+    +top.map(function(x){var b=x[0],v=x[1];
+      return '<tr><td>'+scLink(st.cmp,b,'<span class="sw" style="background:'+hue(b)+'"></span>B '+b)+' <button type="button" class="link" data-sp="'+esc(st.layer)+"|"+r+"|"+esc(st.cmp)+"|"+b+'" title="select the overlap A '+r+' ∩ B '+b+'">∩</button></td>'
+        +'<td class="num">'+v.toLocaleString()+'</td><td class="num">'+(100*v/tot).toFixed(0)+'%</td><td class="num">'+(100*v/c.nb.get(b)).toFixed(0)+'%</td>'
+        +'<td class="muted">'+(b===best?((c.bestA.get(b)||[])[0]===r?"mutual best":"best for A"):"")+'</td></tr>';}).join("")
+    +(rows.length>6?'<tr><td class="muted" colspan="5">+ '+(rows.length-6)+' more B classes, '+(100*rest/tot).toFixed(0)+'% of A '+r+'</td></tr>':"")+'</table>';
+  h+=alluvial(r,top.slice(0,4).map(function(x){return x[0];}));
+  /* fine programs: share of each footprint's hexagons whose top program it is, A r beside its top B partners */
+  var P=top.slice(0,3).map(function(x){return x[0];});
+  function occ(L,id){var m=new Map(),n=0;for(var i=0;i<D.n;i++)if(D.I[i]&&L[i]===id&&D.T[i]>=0){m.set(D.T[i],(m.get(D.T[i])||0)+1);n++;}return [m,n];}
+  function sh(o,p){return (o[0].get(p)||0)/Math.max(o[1],1);}
+  var oa=occ(c.A,r),ob=P.map(function(b){return occ(c.B,b);}),progs=new Set();
+  oa[0].forEach(function(v,p){progs.add(p);});ob.forEach(function(o){o[0].forEach(function(v,p){progs.add(p);});});
+  function gap(x){return Math.max.apply(null,x[2].map(function(v){return Math.abs(v-x[1]);}).concat([0]));}
+  var pr=Array.from(progs).map(function(p){return [p,sh(oa,p),ob.map(function(o){return sh(o,p);})];})
+    .filter(function(x){return Math.max.apply(null,[x[1]].concat(x[2]))>=0.03;}).sort(function(x,y){return gap(y)-gap(x);}).slice(0,12);
+  h+='<h2 style="margin-top:10px">Fine programs (share of hexagons whose top program it is)</h2><div class="muted">Each column on its own footprint, so a difference mixes program content with moved borders. Sorted by the largest A–B difference; programs under 3% everywhere hidden; ≥10 points apart in the warning colour.</div>'
+    +'<table><tr><th>program</th><th class="num">A '+r+'</th>'+P.map(function(b){return '<th class="num">'+scLink(st.cmp,b,"B "+b)+'</th>';}).join("")+'</tr>'
+    +pr.map(function(x){return '<tr><td><span class="sw" style="background:'+hue2(x[0])+'"></span>P'+x[0]+' '+chips((D.programs[x[0]]||{}).specific,3)+'</td><td class="num">'+(100*x[1]).toFixed(0)+'%</td>'
+      +x[2].map(function(v){return '<td class="num'+(Math.abs(v-x[1])>=0.1?" warn":"")+'">'+(100*v).toFixed(0)+'%</td>';}).join("")+'</tr>';}).join("")+'</table>';
+  return h;}
+function alluvial(r,Bs){   /* one A region: left = the A classes feeding its top B partners, right = those B classes; ribbon = shared hexagons */
+  var c=CM;if(!Bs.length)return "";
+  var src=[];c.X.forEach(function(v,k){var p=k.split(",");if(Bs.indexOf(+p[1])>=0)src.push([+p[0],v]);});src.sort(function(x,y){return y[1]-x[1];});
+  var As=[r];src.forEach(function(x){if(As.indexOf(x[0])<0)As.push(x[0]);});As=As.slice(0,6);
+  var fl=[];As.forEach(function(a){Bs.forEach(function(b){var v=c.X.get(a+","+b);if(v)fl.push([a,b,v]);});});
+  var tot=fl.reduce(function(s,f){return s+f[2];},0),Hh=220,W2=400,gap=6;
+  var k=Math.min((Hh-gap*(As.length-1))/tot,(Hh-gap*(Bs.length-1))/tot),ya=new Map(),yb=new Map(),y=0;
+  As.forEach(function(a){ya.set(a,y);y+=fl.filter(function(f){return f[0]===a;}).reduce(function(s,f){return s+f[2];},0)*k+gap;});y=0;
+  Bs.forEach(function(b){yb.set(b,y);y+=fl.filter(function(f){return f[1]===b;}).reduce(function(s,f){return s+f[2];},0)*k+gap;});
+  var oa=new Map(ya),ob=new Map(yb),s="";
+  fl.sort(function(x,z){return As.indexOf(x[0])-As.indexOf(z[0])||Bs.indexOf(x[1])-Bs.indexOf(z[1]);}).forEach(function(f){
+    var a=f[0],b=f[1],v=f[2],h=v*k,y0=oa.get(a),y1=ob.get(b);oa.set(a,y0+h);ob.set(b,y1+h);
+    s+='<path d="M90,'+y0+'C200,'+y0+' 200,'+y1+' 310,'+y1+'L310,'+(y1+h)+'C200,'+(y1+h)+' 200,'+(y0+h)+' 90,'+(y0+h)+'Z" fill="'+hue(b)+'" opacity="'+(a===r?0.85:0.35)+'" data-sp="'+esc(st.layer)+"|"+a+"|"+esc(st.cmp)+"|"+b+'"><title>A '+a+' → B '+b+': '+v.toLocaleString()+' hexagons</title></path>';});
+  As.forEach(function(a){var h=oa.get(a)-ya.get(a);s+='<g data-sc="'+esc(st.layer)+"|"+a+'"><rect x="80" y="'+ya.get(a)+'" width="10" height="'+h+'" fill="'+(a===r?"var(--ink)":"var(--muted)")+'"/><text x="74" y="'+(ya.get(a)+h/2+4)+'" text-anchor="end" font-size="11" fill="var(--accent)" text-decoration="underline">A '+a+'</text></g>';});
+  Bs.forEach(function(b){var h=ob.get(b)-yb.get(b);s+='<g data-sc="'+esc(st.cmp)+"|"+b+'"><rect x="310" y="'+yb.get(b)+'" width="10" height="'+h+'" fill="'+hue(b)+'"/><text x="326" y="'+(yb.get(b)+h/2+4)+'" font-size="11" fill="var(--accent)" text-decoration="underline">B '+b+'</text></g>';});
+  return '<h2 style="margin-top:10px">Alluvial: where A '+r+' goes, and what else feeds those B classes</h2><div class="muted">Ribbons are shared hexagons (overlap, not ancestry). Only the top B partners and their largest A sources are drawn. Click a class or a ribbon to select it.</div><svg viewBox="0 0 '+W2+' '+Hh+'" style="width:100%;max-width:400px">'+s+'</svg>';}
+function peelRounds(){   /* a layer with bed rounds (D.rounds[layer]): one bar per round, one segment per kept bed */
+  var el=$("prounds");if(!el||!CM)return;var R=D.rounds||{},sides=[["A",st.layer],["B",st.cmp]].filter(function(x){return R[x[1]];}),h="";
+  sides.forEach(function(sd){
+    /* kept: the stable beds; one with no hexagon (peel merged it into another bed and moved its rows there) is a thin sliver */
+    var lay=sd[1],pb=R[lay],rounds=pb.rounds,kept=pb.beds.filter(function(b){return b.stable&&!b.residue&&b.bed>=0;}),dx=24,W2=36+dx*rounds.length,H2=216,s="";
+    var onMap={};kept.forEach(function(b){if(b.hex>0)onMap[b.bed]=1;});
+    function uns(r){return pb.beds.filter(function(b){return b.round===r&&!b.stable&&!b.residue;}).length;}
+    function tot(r){return kept.filter(function(b){return b.round===r;}).reduce(function(t,b){return t+b.hex;},0);}
+    var Tm=Math.max.apply(null,rounds.map(tot).concat([1]));
+    rounds.forEach(function(r,j){
+      var x=24+j*dx,bs=kept.filter(function(b){return b.round===r;}).sort(function(p,q){return q.hex-p.hex;}),T=tot(r),Hr=T?12+140*Math.sqrt(T/Tm):0,y=48;
+      s+='<text x="'+x+'" y="12" font-size="9" text-anchor="middle" fill="currentColor">r'+r+'</text><text x="'+x+'" y="40" font-size="8" text-anchor="middle" fill="var(--muted)">'+(uns(r)?"×"+uns(r):"")+'</text>';
+      if(bs.length)s+='<path d="M'+x+',22 V'+y+'" stroke="currentColor" fill="none"/>';
+      bs.forEach(function(b){var hh=Math.max(1.5,T?Hr*b.hex/T:0),on=selOn(lay,b.bed),mg=b.hex>0?null:b.merged_into,to=mg!=null&&onMap[+mg]?+mg:b.bed;
+        s+='<rect data-sc="'+esc(lay)+"|"+to+'"'+(b.hex>0?"":' data-mg="'+b.bed+'" fill-opacity="0.5"')+' x="'+(x-8)+'" y="'+y+'" width="16" height="'+hh+'" fill="'+hue(b.bed)+'" stroke="'+(on?"var(--warn)":"var(--panel)")+'" stroke-width="'+(on?2:0.5)+'"><title>bed '+b.bed+' · round '+r+' · '+b.hex.toLocaleString()+' hexagons'+(b.genes&&b.genes.length?" · "+esc(b.genes.join(", ")):"")
+          +(b.merged_into!=null?" · merged into bed "+esc(b.merged_into)+(b.hex>0?"":" (its hexagons are there; click selects it)"):b.hex>0?"":" · not on this map")+'</title></rect>';y+=hh;});
+      var nm=bs.filter(function(b){return b.hex>0;}).length;
+      if(bs.length)s+='<text x="'+x+'" y="'+(y+10)+'" font-size="8" text-anchor="middle" fill="var(--muted)">'+nm+(bs.length>nm?"+"+(bs.length-nm):"")+'</text>';});
+    s='<path d="M24,22 H'+(24+dx*Math.max(rounds.length-1,0))+'" stroke="currentColor" stroke-width="2" fill="none"/>'+s;
+    h+='<h2 style="margin-top:8px">Rounds of '+esc(lay)+' ('+sd[0]+')</h2><div class="muted">Each round refits on what earlier rounds left. A round\'s bar = the stable beds it kept, one segment per bed; bar height ~ √(hexagons kept that round), the count of beds below; ×n = unstable attempts dropped; a pale sliver (and +n in the count) = a bed merged into another bed, whose hexagons it now holds. Hover or click a segment. Rounds are a sequence, not a tree.</div>'
+      +'<svg viewBox="0 0 '+W2+' '+H2+'" style="width:100%;max-width:'+W2+'px">'+s+'</svg>';});
+  el.innerHTML=h;}
+
+/* ---- ROI overlay: GeoJSON (Multi)Polygons in the page frame. ROI.hit[i] = the ROI containing hexagon i's centre (-1 none) */
+function roiRings(g){var P=g.type==="Polygon"?[g.coordinates]:g.type==="MultiPolygon"?g.coordinates:[],out=[];
+  P.forEach(function(poly){(poly||[]).forEach(function(r){var a=new Float64Array(r.length*2);r.forEach(function(v,k){a[2*k]=+v[0];a[2*k+1]=+v[1];});out.push(a);});});return out;}
+function inRings(x,y,R){var c=false;   /* even-odd over all rings: holes and pieces alike */
+  for(var q=0;q<R.length;q++){var a=R[q],n=a.length/2;for(var k=0,j=n-1;k<n;j=k++){var xi=a[2*k],yi=a[2*k+1],xj=a[2*j],yj=a[2*j+1];
+    if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c;}}return c;}
+function roiLoad(fc,src){
+  var t0=performance.now(),F=((fc&&fc.features)||[]).filter(function(f){return f&&f.geometry;}).map(function(f,k){var R=roiRings(f.geometry),b=[Infinity,Infinity,-Infinity,-Infinity];
+    R.forEach(function(a){for(var q=0;q<a.length;q+=2){b[0]=Math.min(b[0],a[q]);b[1]=Math.min(b[1],a[q+1]);b[2]=Math.max(b[2],a[q]);b[3]=Math.max(b[3],a[q+1]);}});
+    var pr=f.properties||{};return {title:String(pr.title||pr.name||("ROI "+k)),R:R,b:b};}).filter(function(f){return f.R.length;});
+  if(!F.length){$("roibody").innerHTML='<div class="warn">No polygons in '+esc(src)+'</div>';return;}
+  /* raster pass: one offscreen canvas at ~6 px per hexagon, each ROI filled in its own colour; a centre whose pixel and 4 neighbours
+     agree takes that ROI, the rest (edges, where antialiasing blends colours) get an exact even-odd test against the ROIs whose box holds them */
+  var x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;F.forEach(function(f){x0=Math.min(x0,f.b[0]);y0=Math.min(y0,f.b[1]);x1=Math.max(x1,f.b[2]);y1=Math.max(y1,f.b[3]);});
+  var s=Math.min(6/D.pitch,12000/Math.max(x1-x0,1),12000/Math.max(y1-y0,1)),cw=Math.ceil((x1-x0)*s)+3,ch=Math.ceil((y1-y0)*s)+3,oc=document.createElement("canvas");oc.width=cw;oc.height=ch;
+  var g=oc.getContext("2d");
+  F.forEach(function(f,k){var v=k+1;g.fillStyle="rgb("+(v&255)+","+((v>>8)&255)+","+((v>>16)&255)+")";g.beginPath();
+    f.R.forEach(function(a){for(var q=0;q<a.length;q+=2){var X=(a[q]-x0)*s+1,Y=(a[q+1]-y0)*s+1;if(q)g.lineTo(X,Y);else g.moveTo(X,Y);}g.closePath();});g.fill("evenodd");});
+  var px=g.getImageData(0,0,cw,ch).data;
+  function at(X,Y){if(X<0||Y<0||X>=cw||Y>=ch)return 0;var o=4*(Y*cw+X);return px[o+3]===255?px[o]|(px[o+1]<<8)|(px[o+2]<<16):-1;}
+  var hit=new Int32Array(D.n).fill(-1),exact=0;
+  for(var i=0;i<D.n;i++){if(!D.I[i])continue;var x=D.X[i],y=D.Y[i];if(x<x0||y<y0||x>x1||y>y1)continue;
+    var X=Math.floor((x-x0)*s+1),Y=Math.floor((y-y0)*s+1),v=at(X,Y);
+    if(v>=0&&v===at(X+1,Y)&&v===at(X-1,Y)&&v===at(X,Y+1)&&v===at(X,Y-1)){hit[i]=v-1;continue;}
+    exact++;for(var k=0;k<F.length;k++){var b=F[k].b;if(x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]&&inRings(x,y,F[k].R)){hit[i]=k;break;}}}
+  ROI={F:F,hit:hit,src:src,ms:performance.now()-t0,exact:exact};if(st.sel&&st.sel.kind==="roi")st.sel=null;roiPanel();req();}
+function roiPanel(){
+  if(!ROI){$("roibody").innerHTML="";return;}
+  var L=D.L[st.layer],rows=ROI.F.map(function(f,k){var m=new Map(),n=0;
+    for(var i=0;i<D.n;i++)if(ROI.hit[i]===k){n++;if(L[i]>=0)m.set(L[i],(m.get(L[i])||0)+1);}
+    var top=[-1,0];m.forEach(function(v,r){if(v>top[1])top=[r,v];});return [k,f.title,n,top[0],n?top[1]/n:0];});
+  var none=0;for(var i=0;i<D.n;i++)if(D.I[i]&&ROI.hit[i]<0)none++;
+  $("roibody").innerHTML='<div class="muted">'+ROI.F.length+' ROIs from '+esc(ROI.src)+' · hexagon test '+ROI.ms.toFixed(0)+' ms ('+ROI.exact.toLocaleString()+' edge hexagons tested exactly) · '+none.toLocaleString()+' in-tissue hexagons in no ROI. Click a row to highlight the ROI.</div>'
+    +'<table><tr><th>ROI</th><th class="num">hexagons</th><th class="num">main '+esc(st.layer)+' region</th><th class="num">share</th></tr>'
+    +rows.map(function(x){return '<tr data-roi="'+x[0]+'" style="cursor:pointer"'+(st.sel&&st.sel.kind==="roi"&&st.sel.id===x[0]?' class="hi"':"")+'><td>'+esc(x[1])+'</td><td class="num">'+x[2].toLocaleString()+'</td><td class="num">'+(x[3]>=0?x[3]:"—")+'</td><td class="num">'+(100*x[4]).toFixed(0)+'%</td></tr>';}).join("")+'</table>';
+  $("roibody").querySelectorAll("tr[data-roi]").forEach(function(tr){tr.onclick=function(){var k=+tr.getAttribute("data-roi");
+    st.sel=st.sel&&st.sel.kind==="roi"&&st.sel.id===k?null:{kind:"roi",id:k};roiPanel();req();};});}
+function roiDraw(g){
+  if(!ROI)return;var warn=css("--warn"),ink=css("--ink");g.lineWidth=1.5;
+  function X(x){return (PAD+(x-V.x0)*V.s)*V.Z+V.PX;}function Y(y){return (PAD+(y-V.y0)*V.s)*V.Z+V.PY;}
+  ROI.F.forEach(function(f,k){g.strokeStyle=st.sel&&st.sel.kind==="roi"&&st.sel.id===k?warn:ink;g.globalAlpha=0.8;g.beginPath();
+    f.R.forEach(function(a){for(var q=0;q<a.length;q+=2){if(q)g.lineTo(X(a[q]),Y(a[q+1]));else g.moveTo(X(a[q]),Y(a[q+1]));}g.closePath();});g.stroke();});
+  g.globalAlpha=1;}
+$("roifile").addEventListener("change",function(e){var f=e.target.files&&e.target.files[0];if(!f||!D)return;var rd=new FileReader();
+  rd.onload=function(){try{roiLoad(JSON.parse(String(rd.result)),f.name);}catch(err){$("roibody").innerHTML='<div class="warn">Not GeoJSON: '+esc(err.message||err)+'</div>';}};
+  rd.readAsText(f);e.target.value="";});
+$("roioff").addEventListener("click",function(){ROI=null;if(st.sel&&st.sel.kind==="roi")st.sel=null;roiPanel();req();});
+
+/* ---- whole-map alluvial over the ticked layers (ALU.on), columns in the build's layer order */
+function alluLayers(){
+  var ks=Object.keys(D.L);ALU.n={};
+  ks.forEach(function(k){var s=new Set(),L=D.L[k];for(var i=0;i<D.n;i++)if(D.I[i]&&L[i]>=0)s.add(L[i]);ALU.n[k]=s.size;});
+  if(!ALU.on||ALU.on.some(function(k){return ks.indexOf(k)<0;}))ALU.on=ks.slice();
+  $("allulayers").innerHTML=ks.map(function(k){return '<label><input type="checkbox" data-al="'+esc(k)+'"'+(ALU.on.indexOf(k)>=0?" checked":"")+'> '+esc(k)+' ('+ALU.n[k]+')</label>';}).join("");
+  $("allulayers").querySelectorAll("[data-al]").forEach(function(c){c.onchange=function(){var k=c.getAttribute("data-al");
+    ALU.on=c.checked?ALU.on.concat([k]):ALU.on.filter(function(x){return x!==k;});alluvialAll();};});
+  var o=[["size","size only"],["sweep","barycentre sweeps"]];
+  if(ORD)o.push(["file","precomputed ("+(ORD.method||"ordering file")+")"],["filesw","precomputed, then barycentre sweeps"]);
+  $("aluord").innerHTML=o.map(function(x){return '<option value="'+x[0]+'">'+esc(x[1])+'</option>';}).join("");$("aluord").value=ORD?"filesw":"sweep";
+  alluvialAll();}
+/* Weighted crossings (wompwomp's objective): over adjacent columns, two alluvia (hexagon groups with one class per column) cross
+   when their order flips; a crossing counts w(x) x w(y). One Fenwick sweep per column pair; equal positions do not count.
+   order[j] = class ids of column j, top to bottom; combos = [[class per column], weight]. */
+function aluCross(nc,order,combos){
+  var L=0,pos=order.map(function(o){var m=new Map();o.forEach(function(c,q){m.set(c,q);});return m;});
+  for(var j=0;j<nc-1;j++){
+    var rows=combos.map(function(cw){return [pos[j].get(cw[0][j]),pos[j+1].get(cw[0][j+1]),cw[1]];}).sort(function(p,q){return p[0]-q[0];});
+    var n=order[j+1].length,bit=new Float64Array(n+1),tot=0,g=0,e,q;
+    var add=function(i,v){for(i++;i<=n;i+=i&-i)bit[i]+=v;},sum=function(i){var t=0;for(i++;i>0;i-=i&-i)t+=bit[i];return t;};
+    while(g<rows.length){e=g;while(e<rows.length&&rows[e][0]===rows[g][0])e++;
+      for(q=g;q<e;q++)L+=rows[q][2]*(tot-sum(rows[q][1]));for(q=g;q<e;q++){add(rows[q][1],rows[q][2]);tot+=rows[q][2];}g=e;}}
+  return L;}
+function aluBary(order,flow,size,dir){   /* one barycentre sweep: each column sorted by the mean position of its flow in the previous one */
+  var o=order.map(function(x){return x.slice();}),J=order.length,seq=[],j;
+  for(j=1;j<J;j++)seq.push(dir>0?j:J-1-j);
+  seq.forEach(function(j){var ref=dir>0?j-1:j+1,pos=new Map(),bc=new Map(),w=new Map();o[ref].forEach(function(c,q){pos.set(c,q);});
+    flow[Math.min(j,ref)].forEach(function(v,key){var p=key.split(","),me=+(dir>0?p[1]:p[0]),ot=+(dir>0?p[0]:p[1]);bc.set(me,(bc.get(me)||0)+pos.get(ot)*v);w.set(me,(w.get(me)||0)+v);});
+    o[j]=Array.from(size[j].keys()).sort(function(p,q){return bc.get(p)/w.get(p)-bc.get(q)/w.get(q)||p-q;});});
+  return o;}
+function sci(v){return v>=1e5?v.toExponential(2):Math.round(v).toLocaleString();}
+function alluvialAll(){   /* recompute (layers, ordering, colours) when they change, then draw */
+  if(!D)return;var ax=Object.keys(D.L).filter(function(k){return ALU.on.indexOf(k)>=0;}),mode=$("aluord").value||"sweep",col=$("alucol").checked;
+  var key=ax.join("|")+"/"+mode+"/"+col;if(ALU.model&&ALU.key===key){alluRender();return;}
+  ALU.key=key;ALU.model=null;
+  if(ax.length<2){$("allusvg").innerHTML='<div class="muted">Tick at least two layers.</div>';return;}
+  var J=ax.length,Ls=ax.map(function(k){return D.L[k];}),N=0,i,j,size=ax.map(function(){return new Map();}),flow=ax.slice(1).map(function(){return new Map();}),cm=new Map();
+  for(i=0;i<D.n;i++){if(!D.I[i])continue;var okk=true;for(j=0;j<J;j++)if(Ls[j][i]<0){okk=false;break;}if(!okk)continue;N++;var kk=[];
+    for(j=0;j<J;j++){var v=Ls[j][i];kk.push(v);size[j].set(v,(size[j].get(v)||0)+1);if(j){var fk=Ls[j-1][i]+","+v;flow[j-1].set(fk,(flow[j-1].get(fk)||0)+1);}}
+    var ck=kk.join(",");cm.set(ck,(cm.get(ck)||0)+1);}
+  if(!N){$("allusvg").innerHTML='<div class="muted">No hexagon has a region in every ticked layer.</div>';return;}
+  var combos=[];cm.forEach(function(w,k){combos.push([k.split(",").map(Number),w]);});
+  var bySize=size.map(function(m){return Array.from(m.keys()).sort(function(a,b){return m.get(b)-m.get(a)||a-b;});});
+  var L0=aluCross(J,bySize,combos),order=bySize,how="size only",Lb=L0;
+  var fileOk=!!ORD&&ORD.layers.join("|")===ax.join("|"),fileOrd=fileOk?ax.map(function(k,j){var o=(ORD.order[k]||[]).filter(function(c){return size[j].has(c);});
+    bySize[j].forEach(function(c){if(o.indexOf(c)<0)o.push(c);});return o;}):null;
+  if(mode==="file"&&fileOk){order=fileOrd;Lb=aluCross(J,order,combos);how="precomputed ("+(ORD.method||"ordering file")+")";}
+  else if(mode!=="size"){var st0=mode==="filesw"&&fileOk?fileOrd:null,cur=st0||aluBary(bySize,flow,size,1),best=cur,bl=aluCross(J,cur,combos);
+    for(var it=0;it<8;it++){cur=aluBary(cur,flow,size,it%2?1:-1);var l=aluCross(J,cur,combos);if(l<bl){bl=l;best=cur;}}
+    order=best;Lb=bl;how=(st0?"precomputed, then barycentre sweeps":"barycentre sweeps")+((mode==="file"||mode==="filesw")&&!fileOk?" (the ordering file is for layers "+ORD.layers.join(", ")+", not these)":"");}
+  if(mode==="file"&&!fileOk)how="size only (the ordering file is for layers "+ORD.layers.join(", ")+", not these)";
+  /* colour matching (wompwomp's reference-layer scheme): a class takes the colour of the first-column class it overlaps most */
+  var refOf=new Map();
+  if(col)for(j=1;j<J;j++){var m=new Map(),best2=new Map();for(i=0;i<D.n;i++){if(!D.I[i])continue;var all=true;for(var q=0;q<J;q++)if(Ls[q][i]<0){all=false;break;}if(!all)continue;
+      var mk=Ls[j][i]+","+Ls[0][i];m.set(mk,(m.get(mk)||0)+1);}
+    m.forEach(function(v,mk){var p=mk.split(","),c=+p[0];if(v>(best2.get(c)||[0,0])[1])best2.set(c,[+p[1],v]);});
+    best2.forEach(function(o,c){refOf.set(ax[j]+"|"+c,o[0]);});}
+  ALU.model={ax:ax,size:size,flow:flow,order:order,N:N,refOf:refOf,how:how,L0:L0,Lb:Lb};alluRender();}
+function alluRender(){
+  var M=ALU.model;if(!M||!D)return;var ax=M.ax,order=M.order,size=M.size,N=M.N,J=ax.length;
+  function colOf(k,c){var r=M.refOf.get(k+"|"+c);return hue(r!=null?r:c);}
+  var mc=Math.max.apply(null,order.map(function(o){return o.length;})),Wd=1000,H=Math.max(380,Math.min(900,12*mc)),bw=12;
+  var gap=Math.min(2,H/2/Math.max(1,mc-1));   /* gaps take at most half the height, so bars keep a positive scale however many classes */
+  function X(j){return 70+j*(Wd-150)/(J-1);}
+  var k=Math.min.apply(null,order.map(function(o){return (H-gap*(o.length-1))/N;})),y0=order.map(function(o,j){var m=new Map(),y=0;o.forEach(function(c){m.set(c,y);y+=size[j].get(c)*k+gap;});return m;});
+  var oa=y0.map(function(m){return new Map(m);}),ib=y0.map(function(m){return new Map(m);}),thr=N*0.0005,s="",hid=0,any=selAny();
+  for(var j=0;j<J-1;j++){var pa=new Map(),pb=new Map();order[j].forEach(function(c,q){pa.set(c,q);});order[j+1].forEach(function(c,q){pb.set(c,q);});
+    var fl=[];M.flow[j].forEach(function(v,key){var p=key.split(",");fl.push([+p[0],+p[1],v]);});
+    fl.sort(function(p,q){return pa.get(p[0])-pa.get(q[0])||pb.get(p[1])-pb.get(q[1]);});
+    fl.forEach(function(f){var a=f[0],b=f[1],v=f[2],h=v*k,ya=oa[j].get(a),yb=ib[j+1].get(b);oa[j].set(a,ya+h);ib[j+1].set(b,yb+h);if(v<thr){hid+=v;return;}
+      var x1=X(j)+bw,x2=X(j+1),xm=(x1+x2)/2,on=selOn(ax[j],a)||selOn(ax[j+1],b);
+      s+='<path d="M'+x1+','+ya+'C'+xm+','+ya+' '+xm+','+yb+' '+x2+','+yb+'L'+x2+','+(yb+h)+'C'+xm+','+(yb+h)+' '+xm+','+(ya+h)+' '+x1+','+(ya+h)+'Z" fill="'+colOf(ax[j],a)+'" opacity="'+(any?(on?0.85:0.12):0.45)
+        +'" data-sp="'+esc(ax[j])+"|"+a+"|"+esc(ax[j+1])+"|"+b+'"><title>'+esc(ax[j])+" "+a+" → "+esc(ax[j+1])+" "+b+": "+v.toLocaleString()+" hexagons ("+(100*v/size[j].get(a)).toFixed(0)+"% of "+a+", "+(100*v/size[j+1].get(b)).toFixed(0)+"% of "+b+')</title></path>';});}
+  ax.forEach(function(L,j){s+='<text x="'+(X(j)+bw/2)+'" y="-8" font-size="12" text-anchor="middle" fill="currentColor">'+esc(L)+' ('+order[j].length+')</text>';
+    order[j].forEach(function(c){var h=size[j].get(c)*k,on=selOn(L,c),last=j===J-1;
+      s+='<rect data-k="'+esc(L)+'" data-sc="'+esc(L)+"|"+c+'" x="'+X(j)+'" y="'+y0[j].get(c)+'" width="'+bw+'" height="'+Math.max(h,0.5)+'" fill="'+colOf(L,c)+'" stroke="'+(on?"var(--warn)":"none")+'" stroke-width="2"><title>'+esc(L)+" class "+c+": "+size[j].get(c).toLocaleString()+' hexagons</title></rect>';
+      if(h>=11)s+='<text x="'+(last?X(j)+bw+3:X(j)-3)+'" y="'+(y0[j].get(c)+h/2+4)+'" font-size="10" text-anchor="'+(last?"start":"end")+'" fill="var(--accent)" data-sc="'+esc(L)+"|"+c+'">'+c+'</text>';});});
+  $("allusvg").innerHTML='<svg viewBox="0 -22 '+Wd+' '+(H+30)+'" style="width:100%;height:auto">'+s+'</svg><div class="muted" id="alucap">Order: '+esc(M.how)+'; weighted crossings '+sci(M.Lb)+' (size order: '+sci(M.L0)+', '+(M.L0?(100*(1-M.Lb/M.L0)).toFixed(0):0)+'% fewer). '
+    +N.toLocaleString()+' hexagons in a region in every ticked layer'+(hid?'; ribbons under 0.05% of them ('+(100*hid/N).toFixed(1)+'% of these hexagons in all) are not drawn':"")+'.</div>';}
+$("aluord").addEventListener("change",function(){alluvialAll();});$("alucol").addEventListener("change",function(){alluvialAll();});
+
+$("ds").addEventListener("change",function(e){open(e.target.value,null).catch(fail);});
+$("layer").addEventListener("change",function(e){if(!D)return;st.layer=e.target.value;cmpOptions();cmpUpdate();clearPick();roiPanel();statusLine();legendPanel();});
+$("cmp").addEventListener("change",function(e){if(!D)return;st.cmp=e.target.value;st.sel=null;st.pl=null;var s0=$("status").innerHTML;
+  if(st.cmp)$("status").innerHTML=s0+" · computing the comparison …";
+  setTimeout(function(){cmpUpdate();$("status").innerHTML=s0;if(st.pick!=null)show();req();alluRender();},30);});
+$("view").addEventListener("change",function(e){st.view=e.target.value;if(D){req();setHash(st.pick);}});
+$("sec").addEventListener("change",function(e){if(!D)return;st.sec=+e.target.value;clearPick();fit();});
+$("mode").addEventListener("change",function(e){st.mode=e.target.value;if(D&&st.pick!=null)select(st.pick,false);});
+$("exp").addEventListener("click",function(){
+  if(!D)return;
+  var labels={};Object.keys(MY).forEach(function(k){Object.keys(MY[k]).forEach(function(i){var l=String(note(k,i).label||"").trim();if(l)(labels[k]=labels[k]||{})[i]=l;});});
+  var b=new Blob([JSON.stringify({name:st.ds,build:D.build,labels:labels,notes:MY},null,1)],{type:"application/json"}),a=document.createElement("a");
+  a.href=URL.createObjectURL(b);a.download="my_notes_"+st.ds+".json";document.body.appendChild(a);a.click();a.remove();});
+window.addEventListener("hashchange",function(){var h=parseHash();if(!h.ds)return;
+  if(h.view&&VIEWS.indexOf(h.view)>=0&&h.view!==st.view){st.view=h.view;$("view").value=h.view;}
+  if(!D||h.ds!==st.ds){if(MAN.some(function(m){return m.name===h.ds;}))open(h.ds,h.pick).catch(fail);else fail(new Error("no dataset "+h.ds+" in manifest.json"));return;}
+  if(h.pick!=null&&h.pick<D.n){if(st.sec>=0&&st.sec!==D.S[h.pick]){st.sec=D.S[h.pick];$("sec").value=String(st.sec);fit();}select(h.pick,false);}else req();});
+panels();init();
+})();
+</script>
+</body>
+</html>

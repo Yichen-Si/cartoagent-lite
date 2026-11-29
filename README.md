@@ -1,0 +1,170 @@
+# cartoagent-lite
+
+cartoagent-lite is a Claude plugin for analysing spatial-omics Datasets deployed in
+[CartoStore](https://github.com/seqscope/cartostore) and shown in
+[CartoScope](https://main.cartoscope.app/summary/) (closed-source; public issue tracker at
+[seqscope/cartoscope-issue-only](https://github.com/seqscope/cartoscope-issue-only)). It needs no install and no
+command line of your own: each skill runs the scripts it needs. It works with the tools of the same family,
+[cartloader](https://github.com/seqscope/cartloader), [punkst](https://github.com/Yichen-Si/punkst) (FICTURE 2) and
+[pmpoint](https://github.com/seqscope/pmpoint), and it is the base that
+[cartoagent](https://github.com/seqscope/cartoagent) builds on.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/cartoagent_lite_system_dark.svg">
+  <img alt="System map: FICTURE output flows through punkst and cartloader into a CartoScope deployment backed by CartoStore/S3. Below, a dashed divider separates the headless zone (curl reads, pmpoint CLI, cartoagent_lite/, scripts/) from the irreducible browser zone (freehand drawing, bookmarks, live-session state, persistence writes) served by js/ + skills/." src="docs/diagrams/cartoagent_lite_system.svg">
+</picture>
+
+## What it can do
+
+One line per skill (the skill folders are in `skills/`):
+
+| Skill | What it does |
+|---|---|
+| `section-identification` | Finds the tissue sections on a slide or chip, rejoins torn pieces, numbers them, shows the result on a review figure, keeps the reviewer's grouping as a test, and maps ids to a section catalog. |
+| `tissue-domains` | Builds a three-layer tissue-domain map of a punkst slide from one config: peel-and-refit beds, thin-tier fine units and coarse families, each kept by the gene home check. |
+| `spatial-annotation` | Runs the naming loop for tissue regions, the fine domains inside them and the factors behind both, round by round, with every name resting on cited genes and an anatomy reference. |
+| `cartoscope-roi-geojson` | Downloads every ROI of a live CartoScope session as GeoJSON, or uploads saved ROIs into a session. |
+| `cartoscope-annotate-roi` | Reads an ROI's factor composition and gene enrichment from a live CartoScope session (one ROI or a batch). |
+| `cartoscope-bookmark` | Saves, restores or starts a CartoScope session from a bookmark. |
+| `cartoscope-burst-draw` | Turns each polygon you draw in CartoScope into a named, numbered ROI, and corrects the position drift afterwards. |
+| `cartoscope-xr-segmentation` | Turns Xenium Ranger cell boundaries into CartoScope ROIs, keeping only cells inside a chosen ROI. |
+
+The factor-analysis work the skills support (fit sweeps, factor annotation, validation, export to a collaborator):
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/cartoagent_lite_factor_workflow_dark.svg">
+  <img alt="Workflow: self-adjudicating punkst fit sweeps (local node, SLURM, or any scheduler) choose K; cartloader deploys to CartoScope; Stage 0-7 factor annotation combines headless evidence (pmpoint, pseudobulk, bulk DE) with browser ops via skills/ (ROI, bookmarks, burst draw); curated factors pass causal validation (LOTO + matched null) and ship as a collaborator export with a coordinate-frame manifest." src="docs/diagrams/cartoagent_lite_factor_workflow.svg">
+</picture>
+
+The spatial annotation loop: factor names label regions, an anatomy gate turns labels the section cannot hold into
+`unknown`, region labels feed back into the factor names, and a stop rule decides when the catalogs are released.
+cartoagent-lite builds the evidence packets, checks and bookkeeping; the naming is done by an agent or a person, and
+web, literature or model knowledge reach the code only as a marker catalog file and a proposals file. The code makes no
+network call and no LLM call. Procedure: `skills/spatial-annotation/SKILL.md` and `runbooks/annotation_loop.md`; file
+formats: `docs/catalog_format.md`.
+
+<img alt="Spatial annotation loop: fits and a label-free setup (QC, K_low, K_fine, lambda), with one feature list per fit (the full gene list for the region fit, technical genes excluded for the program fit) that is also the catalog universe for that model's items, lead to tissue regions and round-0 factor names from genes. Each round then proposes region labels from factor names, passes them through an anatomy gate against a per-section reference (fail: unknown, re-propose; persistent failures: revisit lambda / K), records the region catalog, reads each factor's home and abroad verdicts, renames factors citing distinguishing genes, combines or sub-factorizes programs, updates the factor catalog, and stops when stable or at the budget, releasing catalogs, the unresolved list and provenance. Sources (web, literature, LLM) feed the naming steps; annotview and CartoScope show the catalogs." src="docs/annotation_loop.svg">
+
+## Install as a plugin
+
+The repository is its own plugin marketplace (`.claude-plugin/`), so the skills load in any project as
+`cartoagent-lite:<skill>`:
+
+```bash
+claude plugin marketplace add seqscope/cartoagent-lite
+claude plugin install cartoagent-lite@cartoagent-lite
+claude plugin update cartoagent-lite          # picks up new commits on main; restart or /reload-plugins
+```
+
+The marketplace is read from GitHub over https. To try a branch before it merges, add
+`seqscope/cartoagent-lite#<branch>` instead.
+
+- `plugin.json` sets no `version` on purpose: the installed version is the commit, and `plugin update` follows
+  `main`. A pinned version string would keep every user on the cached copy until someone edited it.
+- Install from GitHub, not from a working checkout: a local-path marketplace also copies the checkout's ignored
+  files (`local/`, with hex tables of 0.1–0.5 GB, and `__pycache__`) into the plugin cache.
+- The install copies the repository into the plugin cache. Each skill finds `cartoagent_lite/`, `js/`, `docs/` and
+  `runbooks/` through `${CLAUDE_PLUGIN_ROOT}`, so the commands work from any folder. Configure an installed copy
+  with the environment variables below: files you add inside the cache are not kept across updates.
+
+## Where each skill runs
+
+| Runs | Skills |
+|---|---|
+| Anywhere: a laptop, a server or a hosted chat box | `section-identification` (the input is a count raster or a hexagon file; no model fit is needed) |
+| In a browser with CartoScope open, driven through Playwright | `cartoscope-roi-geojson`, `cartoscope-annotate-roi`, `cartoscope-bookmark`, `cartoscope-burst-draw`; `cartoscope-xr-segmentation` needs the browser only to read the parent ROI and to upload the result (the extraction itself runs `pmpoint` headlessly) |
+| On a server, with the data as local files | `tissue-domains` (compute nodes, never a login node; SLURM templates in `scripts/tissue_domains/`; a `punkst` binary); the fit harness (`scripts/fit_harness/`); `spatial-annotation` (needs the punkst fits of the slide as local files) |
+
+## Python packages
+
+The core modules (dataset registry, pmpoint wrappers, CartoScope and ROI tools) use only the Python standard library
+(Python 3.11 or later). The analysis modules (sections, tissue domains, the annotation loop and their figures) need
+numpy, scipy, pandas and matplotlib:
+
+```bash
+pip install -e ".[analysis]"      # from a checkout; or put the checkout on PYTHONPATH
+```
+
+The `pmpoint` and `punkst` binaries are needed where a skill says so. Tests are plain scripts:
+`python3 tests/test_<name>.py` (exit 0 = pass); a test that needs numpy or scipy prints SKIP without them.
+
+## The architectural rule
+
+**Use the browser only where nothing else can do the job: freehand drawing, live-session state, bookmarks and (for now)
+saving changes. Compute everything else headlessly.**
+
+Preference orders, stop at the first that works (full table: `docs/DESIGN.md` §2):
+
+- **Reads**: local file or cache → published S3/CartoStore object (`curl`) → browser extraction.
+- **Computation**: local library → `pmpoint` against pmtiles → browser only where no headless equivalent exists.
+- **Writes**: documented API (none today; AppSync is a candidate, see `docs/appsync_graphql.md`) → CartoScope's bulk
+  Manage panel (delete, rename) → file-input upload (**one ROI per `uploadRois` call**: batch calls report success
+  falsely) → React internals (last resort).
+- **Interactive geometry**: freehand drawing stays in the browser; computed polygons are built headlessly and uploaded.
+- Never click by pixel coordinates.
+
+Which CartoScope layer is which inference level, and what each one supports: `docs/inference_levels.md`.
+
+## Worked examples
+
+Each row's full record is in this repository.
+
+| Example | Outcome | Record |
+|---|---|---|
+| Conditional parity | The browser's Compare > Conditional grid reproduced headlessly (hard argmax over `{decode_id}_K1`). The browser capture files it was scored against are not distributed, so the study cannot be re-run from a fresh clone; the document is the record | `docs/conditional_parity.md` · `scripts/parity_conditional.py` |
+| MOSTA fit launch | A second dataset (Stereo-seq E16.5 whole embryo) through the fit harness, prep and fit staged | `docs/mosta_launch.md` · `scripts/fit_harness/` |
+| Factor vetting | Annotate, then adversarially verify, 192 factors of the t18-f192 model; the verdicts gate all later domain work | `docs/factor_vetting.md` · `scripts/factor_vet_driver.py` |
+| Domain partition | Interactive loop: morphology on the factor argmax map → user-labelled domains → ROI upload and bookmark | `docs/domain_partition.md` · `scripts/partition_payloads.py` |
+| AppSync bookmark read | Captured GraphQL shapes; the bookmark read replayed headlessly as a guest | `docs/appsync_findings.md` · `cartoagent_lite/appsync.py` |
+| Sandbox bulk ROIs | Bulk upload, delete and rename through the Manage panel (now in production), replacing most file-input automation | `docs/sandbox_upload.md` |
+| Per-cell ROI verification | A dozen segmented cells whose automated reading needs a human eye, uploaded as titled ROIs, verdicts merged back by cell id | `runbooks/percell_roi_verification.md` · `cartoagent_lite/percell_rois.py` |
+| Section identification | Sections on multi-section Xenium Prime and Stereo-seq slides found, rejoined, reviewed, pinned and mapped to reference ids | `runbooks/section_identification.md` · `cartoagent_lite/sections.py` |
+| Tissue domains | Three-layer domain map of a punkst slide from one config, fitted slide-wide and judged per section (P1 pup, VisiumHD E17 and Stereo-seq E18.5) | `runbooks/tissue_domains.md` · `cartoagent_lite/tissue_domains.py` · `scripts/tissue_domains/` |
+
+## Layout
+
+| Path | What |
+|---|---|
+| `skills/` | The skills: thin procedures over `js/` and `cartoagent_lite/`. `section-identification` keeps its commands in `reference/lite.md`; cartoagent copies this skill folder and adds its own commands page |
+| `cartoagent_lite/` | The Python package: dataset registry, pmpoint wrappers, headless Conditional, AppSync bookmark read, ROI converters, XR boundary extraction, section identification, punkst readers, the domain kit, peel, thin tier, home check and the `tissue_domains` orchestrator, and the spatial annotation loop (`annotview`, `ksuggest`, `catalog`, `anatomy_gate`, `subfactor`, `factor_catalog`) |
+| `js/` | CartoScope browser modules injected through Playwright: one fiber walk, one data-grid reader, ROI input and output, UI helpers, multi-step flows, burst draw |
+| `scripts/` | Runnable drivers: `parity_conditional.py`, `fit_harness/` (punkst sbatch template, renderer, per-dataset configs), `tissue_domains/` (SLURM templates and an example config), factor-vetting scripts, and `equiv_*.py`, the checks of the tissue-domain ports against the original scripts (not distributed) |
+| `runbooks/` | Procedures: punkst deploy, cartloader Docker, multi-species runs, factor annotation stages, SLURM sweeps, collaborator export, per-cell ROI verification, section identification, tissue domains, tree regions, the annotation view, the annotation loop, public dataset downloads |
+| `docs/` | Design rules (`DESIGN.md`), tested builds (`COMPAT.md`), dataset profiles (`profiles.md`), file formats, the AppSync and parity studies, the MOSTA launch record; `docs/diagrams/` holds the README schematics and their generator |
+| `data/catalogs.json` | Default dataset registry; overlay with `--catalogs` or `CARTOAGENT_LITE_CATALOGS` |
+| `data/profiles/` | Dataset profiles: every tuned value with where it came from (`docs/profiles.md`) |
+| `data/domain_partition_ssot/`, `data/factor_vetting*/` | Records of the domain-partition and factor-vetting examples (public Xenium Prime mouse pup, t18 models). Large files are release assets (checksums in `data/domain_partition_ssot/release_assets.sha256`) |
+| `tests/` | Behaviour tests, each a runnable script |
+| `PROVENANCE.tsv` | Import record (destination, transform, date) |
+| `LICENSE` | MIT |
+
+## Environment variables
+
+Everything runs unconfigured except where a path or a tenant identifier is involved. None is needed to import
+`cartoagent_lite`.
+
+| Variable | What | Default |
+|---|---|---|
+| `CARTOAGENT_LITE_CATALOGS` | dataset registry path (also `--catalogs`) | `data/catalogs.json` beside the package |
+| `CARTOAGENT_LITE_PMPOINT` | `pmpoint` binary (also `--pmpoint-bin`) | `pmpoint` on `PATH` |
+| `CARTOAGENT_LITE_APPSYNC_ENDPOINT` | CartoScope AppSync GraphQL URL | none: `cartoagent_lite.appsync` refuses to run without it |
+| `CARTOAGENT_LITE_COGNITO_IDENTITY_POOL` | Cognito Identity Pool id for the guest read | same |
+| `CARTOAGENT_LITE_CAPTURE_DIR` | folder with the original capture files (not distributed), for `scripts/parity_conditional.py` (also `--capture-dir`) | none: the script names it when missing |
+| `CARTOAGENT_LITE_STAGE` | which stage of a rendered fit sbatch runs: `prep`, `fit` or `all`; a prep stage inside a multi-task array is refused | `all` |
+| `CARTOAGENT_LITE_CACHE` | download cache for alias tables (`aliases/<catalog_id>/` under it) | `~/.cache/cartoagent_lite` |
+| `CARTOAGENT_LITE_TMPDIR` | scratch folder the fit harness passes to punkst as `--temp-dir`; point it at fast local disk | `<out_dir>/tmp` |
+| `CARTOAGENT_LITE` | the cartoagent-lite folder, for the `scripts/tissue_domains/*.sbatch` templates | none: the templates stop without it |
+
+The two AppSync values may instead live in an untracked `local/appsync.json`
+(`{"endpoint": …, "identity_pool_id": …}`). They are tenant identifiers, not secrets, and are kept out of the
+repository (`docs/appsync_graphql.md`, Rules).
+
+## How it relates to cartoagent
+
+[cartoagent](https://github.com/seqscope/cartoagent) is the installed package, for a laptop or an HPC server. It holds
+cartoagent-lite as a git submodule and adds model fits, pipelines, Runbooks, notebooks and reports. A skill both
+packages have is kept once, here; cartoagent copies it and adds its own commands page.
+
+## Licence and author
+
+MIT (`LICENSE`). Primary author: ChangHee Lee.

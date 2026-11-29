@@ -1,0 +1,9 @@
+{
+  "_provenance": "generalizable-gates sweep 2026-10-27: the anatomy gate's one dataset value, moved verbatim out of cartoagent_lite/anatomy_gate.py (user ruling 'profile, not default'). docs/gate_audit_1027.tsv rows anatomy_gate.py:70.",
+  "persist_passes": {
+    "value": 2,
+    "provenance": "INHERITED from the module default (a DRAFT set by the author 2026-10-18, never tuned); not validated on MOSTA",
+    "source": "cartoagent_lite/anatomy_gate.py:70 (PERSIST_PASSES); argparse --persist",
+    "note": "a report-line threshold only ('RECOMMEND revisit lambda / K'); it changes no label"
+  }
+}

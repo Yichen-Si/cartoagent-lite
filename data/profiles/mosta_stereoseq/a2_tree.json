@@ -1,0 +1,13 @@
+{
+  "_provenance": "authored 2026-10-27 (generalizable-gates sweep). The A2 hierarchy overview never ran on MOSTA; the cut values below are the pup defaults, inherited and not validated on MOSTA. No input paths are declared: MOSTA has no shipped A2 partition, so a MOSTA run must name --hex-tsv, --assignments, --geojson and --labels (or refuses, naming a2_tree.<key>).",
+  "t1_cut": {
+    "value": 0.90,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA (on the pup it is the shipped class level; MOSTA has no shipped A2 partition)",
+    "source": "scripts/a2_tree.py:149 (--t1-cut default) before the sweep"
+  },
+  "t0_target": {
+    "value": 12,
+    "provenance": "INHERITED: inherited from pup default, not validated on MOSTA",
+    "source": "scripts/a2_tree.py:150 (--t0-target default) before the sweep"
+  }
+}

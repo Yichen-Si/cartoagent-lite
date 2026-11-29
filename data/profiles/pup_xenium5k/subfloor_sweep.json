@@ -1,0 +1,8 @@
+{
+  "_provenance": "authored 2026-10-27 for the generalizable-gates sweep (docs/profiles.md; gate_audit rows scripts/subfloor_sweep.py:77, :115). The floor is report-only here (it labels the summary with the floor the partition used); the summary's top-15 / top-10 list lengths stay in code as display lengths.",
+  "floor": {
+    "value": 200,
+    "provenance": "INHERITED: the partition's 200-hexagon domain floor at the 18 um lattice (pup partition_t18-f48_s10_m200)",
+    "source": "scripts/subfloor_sweep.py:50 (--floor default); docs/generalizable_gates.md G7"
+  }
+}
