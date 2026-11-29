@@ -1,0 +1,36 @@
+# A Bookmark settings file: the public IgAN kidney Dataset (Xenium, CartoStore) with the PTPRC gene layer over the
+# 48-factor map and two regions to look at. The two rectangles in igan_infiltrates/infiltrates.geojson are placed by
+# hand near the middle of the tissue as stand-ins: replace them with the regions of your own analysis (drawn in
+# CartoScope, or detected), keeping their titles or changing the titles below.
+# Write the Bookmark file:  python3 cartoagent_lite/bookmark_file.py write data/examples/igan_infiltrates.bookmark.yaml
+title: IgAN kidney, immune infiltrates
+description: PTPRC over the 48-factor map, with two infiltrate regions.
+dataset: s3://cartostore/data/batch=2026_05/xenium-geo-public-dataset-collection/xenium-human-kidney-igan-bull2024-20260615-sc/catalog.yaml
+
+layers:                      # bottom layer first; ROIs always go on top
+  - kind: background
+    id: sge                  # a key of assets.basemap in catalog.yaml
+    variant: dark            # dark | light (only for a background with both)
+    opacity: 0.8
+    visible: true
+  - kind: factor
+    id: t12-f48              # the id of an entry of assets.factors
+    mode: raster             # one of the modes the Catalog gives for it
+    opacity: 0.8
+    visible: true
+    names: igan_infiltrates/t12-f48.names.tsv      # optional
+    colors: igan_infiltrates/t12-f48.colors.tsv    # optional
+  - kind: gene
+    id: PTPRC
+    color: "#FF00FF"
+    opacity: 0.8
+    radius: 2.2
+    visible: true
+
+rois:
+  - file: igan_infiltrates/infiltrates.geojson     # a path or a pattern (*), relative to this file
+    titles: [infiltrate 1, infiltrate 2]           # optional: only these, in this order
+    color: "#FFD400"                               # optional: for every ROI taken from this entry
+
+view:
+  fit: rois                  # or  fit: dataset   or  box: [xmin, ymin, xmax, ymax]   or  center: [x, y] + zoom: 15.5

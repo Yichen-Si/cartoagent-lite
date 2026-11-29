@@ -227,8 +227,9 @@ Stage the payload and run `_cartoRoiIo.uploadRois` exactly as in
 per `uploadRois` call, batch calls false-succeed**. Batch mode is BROKEN on this
 build: the file input is consumed per upload and the loop reuses a node queried
 once per call, so a 20-file call was measured landing 1 ROI while resolving
-`{uploaded: 20, errors: []}`. Loop in the caller, verify the count, then **save a
-bookmark** — uploads are session state.
+`{uploaded: 20, errors: []}`. Loop in the caller, verify the count, then **download a
+Bookmark file** (skill `cartoscope-bookmark`; an online bookmark only when the user is
+signed in and asks for a link) — uploads are session state.
 
 ## Gotchas
 

@@ -69,8 +69,8 @@ live session.
    Read `notes[]`. Two things it deliberately cannot do: confirm the factor
    layer's eye toggle is ON (look at the map, then `_cartoUi.toggleLayerEye`),
    and preload the reference ROI (that is Phase 5). If the dataset is not loaded
-   at all, run `skills/cartoscope-bookmark` (initialize) — but see the anti-loop
-   rule under Batch mode before you reach for it.
+   at all, open the Bookmark file or link (skill `cartoscope-bookmark`) — but see the
+   anti-loop rule under Batch mode before you reach for it.
 
 Re-inject after any page reload; script tags and window state do not survive it.
 
@@ -195,8 +195,9 @@ above still stands.
 
 ## Rename
 
-Renames live in the write module, not here — and are session-only, so **save a
-bookmark afterwards** or they are lost on restore. `renameRois` drives the Manage
+Renames live in the write module, not here — and are session-only, so afterwards
+**download a Bookmark file** (skill `cartoscope-bookmark`; it keeps renames); an online
+bookmark only when the user is signed in and asks for a link. `renameRois` drives the Manage
 panel, so it takes **no `catalogId`** and requires the Manage tab to be open already
 (it will not open it):
 
@@ -265,7 +266,7 @@ fails after both; reload only if the dataset itself is not loaded.
 | Conditional dropdown disappeared | ROI1 was set equal to ROI2 | re-select a distinct ROI1 from the Conditional tab |
 | Wrong ROI's data | the combobox selection was never changed | always `selectRoi` before extracting |
 | `selectRoi` rejects with "a longer title starting with the same characters" | prefix collision (e.g. `ROI7` vs `ROI70`) | pass the full exact title |
-| Renames vanish after restore | titles are session state | re-apply, then save a bookmark |
+| Renames vanish after restore | titles are session state | re-apply, then download a Bookmark file (skill `cartoscope-bookmark`), which keeps them |
 | `browser_evaluate` "not well-serializable" | payload > ~3 KB inline | stage via `addScriptTag` (roi-geojson skill, quirk #1) |
 
 ## Limitations

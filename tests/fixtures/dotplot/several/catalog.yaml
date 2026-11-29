@@ -1,0 +1,9 @@
+id: toy-several
+title: toy-several
+analysis_type: multi-sample
+n_samples: 2
+assets:
+  factors:
+  - id: toyA
+    name: toyA
+    model: toyA-model.tsv

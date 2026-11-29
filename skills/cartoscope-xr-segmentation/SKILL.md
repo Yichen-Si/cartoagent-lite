@@ -135,8 +135,9 @@ then
   `{uploaded: 20, errors: []}` — a false success. Index the staged array in the
   glue, one call per ROI, and check the count as you go.
 - The ROI panel must be open (the `.geojson` file input only exists then).
-- Verify with `_cartoFiber.findShapeArray().length`, then **save a bookmark** —
-  uploads are session state.
+- Verify with `_cartoFiber.findShapeArray().length`, then **download a Bookmark file**
+  (skill `cartoscope-bookmark`; an online bookmark only when the user is signed in and
+  asks for a link) — uploads are session state.
 
 ## Gotchas
 

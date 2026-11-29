@@ -1,0 +1,26 @@
+# test settings: the public IgAN kidney Dataset, two made-up rectangles
+title: IgAN kidney, immune infiltrates
+description: PTPRC over the 48-factor map, with two infiltrate regions.
+dataset: s3://cartostore/data/batch=2026_05/xenium-geo-public-dataset-collection/xenium-human-kidney-igan-bull2024-20260615-sc/catalog.yaml
+
+layers:                      # bottom layer first; ROIs always go on top
+  - kind: background
+    id: sge
+    variant: dark
+    opacity: 0.8
+    visible: true
+  - kind: factor
+    id: t12-f48
+    mode: raster
+  - kind: gene
+    id: PTPRC
+    color: "#FF00FF"
+    radius: 2.2
+
+rois:
+  - file: infiltrates.geojson
+    titles: [infiltrate 1, infiltrate 2]
+    color: "#FFD400"
+
+view:
+  fit: rois

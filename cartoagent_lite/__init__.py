@@ -12,9 +12,16 @@ Modules:
   pmpoint       — pmpoint CLI wrappers + per-ROI factor/gene annotation
   conditional   — headless Compare>Conditional: per-gene factor attribution in an ROI
   roi_convert   — polygon TSV -> CartoScope-native ROI JSON files
+  bookmark_file — CartoScope Bookmark files: write one from a settings file, check one against the analysis, read one back,
+                  and the Playwright upload / download scripts (no account)
+  miniyaml      — a small YAML reader and writer (block maps and lists, one-line lists) for settings and catalog.yaml
   xr_boundaries — XR cell-boundary extraction with spatial filtering
   percell_rois  — per-cell analysis calls -> a dozen CartoScope ROIs for manual verdicts, merged back by cell id
   sections      — tissue sections on a multi-section slide (numpy/scipy)
+  figstyle      — the figure style and the small drawing helpers several plots share (matplotlib/numpy)
+  tables        — the TSV reader and writer (pandas)
+  dotplot       — the marker dot plot: numbers, table checks, drawing, and a script that draws it from a Dataset's
+                  published tables (numpy/pandas/matplotlib)
   punkst_io     — punkst results / model / hex-file readers and the coordinate joins between them (numpy/scipy)
   kit           — the tier-1 domain kit: K=24 domains, the gap-rule cut (nearest neighbour within each section), tissue classes
                   (numpy/scipy)

@@ -172,8 +172,10 @@ per-ROI files).
    () => window._cartoFiber.findShapeArray().length
    ```
 
-5. **Save a bookmark** (cartoscope-bookmark skill) — uploads are session state
-   and are lost without one.
+5. **Download a Bookmark file** (skill `cartoscope-bookmark`; an online bookmark only
+   when the user is signed in and asks for a link) — uploads are session state and are
+   lost without one. To skip the browser for this step, write the Bookmark file from a
+   settings file that lists the same ROI files.
 
 ### Batching, timing, and expectation-setting
 
@@ -210,8 +212,8 @@ you delete in the wrong session.
   dropped by exactly the number selected. Rejects when no title matches (a silent no-op
   hides caller bugs); duplicate titles refuse rather than guess.
 - `renameRois(pairs, opts)` — sequential rename `{from, to}` → `{results, summary}`;
-  an unverified rename is reported as a FAILURE. Renames are session-only, so save a
-  bookmark afterward.
+  an unverified rename is reported as a FAILURE. Renames are session-only, so download a
+  Bookmark file afterward (skill `cartoscope-bookmark`; it keeps renames).
 
 ## Gotchas (operational)
 
@@ -224,7 +226,7 @@ you delete in the wrong session.
 | `uploadRois` rejects with "duplicate ROI titles" / layer rows multiply after an upload | The base session restored two ROIs with one title (`roi-bookmark-<title>` id collision, COMPAT §1 ★★★) | Start from the zero-ROI launch URL, or rename one of each pair in Manage and re-bookmark; `_cartoRoiIo.duplicateTitles()` shows the pairs |
 | Upload silently does nothing | A generic file-input selector hit the alias-TSV input | Library pins `input[type="file"][accept*=".geojson"]` — do not override |
 | Extraction returns 0 / throws no-match | ROIs not loaded yet, or bookmark switched mid-flow | Wait for load; re-extract after any bookmark switch |
-| Renames vanish after restore | ROI titles are session-only | Re-apply via `renameRois`, then save a bookmark |
+| Renames vanish after restore | ROI titles are session-only | Re-apply via `renameRois`, then download a Bookmark file (skill `cartoscope-bookmark`), which keeps them |
 | Uploaded ROIs have new internal ids | CartoScope assigns fresh `roi-{uuid}` on upload | Expected — identify ROIs by `title`, not id |
 
 ## Limitations

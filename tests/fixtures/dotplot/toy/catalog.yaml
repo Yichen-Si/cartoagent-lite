@@ -1,0 +1,25 @@
+id: toy-dataset
+title: toy-dataset
+assets:
+  sge:
+    all: genes_all.pmtiles
+    counts: genes_bin_counts.json
+  factors:
+  - id: toyA
+    name: toyA
+    model_id: toyA
+    de: toyA-bulk-de.tsv
+    info: toyA-info.tsv
+    model: toyA-model.tsv
+    post: toyA-pixel-pseudobulk.tsv.gz
+    rgb: toyA-rgb.tsv
+    alias_ai: toyA-alias-ai.tsv
+  - id: toyB
+    name: toyB
+    de: toyB-bulk-de.tsv
+    post: toyB-pseudobulk.tsv.gz
+    rgb: toyB-rgb.tsv
+    cells_id: toyB-cells
+  - id: toyC
+    name: toyC
+    rgb: toyC-rgb.tsv

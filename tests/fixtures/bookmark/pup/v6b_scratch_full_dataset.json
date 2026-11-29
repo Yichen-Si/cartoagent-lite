@@ -1,0 +1,126 @@
+{
+ "format": "cartoscope-bookmark",
+ "version": 1,
+ "kind": "single",
+ "title": "test view scratch",
+ "description": "test view written by hand",
+ "dataset": {
+  "uri": "s3://cartostore/data/batch=2025_12/mouse-embryo-pup-collection/xenium-prime-mouse-pup-ffpe-v2-20251221",
+  "catalogId": "xenium-prime-mouse-pup-ffpe-v2-20251221",
+  "provider": "S3",
+  "yaml": "catalog.yaml",
+  "bucket": "cartostore"
+ },
+ "viewState": {
+  "lng": 0.05,
+  "lat": 0.11,
+  "zoom": 13
+ },
+ "assets": [
+  {
+   "title": "Spatial gene expression density map",
+   "assetType": "bg",
+   "options": {
+    "dark": "dark",
+    "light": "light",
+    "basemapKey": "sge"
+   },
+   "toggledOptions": {
+    "dark": true,
+    "light": false
+   },
+   "assetUrls": {
+    "dark": "https://cartostore.s3.amazonaws.com/data/batch=2025_12/mouse-embryo-pup-collection/xenium-prime-mouse-pup-ffpe-v2-20251221/sge-mono-dark.pmtiles",
+    "light": "https://cartostore.s3.amazonaws.com/data/batch=2025_12/mouse-embryo-pup-collection/xenium-prime-mouse-pup-ffpe-v2-20251221/sge-mono-light.pmtiles"
+   }
+  },
+  {
+   "title": "t18-f48",
+   "assetType": "factor",
+   "factorId": "t18-f48",
+   "options": {
+    "HEX_COARSE": "t18-f48",
+    "RASTER": "t18-f48-p18-a6",
+    "RAW_PIXEL": "t18-f48-p18-a6"
+   },
+   "toggledOptions": {
+    "HEX_COARSE": false,
+    "RASTER": true,
+    "RAW_PIXEL": false
+   },
+   "assetUrls": {
+    "HEX_COARSE": "https://cartostore.s3.amazonaws.com/data/batch=2025_12/mouse-embryo-pup-collection/xenium-prime-mouse-pup-ffpe-v2-20251221/t18-f48.pmtiles",
+    "RASTER": "https://cartostore.s3.amazonaws.com/data/batch=2025_12/mouse-embryo-pup-collection/xenium-prime-mouse-pup-ffpe-v2-20251221/t18-f48-p18-a6-pixel-raster.pmtiles",
+    "RAW_PIXEL": "https://cartostore.s3.amazonaws.com/data/batch=2025_12/mouse-embryo-pup-collection/xenium-prime-mouse-pup-ffpe-v2-20251221/genes_all.pmtiles"
+   }
+  },
+  {
+   "title": "Myh8",
+   "assetType": "gene",
+   "options": {
+    "Myh8": 3
+   },
+   "toggledOptions": {
+    "Myh8": true
+   },
+   "assetUrls": {
+    "Myh8": "https://cartostore.s3.amazonaws.com/data/batch=2025_12/mouse-embryo-pup-collection/xenium-prime-mouse-pup-ffpe-v2-20251221/genes_bin3.pmtiles"
+   },
+   "styles": {
+    "color": "#00FFFF",
+    "opacity": 0.5,
+    "radius": 3,
+    "visibility": true
+   }
+  },
+  {
+   "title": "scratch roi",
+   "assetType": "roi",
+   "options": {
+    "color": "#FFFF00",
+    "geometry": {
+     "type": "Feature",
+     "properties": {},
+     "geometry": {
+      "type": "MultiPolygon",
+      "coordinates": [
+       [
+        [
+         [
+          5000,
+          12000
+         ],
+         [
+          5400,
+          12000
+         ],
+         [
+          5400,
+          12400
+         ],
+         [
+          5000,
+          12400
+         ],
+         [
+          5000,
+          12000
+         ]
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "title": "orientation",
+   "assetType": "orientation",
+   "options": {
+    "bearing": 0,
+    "pitch": 0,
+    "flipHorizontal": true
+   }
+  }
+ ]
+}

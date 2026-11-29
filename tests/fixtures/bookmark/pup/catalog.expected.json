@@ -1,0 +1,51 @@
+{
+ "id": "xenium-prime-mouse-pup-ffpe-v2",
+ "title": "xenium-prime-mouse-pup-ffpe-v2",
+ "assets": {
+  "sge": {
+   "all": "genes_all.pmtiles",
+   "bins": [
+    "genes_bin3.pmtiles",
+    "genes_bin7.pmtiles",
+    "genes_bin10.pmtiles",
+    "genes_bin11.pmtiles",
+    "genes_bin12.pmtiles",
+    "genes_bin13.pmtiles"
+   ],
+   "counts": "genes_bin_counts.json"
+  },
+  "overview": "sge-mono-dark.pmtiles",
+  "factors": [
+   {
+    "id": "t18-f48",
+    "name": "t18-f48",
+    "model_id": "t18-f48",
+    "decode_id": "t18-f48-p18-a6",
+    "de": "t18-f48-bulk-de.tsv",
+    "info": "t18-f48-info.tsv",
+    "model": "t18-f48-model.tsv",
+    "post": "t18-f48-p18-a6-pseudobulk.tsv.gz",
+    "rgb": "t18-f48-rgb.tsv",
+    "pmtiles": {
+     "hex_coarse": "t18-f48.pmtiles",
+     "raster": "t18-f48-p18-a6-pixel-raster.pmtiles"
+    },
+    "umap": {
+     "tsv": "t18-f48-umap.tsv.gz",
+     "pmtiles": "t18-f48-umap.pmtiles",
+     "png": "t18-f48.umap.png",
+     "ind_png": "t18-f48.umap.single.prob.png"
+    },
+    "alias_ai": "t18-f48-alias.tsv"
+   }
+  ],
+  "basemap": {
+   "sge": {
+    "default": "dark",
+    "dark": "sge-mono-dark.pmtiles",
+    "light": "sge-mono-light.pmtiles"
+   },
+   "dapi": "dapi.pmtiles"
+  }
+ }
+}

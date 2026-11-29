@@ -1,0 +1,51 @@
+{
+ "id": "xenium-human-kidney-igan-bull2024-20260615-sc",
+ "title": "xenium-human-kidney-igan-bull2024-20260615-sc",
+ "assets": {
+  "sge": {
+   "all": "genes_all.pmtiles",
+   "bins": [
+    "genes_bin1.pmtiles",
+    "genes_bin21.pmtiles",
+    "genes_bin31.pmtiles",
+    "genes_bin41.pmtiles",
+    "genes_bin43.pmtiles",
+    "genes_bin44.pmtiles"
+   ],
+   "counts": "genes_bin_counts.json"
+  },
+  "overview": "sge-mono-dark.pmtiles",
+  "factors": [
+   {
+    "id": "t12-f48",
+    "name": "t12-f48",
+    "model_id": "t12-f48",
+    "decode_id": "t12-f48-pixel",
+    "de": "t12-f48-bulk-de.tsv",
+    "info": "t12-f48-info.tsv",
+    "model": "t12-f48-model.tsv",
+    "post": "t12-f48-pixel-pseudobulk.tsv.gz",
+    "rgb": "t12-f48-rgb.tsv",
+    "pmtiles": {
+     "hex": "t12-f48.pmtiles",
+     "raster": "t12-f48-pixel-pixel-raster.pmtiles"
+    },
+    "umap": {
+     "tsv": "t12-f48-umap.tsv.gz",
+     "pmtiles": "t12-f48-umap.pmtiles",
+     "png": "t12-f48.umap.png",
+     "ind_png": "t12-f48.umap.single.prob.png"
+    },
+    "alias_ai": "t12-f48-alias-ai.tsv"
+   }
+  ],
+  "basemap": {
+   "sge": {
+    "default": "dark",
+    "dark": "sge-mono-dark.pmtiles",
+    "light": "sge-mono-light.pmtiles"
+   },
+   "dapi": "dapi.pmtiles"
+  }
+ }
+}

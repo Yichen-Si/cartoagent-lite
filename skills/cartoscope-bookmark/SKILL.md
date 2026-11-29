@@ -1,199 +1,147 @@
 ---
 name: cartoscope-bookmark
 description: >
-  Save, restore, or initialize a CartoScope session from a bookmark, over the
-  cartoagent-lite js/ modules and a Playwright-driven tab. Three modes: (A) Save —
-  create a bookmark preserving the current view, layers and ROIs; (B) Restore —
-  navigate to a saved bookmark mid-session; (C) Initialize — session start from a
-  bookmark URL with the full readiness checklist (dataset loaded, factor layer
-  present and visible, ROI panel layer selected, reference ROI SGE-preloaded).
-  Run Mode C before cartoscope-annotate-roi. Trigger phrases:
-  "/cartoscope-bookmark", "save bookmark", "restore bookmark", "load bookmark",
-  "initialize cartoscope", "set up cartoscope", "load this bookmark".
-  Requires a CartoScope browser tab via Playwright MCP.
+  Keep a CartoScope view as a Bookmark file: write one from a settings file with no browser, check one against
+  the analysis, read one back into ROI files and settings, and upload or download it in CartoScope with no
+  account. Use for "make a bookmark", "bookmark file", "is this bookmark reproducible", "open this bookmark",
+  "download the bookmark", "restore the session".
 ---
 
-<!-- provenance: merged + rewritten thin 2026-08-10 from earlier analysis code by the same author (not distributed).
-     Four files -> one; all JS bodies replaced by <=5-line
-     glue over js/cartoscope_{ui,flows}.js; ledger path and dataset values
-     parameterized (DESIGN §3/§5). -->
+<!-- This file is kept in cartoagent-lite (skills/cartoscope-bookmark/; lite/skills/cartoscope-bookmark/ in a
+     cartoagent checkout). A copy elsewhere is made by a build step: do not edit a copy. -->
 
-# CartoScope Bookmark — save, restore, initialize
+# CartoScope Bookmark files
 
-> **Paths.** `cartoagent_lite/`, `js/`, `scripts/`, `docs/`, `runbooks/` and `skills/` below are relative to the
-> cartoagent-lite root: `${CLAUDE_PLUGIN_ROOT}` when this skill is loaded from the installed plugin, the
-> repository root in a checkout. Run modules as `python3 "${CLAUDE_PLUGIN_ROOT}/cartoagent_lite/<module>.py"`;
-> in a checkout, first `export CLAUDE_PLUGIN_ROOT="$(git rev-parse --show-toplevel)"`.
+A **Bookmark file** is the JSON file CartoScope downloads ("Save and share current work" > Offline > Download) and
+opens again (the **Bookmark** button of the catalog page). It names one Dataset and holds the layers (background,
+factor, gene), the ROIs and the view. It needs no account, nothing is stored on a server, and it can be written,
+checked and read with no browser at all.
 
-Bookmarks are CartoScope's only session persistence. They capture view, zoom,
-rotation, layers, ROIs and the factor model. They do **not** capture drawn-but-
-uncreated polygons, and they do **not** capture ROI renames.
+**Commands.** If `reference/cartoagent.md` is in this folder, follow it. Otherwise follow `reference/lite.md`.
+Each step below names what to do; the commands page gives the command for it.
 
-| Mode | Trigger |
-|---|---|
-| **A: Save** | "save bookmark", "back this up", after any upload/burst-draw/rename |
-| **B: Restore** | "restore/load bookmark" mid-session |
-| **C: Initialize** | session start, "set up CartoScope", a bookmark URL arrives |
+**Where it runs.** Write, check and read: anywhere (a laptop, a server or a hosted chat box; they read the
+Dataset's public `catalog.yaml` over https). Upload and download: a browser driven with Playwright, or the user's own
+clicks.
 
-Default: a bookmark URL at session start → Mode C. If ambiguous, ask.
+## Files first
 
-## The ledger (parameterized — this repo hardcodes no path)
+A Bookmark is first a file. Use an online Bookmark (a link) only when the user asks for a link (last section).
 
-Every bookmark goes in the user's project bookmark ledger, **with its full
-URL**. A bookmark without a URL is useless. Resolve `<ledger>` once per session
-from the project (it names the file; a common choice is a TSV under the project's
-`data/`) and use it for the rest of the session.
+1. **Write.** Put what the view should show in a small **settings file** (YAML): the Dataset by the address of its
+   `catalog.yaml`, the layers, the ROI files and the view. The writer turns it into a Bookmark file. It builds the
+   Dataset block and every link from that one `catalog.yaml`, and adds one key of its own, `made_with` (the settings,
+   the ROI and table files with their sha256, the writer version), which CartoScope ignores. The same inputs give
+   the same bytes: no time stamp, no random id.
+2. **Check.** Run the check on the file against the same settings right after writing it. It must report no
+   difference.
+3. **Hand over or upload.** Give the user the file and the steps of "In CartoScope" below, or open it yourself with
+   the upload script (no sign-in).
+4. **Download and read.** When the user changed the view in CartoScope (drew or renamed ROIs, changed layers), have
+   them download the session as a file, check it, and read it back: the reader writes the ROIs as ROI files
+   (CartoScope's format, micrometres), a settings file that writes the same Bookmark again, names and colours tables,
+   and a side file with what settings cannot express (tab state, rotation, hidden factors), plus one note per group.
 
-Suggested columns: `bookmark_id, title, description, date, session, url`.
-Suggested titles: `pre-session{N}`, `pre-annotation-{date}`, `post-{N}rois-{date}`.
+Check every file that came from elsewhere before using it: a downloaded file, a file a colleague sent, a file
+written by hand.
 
-```bash
-printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$ID" "$TITLE" "$DESC" "$DATE" "$SESSION" "$URL" >> "$LEDGER"
+## The settings file
+
+```yaml
+title: <title shown in CartoScope>
+description: <one line>
+dataset: s3://<bucket>/<path>/catalog.yaml
+layers:                       # bottom layer first; ROIs always go on top
+  - kind: background
+    id: sge                   # a key of assets.basemap in catalog.yaml
+  - kind: factor
+    id: <model>               # the id of an entry of assets.factors
+    mode: raster              # one of the modes the Catalog gives for it
+    names: <model>.names.tsv  # optional: names given by the analysis
+  - kind: gene
+    id: <GENE>
+    color: "#FF00FF"          # required for a gene (in quotes)
+rois:
+  - file: <rois>.geojson      # CartoScope ROI files or GeoJSON, micrometres; relative to this file
+view:
+  fit: rois                   # or fit: dataset | box: [xmin, ymin, xmax, ymax] | center: [x, y] with zoom: z
 ```
 
-## Session setup (Modes B and C)
+Every key, its default and what the writer refuses are in [reference/settings.md](reference/settings.md). A worked
+example on a public Dataset is `data/examples/igan_infiltrates.bookmark.yaml` in the cartoagent-lite folder (two
+regions over a gene and a factor layer, with a names and a colours table).
 
-Resolve the dataset from the catalogs registry (`data/catalogs.json` or the
-project's overlay): `catalog_id`, `zoom`, and the factor-set / decode name used
-as the layer (`<factor-set>` below). Inject with Playwright `addScriptTag`:
-`js/cartoscope_fiber.js` → `js/cartoscope_ui.js` → `js/cartoscope_roi_io.js` →
-`js/cartoscope_flows.js`, then
+## What the check compares ("reproducible")
 
-```javascript
-() => { window._cartoCatalog = { catalogId: '<catalog-id>', zoomLevel: <zoom> }; return 'set'; }
-```
+A Bookmark is reproducible from the analysis when the check finds no difference. It compares, and says each
+difference in one sentence:
 
-Re-inject after every navigation — script tags do not survive a page load.
-Harness quirks (3 KB evaluate limit, 400 K result spill) are documented once in
-`skills/cartoscope-roi-geojson/SKILL.md`.
+- what CartoScope's file reader would refuse (version, kind, Dataset address, value types, 50 MB, 1000 layers);
+- the Dataset: the address, its id, bucket and provider, and that every layer and ROI comes from that Dataset (its
+  `catalogId` and the folder of its links);
+- each background, factor and gene layer: present in the Dataset's `catalog.yaml`, with the ids and links the
+  Catalog gives (the gene's bin too);
+- the factor names and colours: as the analysis gives them (a names or colours table), else as the Catalog gives;
+- each ROI: equal to an ROI of the given ROI files (title, then shape to 0.001 µm, ignoring where a ring starts and
+  its direction), and its colour;
+- with a settings file also: the list of layers and the order they are stacked in, the shown mode, gene colours,
+  opacity, visibility, factors switched off (settings show every factor), the view, the title;
+- notes only: rotation or flip, a file with no `made_with` (saved again in CartoScope), a settings, ROI or table
+  file changed since the file was written, top genes or factor weights that differ from the Catalog's tables.
 
-## Mode A: Save
+With a Dataset address and ROI files in place of settings (a Bookmark drawn in CartoScope), the comparisons that
+need settings are skipped and the result says so. Notes never make the check fail.
 
-1. Click the bookmark button — tooltip *"Save and share current work (view,
-   layers)."* This one is safe to click through Playwright by accessible name.
-2. Fill the dialog with **real Playwright `browser_type`, not JS**. The
-   description field does not respond to React synthetic events, so
-   `_cartoUi.setReactInput` (fine for ROI names) does **not** work here:
-   - click the **Bookmark Title** textbox → type the title
-   - click the **Description** textbox → type a one-line state description
-   - confirm **Unlisted** is selected — never create public bookmarks unless the
-     user explicitly asks
-   - click **Create**
-   Both title and description are required; Create fails silently if either is
-   empty.
-3. **Capture the URL — mandatory, never skip.** Format
-   `https://<host>/dataset?bookmark={UUID}`. On success CartoScope alerts
-   "Bookmark created successfully! URL copied to clipboard". In order of
-   preference: ask the user to paste the clipboard immediately; read the
-   clipboard via Playwright if available; recover the UUID from the network log.
-4. Append the row to `<ledger>` and report title + URL + "unlisted" to the user.
+## In CartoScope (no account)
 
-## Mode B: Restore
+Give the user these steps as they are:
 
-1. Find the bookmark in `<ledger>` (if the user names a title/date, match it; if
-   ambiguous, list candidates and ask).
-2. `browser_navigate` to the URL.
-3. **Wait — do not judge the first snapshot.** Large bookmarks (hundreds of ROIs
-   plus factor layers) take 10-30 s+; `navigate` returns long before the dataset
-   is ready, and until then the page shows an empty Dataset ID and `--` zoom. A
-   404 for the bookmark URL in the console during loading is a **red herring**.
-   Poll instead of screenshotting:
+> **Open a Bookmark file in CartoScope (no account).** 1. Open `<site>/datasets`. 2. Top right, click **Bookmark**
+> (between "URL" and the library menu). 3. Choose the `.bookmark.json` file. 4. Click **Preview**, then **Open
+> bookmark**. The Dataset opens with the layers, the regions and the view of the file.
+>
+> **Save what you see as a Bookmark file (no account).** 1. Click **Save and share current work** (the bookmark
+> icon). 2. Type a title and a description (CartoScope asks for both). 3. With no account the type is Offline;
+> click **Download**. Send me the file, or tell me where it is.
 
-   ```javascript
-   () => window._cartoUi
-     .waitFullyLoaded({ text: '<catalog-id>', contains: true, loadedTimeoutMs: 60000 })
-     .then(r => JSON.stringify(r))
-   ```
+`<site>` is the test site, https://test.cartoscope.app, unless the commands page says how it was set to another.
+The upload and download scripts do the same steps with Playwright, never sign in and never save anything online;
+the only thing sent to the site is the file chosen in the page. The upload script uses the current tab when it is
+empty and a new tab otherwise, and says which; run the download script in the tab that holds the session. After every scripted upload,
+download the session again and check that file against the same settings: only notes are expected.
 
-4. Report the restored state. **ROI renames are gone** — titles revert to their
-   stored values; re-map them from the project's ROI name map, or re-apply with
-   `_cartoRoiIo.renameRois` (open the Manage tab first —
-   `_cartoFlows.ensureRoiPanel({ tab: 'Manage' })`; it will not navigate there itself)
-   and save a fresh bookmark.
+## Known limits of the test site
 
-## Mode C: Initialize
+Stated as they are; do not work around them.
 
-Mode B's steps 1-3, then the readiness checklist. One call covers most of it and
-applies only two idempotent fixes (open the ROI drawer if closed; select the ROI
-panel's factor layer if unset), reporting both:
+- **Rotation and flip are not restored from a file.** A file with a rotation or a flip opens unrotated; the writer
+  always writes none, and the check and the reader note any it finds.
+- **A file whose Dataset was changed by hand is opened without a warning**: CartoScope shows the other Dataset's
+  name while it draws the layers from the old links. That is why the writer builds the Dataset block and every link
+  from one `catalog.yaml`, and why the check is run on every file that came from elsewhere (it reports such a file).
+- A session opened from a launch link starts with no layers, and CartoScope cannot save it until a layer is added.
+- `made_with` is dropped when CartoScope saves the session again; its absence means the file was saved there.
+- The extent shown depends on the user's window: a fitted view assumes a 1200 x 800 map with a 10% margin. The
+  writer asks for the Layer drawer to start closed (`extras.openLayerDrawer: false`): open, it covers the left of
+  the map and the fitted regions are off-centre. A drawer opened later covers part of the view in the same way.
+- The page counts as loaded several seconds before the layers and the view of the file are applied; the upload
+  script waits for them, and a person should too before judging what came up.
+- A download needs a title and a description ("Title and description are mandatory to create a bookmark.").
+- Limits of the reader: 50 MB and 1000 layers and ROIs per file.
+- A file keeps ROI renames (an online Bookmark restore did not).
+- Seen restored from a written file on the test site (2026-11-28, a public single-Sample Xenium Dataset): the
+  Dataset, the view to the last digit, a two-file and a one-file background (such as DAPI), a factor layer in the
+  RASTER and in the HEX mode, a gene layer with its colour, a hidden layer, layer opacity, ROIs with their titles and
+  colours (an ROI with a hole too), and names and colours given by the analysis: the Factor drawer shows the names
+  under "Alias (Upload)" and the colours on its swatches and its UMAP. A file downloaded from each restored session
+  checked clean against the settings (notes only).
+- Not settled: whether a RASTER layer on the map takes the given colours (it looked as it does with the Catalog's;
+  a raster is drawn in advance), and the given colours in the HEX mode.
+- Not tested from a file yet (the writer writes them and says so in a note): the factor modes for cells and cell
+  boundaries, the two hexagon sizes of a model that has both, and the single-pixel mode.
+- Not written yet (the writer refuses them): gene groups, hidden factors, Multi-sample datasets, Datasets outside S3.
 
-```javascript
-() => window._cartoFlows
-  .prepareSession({ layerName: '<factor-set>' })
-  .then(r => JSON.stringify(r))
-```
+## Online Bookmarks (signed in)
 
-### Readiness checklist — 8 items, and what answers each
-
-| # | Item | Answered by |
-|---|---|---|
-| 1 | Dataset loaded (title shows, zoom is not `--`) | Mode B step 3 poll + `mapReady` |
-| 2 | ROIs present | `roiCount > 0` |
-| 3 | Factor layer row exists in the sidebar | `layerRowPresent` |
-| 4 | That row is on the right factor model | `layerModelMatches` |
-| 5 | Factor layer **visible** (eye ON) | **not machine-readable** — look for factor dots on the map in your one orientation screenshot; flip with `_cartoUi.toggleLayerEye('Factor View')` |
-| 6 | ROI panel open | `roiPanelOpened` |
-| 7 | ROI panel's own "Select layer" set to the factor set | `panelLayerStatus` (`placeholder-not-found` = already set) |
-| 8 | Reference ROI SGE-preloaded | the preload call below |
-
-Item 3 failing means the layer was never added: use the sidebar's **Load Layers →
-Factor Set Layer**, then re-check item 4 and switch the model dropdown if needed.
-Item 7 is separate from item 3/4 — the ROI panel's Factor View has its own layer
-picker that defaults to empty every session; unset, Factor View returns
-"Please select a factor layer to view" instead of data.
-
-### Item 8: preload a reference ROI (do this at init, not later)
-
-CartoScope computes an ROI's SGE only when that ROI is viewed in the single-ROI
-tab. Compare > Conditional entered without it returns an empty grid **for the
-whole session** (only a page reload recovers). Load one reference ROI now — it
-stays cached, so later annotations only preload their own target:
-
-```javascript
-() => window._cartoFlows
-  .preloadRoiSge(['<reference-roi>'], {})
-  .then(r => JSON.stringify(r))
-```
-
-Pick any ROI (the first enumerated one is fine — `_cartoFlows.listRoiTitles({})`)
-and **record its name**: it is the fixed `roi2` for every Conditional extraction
-this session.
-
-### Report and log
-
-Report: dataset loaded, ROI count, factor layer present/visible/model, panel
-layer set, reference ROI + its load status, and a single **ready: yes/no**. Log
-the bookmark to `<ledger>` if it is not already there.
-
-## Gotchas
-
-| Symptom | Cause | Fix |
-|---|---|---|
-| Page looks empty right after navigating | dataset still loading (10-30 s+) | poll (Mode B step 3); do not conclude the bookmark is stale |
-| 404 for the bookmark URL in the console | expected during load | ignore it |
-| Description won't fill via JS | that field ignores React synthetic events | use Playwright `browser_type` |
-| Create does nothing | title or description empty | both are required |
-| Bookmark fails to load after 60 s+ | network/server, not expiry — the original analysis found bookmark IDs persistent | retry; if the project's notes say IDs expired, trust the project and ask for a current URL |
-| Bookmark URL fails on a different CartoScope host | **bookmarks do not transfer across domains** (e.g. test → sandbox) | load the dataset directly on that host instead |
-| ROIs came back with generic names | renames are session-only | re-map from the project's name map |
-| Factor View empty after a clean init | item 7 (panel layer) or item 5 (eye) | re-run `prepareSession`; check the map for factor dots |
-
-## Limitations
-
-- **Restore IS available headlessly** for the ROI geometry a bookmark carries:
-  `python3 "${CLAUDE_PLUGIN_ROOT}"/cartoagent_lite/appsync.py <bookmark-id>` reads it as a Cognito guest over
-  SigV4 — no browser, no login — and was measured 582/582 ROIs float-for-float
-  identical to the payload the frontend itself sent (`docs/appsync_findings.md`).
-  It needs `CARTOAGENT_LITE_APPSYNC_ENDPOINT` + `CARTOAGENT_LITE_COGNITO_IDENTITY_POOL`, or an
-  untracked `local/appsync.json` carrying both (see the module docstring).
-  Use it whenever you only need the geometry; the browser is for actually *viewing*
-  the restored session, and live un-bookmarked ROIs still exist only in the page.
-  Its Feature `properties` are `title` / `name` / `color` only — no `status`, which
-  the browser path (`_cartoRoiIo.downloadRoisGeojson`) does carry.
-  ⚠ Not promoted: `docs/appsync_graphql.md` gate item 4 (maintainer sign-off) is open.
-- **Create stays browser-bound.** The mutation shapes are captured
-  (`docs/appsync_findings.md`) but writes need a User Pool JWT and are gated on the
-  same item 4, so nothing headless is implemented.
-- Per-function live-validation status for the flows used here is in
-  `docs/COMPAT.md` §3 — check the row for the flow you call, and flip it on first
-  live use.
+An online Bookmark (a link) needs an account and is saved only when the user asks for a link; the commands page says
+how. Never sign in for the user, and never make a Bookmark public unless the user asks.

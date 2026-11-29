@@ -1,0 +1,2 @@
+# the fixtures hold two made genes_all.pmtiles files of a few hundred bytes (make_fixture.py); keep them
+!*.pmtiles

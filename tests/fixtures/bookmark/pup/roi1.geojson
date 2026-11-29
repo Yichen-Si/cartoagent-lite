@@ -1,0 +1,1 @@
+{"catalogId": "xenium-prime-mouse-pup-ffpe-v2-20251221", "expectedLoadingOption": "all", "zoomLevel": 18, "title": "test roi 1", "color": "#FF0000", "geometry": {"type": "Feature", "properties": {}, "geometry": {"type": "MultiPolygon", "coordinates": [[[[5000, 12000], [5400, 12000], [5400, 12400], [5000, 12400], [5000, 12000]]]]}}}

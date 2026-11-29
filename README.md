@@ -25,7 +25,8 @@ One line per skill (the skill folders are in `skills/`):
 | `spatial-annotation` | Runs the naming loop for tissue regions, the fine domains inside them and the factors behind both, round by round, with every name resting on cited genes and an anatomy reference. |
 | `cartoscope-roi-geojson` | Downloads every ROI of a live CartoScope session as GeoJSON, or uploads saved ROIs into a session. |
 | `cartoscope-annotate-roi` | Reads an ROI's factor composition and gene enrichment from a live CartoScope session (one ROI or a batch). |
-| `cartoscope-bookmark` | Saves, restores or starts a CartoScope session from a bookmark. |
+| `marker-dotplot` | Draws the marker-gene dot plot of one model of a deployed Dataset (labels in rows, genes in columns) from the small tables the Dataset publishes, with its table and caption. |
+| `cartoscope-bookmark` | Keeps a CartoScope view as a Bookmark file: writes one from a settings file with no browser, checks one against the analysis, reads one back into ROI files and settings, and uploads or downloads it in CartoScope with no account. |
 | `cartoscope-burst-draw` | Turns each polygon you draw in CartoScope into a named, numbered ROI, and corrects the position drift afterwards. |
 | `cartoscope-xr-segmentation` | Turns Xenium Ranger cell boundaries into CartoScope ROIs, keeping only cells inside a chosen ROI. |
 
@@ -71,15 +72,16 @@ The marketplace is read from GitHub over https. To try a branch before it merges
 
 | Runs | Skills |
 |---|---|
-| Anywhere: a laptop, a server or a hosted chat box | `section-identification` (the input is a count raster or a hexagon file; no model fit is needed) |
-| In a browser with CartoScope open, driven through Playwright | `cartoscope-roi-geojson`, `cartoscope-annotate-roi`, `cartoscope-bookmark`, `cartoscope-burst-draw`; `cartoscope-xr-segmentation` needs the browser only to read the parent ROI and to upload the result (the extraction itself runs `pmpoint` headlessly) |
+| Anywhere: a laptop, a server or a hosted chat box | `section-identification` (the input is a count raster or a hexagon file; no model fit is needed); `cartoscope-bookmark` to write, check and read Bookmark files (it reads the Dataset's public `catalog.yaml` over https); `marker-dotplot` (it reads a few published tables of the Dataset over https) |
+| In a browser with CartoScope open, driven through Playwright | `cartoscope-roi-geojson`, `cartoscope-annotate-roi`, `cartoscope-bookmark` (to upload or download a file, no account), `cartoscope-burst-draw`; `cartoscope-xr-segmentation` needs the browser only to read the parent ROI and to upload the result (the extraction itself runs `pmpoint` headlessly) |
 | On a server, with the data as local files | `tissue-domains` (compute nodes, never a login node; SLURM templates in `scripts/tissue_domains/`; a `punkst` binary); the fit harness (`scripts/fit_harness/`); `spatial-annotation` (needs the punkst fits of the slide as local files) |
 
 ## Python packages
 
 The core modules (dataset registry, pmpoint wrappers, CartoScope and ROI tools) use only the Python standard library
 (Python 3.11 or later). The analysis modules (sections, tissue domains, the annotation loop and their figures) need
-numpy, scipy, pandas and matplotlib:
+numpy, scipy, pandas and matplotlib; the marker dot plot (`dotplot`, with `figstyle` and `tables`) needs numpy,
+pandas and matplotlib only:
 
 ```bash
 pip install -e ".[analysis]"      # from a checkout; or put the checkout on PYTHONPATH
@@ -125,12 +127,13 @@ Each row's full record is in this repository.
 
 | Path | What |
 |---|---|
-| `skills/` | The skills: thin procedures over `js/` and `cartoagent_lite/`. `section-identification` keeps its commands in `reference/lite.md`; cartoagent copies this skill folder and adds its own commands page |
-| `cartoagent_lite/` | The Python package: dataset registry, pmpoint wrappers, headless Conditional, AppSync bookmark read, ROI converters, XR boundary extraction, section identification, punkst readers, the domain kit, peel, thin tier, home check and the `tissue_domains` orchestrator, and the spatial annotation loop (`annotview`, `ksuggest`, `catalog`, `anatomy_gate`, `subfactor`, `factor_catalog`) |
-| `js/` | CartoScope browser modules injected through Playwright: one fiber walk, one data-grid reader, ROI input and output, UI helpers, multi-step flows, burst draw |
+| `skills/` | The skills: thin procedures over `js/` and `cartoagent_lite/`. `section-identification`, `cartoscope-bookmark` and `marker-dotplot` keep their commands in `reference/lite.md`; cartoagent copies these skill folders and adds its own commands page |
+| `cartoagent_lite/` | The Python package: dataset registry, pmpoint wrappers, headless Conditional, AppSync bookmark read, Bookmark files (`bookmark_file`, with `miniyaml`, a small YAML reader and writer), ROI converters, XR boundary extraction, section identification, the marker dot plot (`dotplot`, with the figure style `figstyle` and the TSV reader `tables`), punkst readers, the domain kit, peel, thin tier, home check and the `tissue_domains` orchestrator, and the spatial annotation loop (`annotview`, `ksuggest`, `catalog`, `anatomy_gate`, `subfactor`, `factor_catalog`) |
+| `js/` | CartoScope browser modules injected through Playwright: one fiber walk, one data-grid reader, ROI input and output, UI helpers, multi-step flows, burst draw, and the Bookmark file upload and download scripts |
 | `scripts/` | Runnable drivers: `parity_conditional.py`, `fit_harness/` (punkst sbatch template, renderer, per-dataset configs), `tissue_domains/` (SLURM templates and an example config), factor-vetting scripts, and `equiv_*.py`, the checks of the tissue-domain ports against the original scripts (not distributed) |
 | `runbooks/` | Procedures: punkst deploy, cartloader Docker, multi-species runs, factor annotation stages, SLURM sweeps, collaborator export, per-cell ROI verification, section identification, tissue domains, tree regions, the annotation view, the annotation loop, public dataset downloads |
 | `docs/` | Design rules (`DESIGN.md`), tested builds (`COMPAT.md`), dataset profiles (`profiles.md`), file formats, the AppSync and parity studies, the MOSTA launch record; `docs/diagrams/` holds the README schematics and their generator |
+| `data/examples/` | A Bookmark settings file for a public Dataset, with its ROI, names and colours files (`docs/bookmark_files.md`) |
 | `data/catalogs.json` | Default dataset registry; overlay with `--catalogs` or `CARTOAGENT_LITE_CATALOGS` |
 | `data/profiles/` | Dataset profiles: every tuned value with where it came from (`docs/profiles.md`) |
 | `data/domain_partition_ssot/`, `data/factor_vetting*/` | Records of the domain-partition and factor-vetting examples (public Xenium Prime mouse pup, t18 models). Large files are release assets (checksums in `data/domain_partition_ssot/release_assets.sha256`) |
@@ -153,11 +156,50 @@ Everything runs unconfigured except where a path or a tenant identifier is invol
 | `CARTOAGENT_LITE_STAGE` | which stage of a rendered fit sbatch runs: `prep`, `fit` or `all`; a prep stage inside a multi-task array is refused | `all` |
 | `CARTOAGENT_LITE_CACHE` | download cache for alias tables (`aliases/<catalog_id>/` under it) | `~/.cache/cartoagent_lite` |
 | `CARTOAGENT_LITE_TMPDIR` | scratch folder the fit harness passes to punkst as `--temp-dir`; point it at fast local disk | `<out_dir>/tmp` |
+| `CARTOAGENT_LITE_CARTOSCOPE_SITE` | the CartoScope site of Bookmark files (also `--site`) | `https://test.cartoscope.app` |
 | `CARTOAGENT_LITE` | the cartoagent-lite folder, for the `scripts/tissue_domains/*.sbatch` templates | none: the templates stop without it |
 
 The two AppSync values may instead live in an untracked `local/appsync.json`
 (`{"endpoint": …, "identity_pool_id": …}`). They are tenant identifiers, not secrets, and are kept out of the
 repository (`docs/appsync_graphql.md`, Rules).
+
+## Bookmark files
+
+A Bookmark file is the JSON that CartoScope downloads ("Save and share current work" > Offline > Download) and opens
+again (the **Bookmark** button of the catalog page), with no account. `cartoagent_lite/bookmark_file.py` writes one
+from a small settings file (the Dataset by the address of its `catalog.yaml`, the layers, the ROI files, the view)
+with no browser, checks a file (ours or CartoScope's) against the analysis, and reads one back into ROI files and
+settings:
+
+```bash
+python3 cartoagent_lite/bookmark_file.py write data/examples/igan_infiltrates.bookmark.yaml
+python3 cartoagent_lite/bookmark_file.py check data/examples/igan_infiltrates.bookmark.json --settings data/examples/igan_infiltrates.bookmark.yaml
+python3 cartoagent_lite/bookmark_file.py read downloaded.json -o back/session
+```
+
+The site is https://test.cartoscope.app for now; one setting changes it (`CARTOAGENT_LITE_CARTOSCOPE_SITE` or
+`--site`). Two limits of that build are stated, not worked around: rotation and flip are not restored from a file,
+and a file whose Dataset was changed by hand opens without a warning (the writer builds every link from one
+`catalog.yaml`, and `check` reports such a file). Details: `docs/bookmark_files.md`; the skill is
+`cartoscope-bookmark`.
+
+## Marker dot plot
+
+`cartoagent_lite/dotplot.py` draws the marker dot plot of one model of a deployed Dataset from the small tables the
+Dataset publishes (the gene-by-label count table, the marker table, the colours and the names), read anonymously
+over https; no map file, no model fit:
+
+```bash
+python3 cartoagent_lite/dotplot.py --dataset s3://<bucket>/<path>/catalog.yaml --model <model>
+```
+
+Every label is a row and every gene a column (by default the two top marker genes of each label). Dot size is the
+share of the gene's counts that the label holds (count in the label / count in all labels of the model); dot colour
+is the log2 enrichment of the gene in the label against all other labels of the model (the fold change of the
+published marker test where it has the pair, else the ratio of rates of the count table). It is never the fraction
+of cells or pixels that express the gene. It writes the figure (PNG, PDF), the table behind it, how the genes were
+chosen and a caption into `results/marker-dotplot/`. cartoagent draws its dot plots with this same code. The skill
+is `marker-dotplot`.
 
 ## How it relates to cartoagent
 
