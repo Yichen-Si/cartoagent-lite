@@ -23,8 +23,8 @@ Each step below names what to do; the commands page gives the command for it, an
 circles, polygons, rings, ROIs drawn in CartoScope, fixed-size windows) it has.
 
 **Where it runs.** Detection runs anywhere that can read the Dataset over https and run punkst: punkst reads the
-molecules of the Sample. A Linux x86_64 session fetches the punkst release by itself; elsewhere punkst must be
-installed. The whole Sample is read once (hundreds of MB for a large Sample, about a minute).
+molecules of the Sample. A Linux x86_64 session (glibc 2.28 or newer) fetches the punkst release by itself;
+elsewhere punkst must be installed. The whole Sample is read once (hundreds of MB for a large Sample, about a minute).
 
 How detection works, step by step, and which value to change for which symptom:
 [reference/regions.md](reference/regions.md). Read it before the first run on a new Dataset.

@@ -14,10 +14,28 @@ jobs:
       # pyyaml is for tests only: test_miniyaml compares lite's own YAML reader with it
       - run: pip install numpy scipy matplotlib pandas pyyaml
       - name: python tests (each file is a standalone script)
+        # Every script runs, and each failure also becomes an annotation with its last lines: the annotations of a
+        # check run can be read without signing in, the log cannot.
         run: |
-          set -eo pipefail
-          for t in tests/test_*.py; do echo "== $t"; python3 "$t" | tee -a test.log; done
+          set -uo pipefail
+          failed=0
+          : > test.log
+          for t in tests/test_*.py; do
+            echo "== $t"
+            rc=0
+            python3 "$t" > "$RUNNER_TEMP/out.txt" 2>&1 || rc=$?
+            tee -a test.log < "$RUNNER_TEMP/out.txt"
+            if [ "$rc" -ne 0 ]; then
+              failed=1
+              msg=$(tail -n 8 "$RUNNER_TEMP/out.txt" | tr -d '\r' | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+              echo "::error title=$t failed (exit $rc)::$msg"
+            fi
+          done
           # a dependency-gated test exits 0 with SKIP when numpy/scipy are missing; in CI that is a broken install
-          if grep -nE '^[[:space:]]*SKIP' test.log; then echo "tests skipped in CI" >&2; exit 1; fi
+          if grep -nE '^[[:space:]]*SKIP' test.log; then
+            echo "::error title=tests skipped in CI::$(grep -E '^[[:space:]]*SKIP' test.log | head -n 3 | cut -c1-200 | sed 's/%/%25/g' | tr '\n' ' ')"
+            exit 1
+          fi
+          exit "$failed"
       - name: js syntax
         run: for f in js/*.js; do node --check "$f"; done

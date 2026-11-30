@@ -1153,7 +1153,7 @@ def _parser():
     o.add_argument("--work", default="work", metavar="DIR",
                    help="the working folder for punkst, the molecule table and the count grid (default work)")
     o.add_argument("--punkst", metavar="PATH", help="the punkst program (default: $CARTOAGENT_LITE_PUNKST, an "
-                   "earlier download into --work, PATH, else the v0.1.3 Linux x86_64 release is downloaded)")
+                   "earlier download into --work, PATH, else the punkst Linux x86_64 release is downloaded)")
     o.add_argument("--color", default=DEFAULT_COLOR, help=f"outline colour of the ROIs (default {DEFAULT_COLOR})")
     o.add_argument("--keep-molecules", action="store_true",
                    help="keep the whole-Sample molecule table in --work (large); it is reused by the next run")

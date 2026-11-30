@@ -1459,7 +1459,7 @@ def _parser():
     reg.add_argument("--work", default="work", metavar="DIR",
                      help="the working folder for punkst, its region exports and marker tests (default work)")
     reg.add_argument("--punkst", metavar="PATH", help="the punkst program (default: $CARTOAGENT_LITE_PUNKST, an "
-                     "earlier download into --work, PATH, else the v0.1.3 Linux x86_64 release is downloaded)")
+                     "earlier download into --work, PATH, else the punkst Linux x86_64 release is downloaded)")
     look = p.add_argument_group("look")
     look.add_argument("--title", help="a small title at the top left (default: none)")
     look.add_argument("--cell-mm", type=float, default=CELL_MM, help=f"mm per gene column and label row (default "

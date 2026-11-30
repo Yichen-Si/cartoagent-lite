@@ -218,9 +218,14 @@ python3 cartoagent_lite/regions.py detect --dataset s3://<bucket>/<path>/catalog
 ```
 
 The factors must be given; every other value has a starting value for the shape, and the run prints every value it
-used. punkst is found (`--punkst`, `CARTOAGENT_LITE_PUNKST`, an earlier download, `PATH`) or, on Linux x86_64,
-downloaded from the punkst v0.1.3 release and used only when it matches the release's `SHA256SUMS`
-(`cartoagent_lite/punkst_run.py`); elsewhere the script stops with one sentence. cartoagent detects with this same
+used. punkst is found (`--punkst`, `CARTOAGENT_LITE_PUNKST`, an earlier download, `PATH`) or, on Linux x86_64
+with glibc 2.28 or newer, downloaded and used only when it matches the release's `SHA256SUMS`
+(`cartoagent_lite/punkst_run.py`); elsewhere the script stops with one sentence. For now the download is
+[punkst v0.1.3-https1](https://github.com/hyunminkang/punkst/releases/tag/v0.1.3-https1): punkst v0.1.3 with a fix
+for reading files over https behind a proxy (it uses the certificate bundle named by `SSL_CERT_FILE` or
+`CURL_CA_BUNDLE`, and says why a read failed), until the punkst authors publish a release with that fix. To use
+another release, set `CARTOAGENT_LITE_PUNKST_RELEASE` to the web folder of its files (the release's download
+address, such as `https://github.com/Yichen-Si/punkst/releases/download/<tag>`). cartoagent detects with this same
 code and passes its own outline step. The skill is `define-regions`.
 
 ## How it relates to cartoagent

@@ -25,10 +25,16 @@ test -f "$LITE/cartoagent_lite/regions.py" || echo "LITE is not the cartoagent-l
 
 The script looks for punkst in this order: `--punkst PATH`, the variable `CARTOAGENT_LITE_PUNKST`, an earlier
 download in the working folder (`<work>/punkst/bin/punkst`), then `punkst` on `PATH`. When there is none and the
-machine is Linux x86_64, it downloads the punkst v0.1.3 release for this machine's CPU from github.com into
-`<work>/punkst/`, checks it against the release's `SHA256SUMS` and uses it only when it matches (the output says
-so). Anywhere else it stops with one sentence: install punkst and set `CARTOAGENT_LITE_PUNKST`, or run it in a
-Linux x86_64 session.
+machine is Linux x86_64 with glibc 2.28 or newer, it downloads the punkst release for this machine's CPU from
+github.com into `<work>/punkst/`, checks it against the release's `SHA256SUMS` and uses it only when it matches (the
+output says so). For now that release is punkst v0.1.3-https1, punkst v0.1.3 with a fix for reading files over
+https behind a proxy, until the punkst authors publish one with that fix; `CARTOAGENT_LITE_PUNKST_RELEASE` set to
+the download address of another release's files uses that one instead. Anywhere else it stops with one sentence:
+install punkst and set `CARTOAGENT_LITE_PUNKST`, or run it in a Linux x86_64 session.
+
+punkst reads the Dataset over https with the session's own settings: the certificate bundle in `SSL_CERT_FILE` (or
+`CURL_CA_BUNDLE`) and the proxy in `HTTPS_PROXY`. Leave them as they are. When a read fails, the error shows
+punkst's own lines, which name the cause (a certificate problem, a refused connection, a missing file).
 
 ## 1 · Choose the factors
 
