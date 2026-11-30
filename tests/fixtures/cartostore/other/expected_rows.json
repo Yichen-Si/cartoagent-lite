@@ -1,0 +1,191 @@
+{
+ "zstd.parquet": {
+  "columns": [
+   "word",
+   "flag",
+   "n",
+   "small",
+   "x",
+   "words",
+   "pair"
+  ],
+  "rows": [
+   {
+    "word": "a",
+    "flag": true,
+    "n": 1,
+    "small": null,
+    "x": 0.5,
+    "words": [
+     "a",
+     null
+    ],
+    "pair": {
+     "k": "v",
+     "n": 1
+    }
+   },
+   {
+    "word": null,
+    "flag": false,
+    "n": null,
+    "small": 7,
+    "x": null,
+    "words": [],
+    "pair": null
+   },
+   {
+    "word": "µm",
+    "flag": null,
+    "n": -3,
+    "small": -7,
+    "x": -2.25,
+    "words": null,
+    "pair": {
+     "k": null,
+     "n": null
+    }
+   },
+   {
+    "word": "",
+    "flag": true,
+    "n": 1099511627776,
+    "small": 0,
+    "x": 1e+300,
+    "words": [
+     "b"
+    ],
+    "pair": {
+     "k": "",
+     "n": 0
+    }
+   }
+  ]
+ },
+ "pages_v2.parquet": {
+  "columns": [
+   "word",
+   "flag",
+   "n",
+   "small",
+   "x",
+   "words",
+   "pair"
+  ],
+  "rows": [
+   {
+    "word": "a",
+    "flag": true,
+    "n": 1,
+    "small": null,
+    "x": 0.5,
+    "words": [
+     "a",
+     null
+    ],
+    "pair": {
+     "k": "v",
+     "n": 1
+    }
+   },
+   {
+    "word": null,
+    "flag": false,
+    "n": null,
+    "small": 7,
+    "x": null,
+    "words": [],
+    "pair": null
+   },
+   {
+    "word": "µm",
+    "flag": null,
+    "n": -3,
+    "small": -7,
+    "x": -2.25,
+    "words": null,
+    "pair": {
+     "k": null,
+     "n": null
+    }
+   },
+   {
+    "word": "",
+    "flag": true,
+    "n": 1099511627776,
+    "small": 0,
+    "x": 1e+300,
+    "words": [
+     "b"
+    ],
+    "pair": {
+     "k": "",
+     "n": 0
+    }
+   }
+  ]
+ },
+ "plain.parquet": {
+  "columns": [
+   "word",
+   "flag",
+   "n",
+   "small",
+   "x",
+   "words",
+   "pair"
+  ],
+  "rows": [
+   {
+    "word": "a",
+    "flag": true,
+    "n": 1,
+    "small": null,
+    "x": 0.5,
+    "words": [
+     "a",
+     null
+    ],
+    "pair": {
+     "k": "v",
+     "n": 1
+    }
+   },
+   {
+    "word": null,
+    "flag": false,
+    "n": null,
+    "small": 7,
+    "x": null,
+    "words": [],
+    "pair": null
+   },
+   {
+    "word": "µm",
+    "flag": null,
+    "n": -3,
+    "small": -7,
+    "x": -2.25,
+    "words": null,
+    "pair": {
+     "k": null,
+     "n": null
+    }
+   },
+   {
+    "word": "",
+    "flag": true,
+    "n": 1099511627776,
+    "small": 0,
+    "x": 1e+300,
+    "words": [
+     "b"
+    ],
+    "pair": {
+     "k": "",
+     "n": 0
+    }
+   }
+  ]
+ }
+}

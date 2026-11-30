@@ -1,0 +1,13 @@
+id: toy-multi-b
+title: toy-multi-b
+assets:
+  sge:
+    all: genes_all.pmtiles
+    counts: genes_bin_counts.json
+  factors:
+  - id: t12-f3
+    name: t12-f3
+    model_id: t12-f3
+    decode_id: t12-f3-pixel
+    rgb: t12-f3-rgb.tsv
+    analysis_type: multi-sample

@@ -1,0 +1,491 @@
+{
+ "datasets.parquet": {
+  "columns": [
+   "batch",
+   "collection",
+   "id",
+   "name",
+   "tissue",
+   "disease",
+   "platform",
+   "organism",
+   "source",
+   "uri",
+   "yaml",
+   "updated",
+   "collections",
+   "collection_names",
+   "size",
+   "N",
+   "factors",
+   "backgrounds",
+   "thumbnail",
+   "thumbnail_sm",
+   "description",
+   "link",
+   "provider",
+   "bucket"
+  ],
+  "rows": [
+   {
+    "batch": "2026_01",
+    "collection": "toy-coll",
+    "id": "toy-single",
+    "name": "Toy kidney section with IgA nephropathy – µm scale",
+    "tissue": "kidney",
+    "disease": "IgAN",
+    "platform": "Xenium-V1",
+    "organism": "Human (Homo sapiens)",
+    "source": "made up",
+    "uri": "s3://toy-bucket/data/toy-single",
+    "yaml": "catalog.yaml",
+    "updated": "2026-01-02 03:04:05",
+    "collections": [
+     "toy-coll"
+    ],
+    "collection_names": [
+     "Toy Kidney Collection"
+    ],
+    "size": {
+     "approx_area": "5000.00",
+     "height": "50.00",
+     "width": "100.00",
+     "xmax": "100.00",
+     "xmin": "0.00",
+     "ymax": "50.00",
+     "ymin": "0.00"
+    },
+    "N": {
+     "n_count": 123456.0,
+     "n_genes": 6
+    },
+    "factors": "[\n  {\n    \"display_name\": \"FICTURE - 3 factors\",\n    \"alias\": false\n  }\n]",
+    "backgrounds": "[\n  {\n    \"display_name\": \"Spatial gene expression density map\"\n  }\n]",
+    "thumbnail": "thumbnail.png",
+    "thumbnail_sm": "thumbnail_sm.webp",
+    "description": null,
+    "link": "link",
+    "provider": "S3",
+    "bucket": "toy-bucket"
+   },
+   {
+    "batch": "2026_01",
+    "collection": "toy-multi",
+    "id": "toy-multi-a",
+    "name": "Toy brain, Sample a",
+    "tissue": "brain",
+    "disease": "normal",
+    "platform": "Seq-Scope",
+    "organism": "Mouse (Mus musculus)",
+    "source": "made up",
+    "uri": "s3://toy-bucket/data/toy-multi/toy-multi-a",
+    "yaml": "catalog.yaml",
+    "updated": "2026-01-02 03:04:05",
+    "collections": [
+     "toy-multi"
+    ],
+    "collection_names": [
+     "Toy Brain Samples"
+    ],
+    "size": {
+     "approx_area": "5000.00",
+     "height": "50.00",
+     "width": "100.00",
+     "xmax": "100.00",
+     "xmin": "0.00",
+     "ymax": "50.00",
+     "ymin": "0.00"
+    },
+    "N": {
+     "n_count": 1000.0,
+     "n_genes": 12
+    },
+    "factors": "[\n  {\n    \"display_name\": \"FICTURE - 3 factors\",\n    \"alias\": false\n  }\n]",
+    "backgrounds": "[\n  {\n    \"display_name\": \"Spatial gene expression density map\"\n  }\n]",
+    "thumbnail": "thumbnail.png",
+    "thumbnail_sm": "thumbnail_sm.webp",
+    "description": "Made up: Sample a of two.",
+    "link": "link",
+    "provider": "S3",
+    "bucket": "toy-bucket"
+   },
+   {
+    "batch": "2026_01",
+    "collection": "toy-multi",
+    "id": "toy-multi-b",
+    "name": "Toy brain, Sample b",
+    "tissue": "brain",
+    "disease": "normal",
+    "platform": "Seq-Scope",
+    "organism": "Mouse (Mus musculus)",
+    "source": "made up",
+    "uri": "s3://toy-bucket/data/toy-multi/toy-multi-b",
+    "yaml": "catalog.yaml",
+    "updated": "2026-01-02 03:04:05",
+    "collections": [
+     "toy-multi"
+    ],
+    "collection_names": [
+     "Toy Brain Samples"
+    ],
+    "size": {
+     "approx_area": "5000.00",
+     "height": "50.00",
+     "width": "100.00",
+     "xmax": "100.00",
+     "xmin": "0.00",
+     "ymax": "50.00",
+     "ymin": "0.00"
+    },
+    "N": {
+     "n_count": 2000.0,
+     "n_genes": null
+    },
+    "factors": "[\n  {\n    \"display_name\": \"FICTURE - 3 factors\",\n    \"alias\": false\n  }\n]",
+    "backgrounds": "[\n  {\n    \"display_name\": \"Spatial gene expression density map\"\n  }\n]",
+    "thumbnail": "thumbnail.png",
+    "thumbnail_sm": "thumbnail_sm.webp",
+    "description": "Made up: Sample b of two.",
+    "link": "link",
+    "provider": "S3",
+    "bucket": "toy-bucket"
+   },
+   {
+    "batch": "2026_01",
+    "collection": "toy-coll-v0",
+    "id": "toy-old",
+    "name": "Toy kidney section, first version",
+    "tissue": "kidney",
+    "disease": "normal",
+    "platform": "Xenium-V1",
+    "organism": "Human (Homo sapiens)",
+    "source": "made up",
+    "uri": "s3://toy-bucket/data/toy-old",
+    "yaml": "catalog.yaml",
+    "updated": "2026-01-02 03:04:05",
+    "collections": [
+     "toy-coll-v0",
+     "twin-1"
+    ],
+    "collection_names": [
+     "Toy Kidney Collection (v0)",
+     "Twin Name"
+    ],
+    "size": {
+     "approx_area": "5000.00",
+     "height": "50.00",
+     "width": "100.00",
+     "xmax": "100.00",
+     "xmin": "0.00",
+     "ymax": "50.00",
+     "ymin": "0.00"
+    },
+    "N": null,
+    "factors": "[\n  {\n    \"display_name\": \"FICTURE - 3 factors\",\n    \"alias\": false\n  }\n]",
+    "backgrounds": "[\n  {\n    \"display_name\": \"Spatial gene expression density map\"\n  }\n]",
+    "thumbnail": "thumbnail.png",
+    "thumbnail_sm": "thumbnail_sm.webp",
+    "description": "Made up: an older copy.",
+    "link": "link",
+    "provider": "S3",
+    "bucket": "toy-bucket"
+   },
+   {
+    "batch": "2026_01",
+    "collection": "toy-coll",
+    "id": "toy-dotplot",
+    "name": "The folder the dot plot tests read",
+    "tissue": "none",
+    "disease": "normal",
+    "platform": "made-up",
+    "organism": "none",
+    "source": "made up",
+    "uri": "s3://example-bucket/toy",
+    "yaml": "catalog.yaml",
+    "updated": "2026-01-02 03:04:05",
+    "collections": [],
+    "collection_names": [],
+    "size": {
+     "approx_area": "5000.00",
+     "height": "50.00",
+     "width": "100.00",
+     "xmax": "100.00",
+     "xmin": "0.00",
+     "ymax": "50.00",
+     "ymin": "0.00"
+    },
+    "N": {
+     "n_count": 1000.0,
+     "n_genes": 12
+    },
+    "factors": "[\n  {\n    \"display_name\": \"FICTURE - 3 factors\",\n    \"alias\": false\n  }\n]",
+    "backgrounds": "[\n  {\n    \"display_name\": \"Spatial gene expression density map\"\n  }\n]",
+    "thumbnail": "thumbnail.png",
+    "thumbnail_sm": "thumbnail_sm.webp",
+    "description": "Made up.",
+    "link": "link",
+    "provider": "S3",
+    "bucket": "example-bucket"
+   },
+   {
+    "batch": "2026_01",
+    "collection": "toy-coll",
+    "id": "toy-regions",
+    "name": "The folder the region tests read",
+    "tissue": "none",
+    "disease": "normal",
+    "platform": "made-up",
+    "organism": "none",
+    "source": "made up",
+    "uri": "s3://example-bucket/toy-regions",
+    "yaml": "catalog.yaml",
+    "updated": "2026-01-02 03:04:05",
+    "collections": [
+     "toy-coll"
+    ],
+    "collection_names": [
+     "Toy Kidney Collection"
+    ],
+    "size": null,
+    "N": {
+     "n_count": 1000.0,
+     "n_genes": 12
+    },
+    "factors": "[\n  {\n    \"display_name\": \"FICTURE - 3 factors\",\n    \"alias\": false\n  }\n]",
+    "backgrounds": "[\n  {\n    \"display_name\": \"Spatial gene expression density map\"\n  }\n]",
+    "thumbnail": "thumbnail.png",
+    "thumbnail_sm": "thumbnail_sm.webp",
+    "description": null,
+    "link": "link",
+    "provider": "S3",
+    "bucket": "example-bucket"
+   },
+   {
+    "batch": "2026_01",
+    "collection": "toy-coll",
+    "id": "toy-bookmark",
+    "name": "The folder the Bookmark tests read",
+    "tissue": "kidney",
+    "disease": "IgAN",
+    "platform": "Xenium-V1",
+    "organism": "Human (Homo sapiens)",
+    "source": "made up",
+    "uri": "s3://cartostore/data/batch=2026_05/xenium-geo-public-dataset-collection/xenium-human-kidney-igan-bull2024-20260615-sc",
+    "yaml": "catalog.yaml",
+    "updated": "2026-01-02 03:04:05",
+    "collections": [
+     "toy-coll"
+    ],
+    "collection_names": [
+     "Toy Kidney Collection"
+    ],
+    "size": {
+     "approx_area": "5000.00",
+     "height": "50.00",
+     "width": "100.00",
+     "xmax": "100.00",
+     "xmin": "0.00",
+     "ymax": "50.00",
+     "ymin": "0.00"
+    },
+    "N": {
+     "n_count": 1000.0,
+     "n_genes": 12
+    },
+    "factors": "[\n  {\n    \"display_name\": \"FICTURE - 3 factors\",\n    \"alias\": false\n  }\n]",
+    "backgrounds": "[\n  {\n    \"display_name\": \"Spatial gene expression density map\"\n  }\n]",
+    "thumbnail": "thumbnail.png",
+    "thumbnail_sm": "thumbnail_sm.webp",
+    "description": "Made up.",
+    "link": "link",
+    "provider": "S3",
+    "bucket": "cartostore"
+   }
+  ]
+ },
+ "collections.parquet": {
+  "columns": [
+   "collection",
+   "multisample",
+   "name",
+   "description",
+   "N_datasets",
+   "updated",
+   "organism_info",
+   "organism",
+   "tissue_info",
+   "tissue",
+   "platform_info",
+   "platform",
+   "disease_info",
+   "disease",
+   "source_info",
+   "source",
+   "datasets"
+  ],
+  "rows": [
+   {
+    "collection": "toy-coll-v0",
+    "multisample": null,
+    "name": "Toy Kidney Collection (v0)",
+    "description": "Made up.",
+    "N_datasets": "1",
+    "updated": "2026-01-02 03:04:05",
+    "organism_info": [
+     "Human (Homo sapiens)"
+    ],
+    "organism": "Human (Homo sapiens)",
+    "tissue_info": [
+     "kidney"
+    ],
+    "tissue": "kidney",
+    "platform_info": [
+     "Xenium-V1"
+    ],
+    "platform": "Xenium-V1",
+    "disease_info": [
+     "IgAN",
+     "normal"
+    ],
+    "disease": "Multiple",
+    "source_info": [
+     "made up"
+    ],
+    "source": "made up",
+    "datasets": [
+     "toy-old"
+    ]
+   },
+   {
+    "collection": "toy-coll",
+    "multisample": null,
+    "name": "Toy Kidney Collection",
+    "description": null,
+    "N_datasets": "4",
+    "updated": "2026-01-02 03:04:05",
+    "organism_info": [
+     "Human (Homo sapiens)"
+    ],
+    "organism": "Human (Homo sapiens)",
+    "tissue_info": [
+     "kidney"
+    ],
+    "tissue": "kidney",
+    "platform_info": [
+     "Xenium-V1"
+    ],
+    "platform": "Xenium-V1",
+    "disease_info": [
+     "IgAN",
+     "normal"
+    ],
+    "disease": "Multiple",
+    "source_info": [
+     "made up"
+    ],
+    "source": "made up",
+    "datasets": [
+     "toy-single",
+     "toy-dotplot",
+     "toy-regions",
+     "toy-bookmark"
+    ]
+   },
+   {
+    "collection": "toy-multi",
+    "multisample": "s3://toy-bucket/data/toy-multi/multi-catalog.yaml",
+    "name": "Toy Brain Samples",
+    "description": "Made up.",
+    "N_datasets": "2",
+    "updated": "2026-01-02 03:04:05",
+    "organism_info": [
+     "Human (Homo sapiens)"
+    ],
+    "organism": "Human (Homo sapiens)",
+    "tissue_info": [
+     "brain"
+    ],
+    "tissue": "brain",
+    "platform_info": [
+     "Seq-Scope"
+    ],
+    "platform": "Seq-Scope",
+    "disease_info": [
+     "IgAN",
+     "normal"
+    ],
+    "disease": "Multiple",
+    "source_info": [
+     "made up"
+    ],
+    "source": "made up",
+    "datasets": [
+     "toy-multi-a",
+     "toy-multi-b"
+    ]
+   },
+   {
+    "collection": "twin-1",
+    "multisample": null,
+    "name": "Twin Name",
+    "description": "Made up.",
+    "N_datasets": "1",
+    "updated": "2026-01-02 03:04:05",
+    "organism_info": [
+     "Human (Homo sapiens)"
+    ],
+    "organism": "Human (Homo sapiens)",
+    "tissue_info": [
+     "kidney"
+    ],
+    "tissue": "kidney",
+    "platform_info": [
+     "Xenium-V1"
+    ],
+    "platform": "Xenium-V1",
+    "disease_info": [
+     "IgAN",
+     "normal"
+    ],
+    "disease": "Multiple",
+    "source_info": [
+     "made up"
+    ],
+    "source": "made up",
+    "datasets": [
+     "toy-old"
+    ]
+   },
+   {
+    "collection": "twin-2",
+    "multisample": null,
+    "name": "Twin  name",
+    "description": "Made up.",
+    "N_datasets": "0",
+    "updated": "2026-01-02 03:04:05",
+    "organism_info": [
+     "Human (Homo sapiens)"
+    ],
+    "organism": "Human (Homo sapiens)",
+    "tissue_info": [
+     "kidney"
+    ],
+    "tissue": "kidney",
+    "platform_info": [
+     "Xenium-V1"
+    ],
+    "platform": "Xenium-V1",
+    "disease_info": [
+     "IgAN",
+     "normal"
+    ],
+    "disease": "Multiple",
+    "source_info": [
+     "made up"
+    ],
+    "source": "made up",
+    "datasets": []
+   }
+  ]
+ }
+}

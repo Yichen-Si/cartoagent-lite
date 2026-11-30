@@ -24,6 +24,8 @@ TOY = os.path.join(FIX, "toy")
 SEVERAL = os.path.join(FIX, "several")
 ADDR = "s3://example-bucket/toy/catalog.yaml"
 SCRIPT = os.path.join(REPO_ROOT, "cartoagent_lite", "dotplot.py")
+# a made-up CartoStore index: a Dataset given by its id is looked up here, never on the network
+os.environ["CARTOAGENT_LITE_INDEX"] = os.path.join(TESTS_DIR, "fixtures", "cartostore", "index")
 
 if any(importlib.util.find_spec(p) is None for p in ("numpy", "pandas", "matplotlib")):
     print("SKIP tests/test_dotplot.py (numpy, pandas or matplotlib not importable)")
@@ -257,7 +259,11 @@ def check_stops():
         f.write("Feature\tA\tB\tC\nG1\t1\t2\t3\nG2\t4\t5\t6\n")
     stops(["--counts", named, "--genes", "G1", "--out-dir", out],
           ["has no label columns named 0, 1, 2, ...; found: Feature, A, B, C."])
-    stops(["--dataset", "not-an-address", "--model", "x"], ["is not an s3:// address"])
+    stops(["--dataset", "not-an-address", "--model", "x"],
+          ["'not-an-address' is not a Catalog address, a name in data/catalogs.json or a CartoStore id."])
+    stops(["--dataset", "gs://bucket/x/catalog.yaml", "--model", "x"], ["is not an s3:// address"])
+    stops(["--dataset", "toy-multi", "--model", "x"],
+          ["toy-multi holds the Samples a, b: give one of the ids toy-multi-a, toy-multi-b."])
     stops(base + ["--model", "toyA", "--counts", named], ["exactly one of"])
 
     def offline(timeout=60, urlopen=None):
@@ -396,8 +402,22 @@ def check_scope_words():
         plt.close(fig)
 
 
+def check_dataset_id():
+    """A CartoStore id in place of the address: one line says what it became, and the files are the same."""
+    code, so, err, by_id = toy(address="toy-dotplot")
+    assert code == 0 and so.startswith(f"dataset toy-dotplot = {ADDR}\n"), (so, err)
+    code, so2, _, by_addr = toy()
+    assert code == 0 and not so2.startswith("dataset ")
+    names = sorted(os.listdir(by_addr))
+    assert names == sorted(os.listdir(by_id)) and any(n.endswith(".tsv") for n in names)
+    for n in names:
+        if n.endswith((".tsv", ".txt")):
+            with open(os.path.join(by_id, n), "rb") as a, open(os.path.join(by_addr, n), "rb") as b:
+                assert a.read() == b.read(), n
+
+
 CHECKS = [check_numbers, check_pick_top, check_end_to_end, check_count_tables, check_options, check_local_route,
-          check_tidy, check_stops, check_repeatable, check_rois, check_scope_words]
+          check_tidy, check_stops, check_repeatable, check_rois, check_scope_words, check_dataset_id]
 
 
 def main():

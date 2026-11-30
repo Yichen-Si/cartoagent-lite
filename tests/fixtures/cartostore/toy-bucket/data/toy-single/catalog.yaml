@@ -1,0 +1,40 @@
+id: toy-single
+title: toy-single
+assets:
+  sge:
+    all: genes_all.pmtiles
+    counts: genes_bin_counts.json
+  factors:
+  - id: t12-f3
+    name: t12-f3
+    model_id: t12-f3
+    decode_id: t12-f3-pixel
+    rgb: t12-f3-rgb.tsv
+  - id: refmap
+    name: refmap
+    model_id: refmap
+    decode_id: refmap-pixel
+    rgb: refmap-rgb.tsv
+  - id: seg
+    name: seg
+    cells_id: seg
+    decode_id: seg
+    rgb: seg-rgb.tsv
+    n_factors: 5
+    pmtiles:
+      cells: seg-cells.pmtiles
+      boundaries: seg-boundaries.pmtiles
+  - id: sq016
+    name: sq016
+    square_id: sq016
+    pmtiles:
+      boundaries: sq016-boundaries.pmtiles
+  - id: plat
+    name: plat
+    cells_id: plat
+    rgb: plat-rgb.tsv
+    pmtiles:
+      cells: plat-cells.pmtiles
+  - id: nocells
+    name: nocells
+    cells_id: nocells

@@ -1,0 +1,14 @@
+id: toy-multi
+analysis_type: multi-sample
+n_samples: 2
+samples:
+  a: toy-multi-a/catalog.yaml
+  b: toy-multi-b/catalog.yaml
+assets:
+  sge:
+    counts: genes_bin_counts.json
+  factors:
+    t12-f3:
+      rgb: t12-f3-rgb.tsv
+    refmap:
+      rgb: refmap-rgb.tsv

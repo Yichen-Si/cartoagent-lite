@@ -2,20 +2,29 @@
 #   `de_chisq_args` are moved from cartoagent/tools.py `run`, cartoagent/molecules.py `export_pmtiles` and
 #   cartoagent/commands/markers.py `run_dechisq` (seqscope/cartoagent, Apache-2.0) at
 #   c6a0d46de81908530b2244cc23dc1ce94d5c6cb2; the finder and the release download are new. See PROVENANCE.tsv.
-"""punkst_run — find punkst, or download a punkst Linux x86_64 release (RELEASE_URL), and run it.
+"""punkst_run — find punkst, or download the punkst release build for this machine (RELEASE_URL), and run it.
 
 punkst reads the molecules of a deployed Dataset (`punkst export-pmtiles` over https, only the tiles a region
-needs) and runs the marker test (`punkst de-chisq`). Standard library only.
+needs), draws maps (`draw-pixel-factors`, `draw-pixel-features`) and runs the marker test (`punkst de-chisq`).
+Standard library only.
 
 Where the program comes from (`find`, in this order):
   1. the path given (an option of the script);
-  2. $CARTOAGENT_LITE_PUNKST;
+  2. $CARTOAGENT_PUNKST (the name cartoagent reads too); then the older name $CARTOAGENT_LITE_PUNKST;
   3. <work>/punkst/bin/punkst, left by an earlier download into the working folder;
   4. `punkst` on PATH.
-When none is there and the machine is Linux x86_64 with glibc, `download` fetches the release's SHA256SUMS, picks the
-build of this machine's CPU tier (`release_tier`) and glibc (`pick_asset`), fetches it, checks it against SHA256SUMS,
-unpacks it into <work>/punkst/ and runs it once. Anywhere else the script stops with one sentence (`ensure`,
-PunkstError).
+When none is there, `download` fetches the release's SHA256SUMS, picks the build it lists for this machine (system
+and CPU from `machine_key`, on Linux also the CPU tier and glibc; `pick_asset`), fetches it, checks it against
+SHA256SUMS, unpacks it into <work>/punkst/, runs it once and writes <work>/punkst/RELEASE.txt. A release that lists
+no build for this machine stops the script with one sentence (PunkstError). The release of today has Linux x86_64
+builds only; a release that gains macOS or Windows files (punkst-<version>-macos-arm64.tar.gz,
+punkst-<version>-windows-x86_64.zip) needs no change here.
+
+ALLOW_DOWNLOAD: cartoagent sets it to False when it imports this module (cartoagent/lite.py), so no cartoagent
+command ever downloads punkst, also when it calls a function of this package.
+
+`require(binary, subcommands)` is the version check: punkst has no --version, so a script asks for the
+sub-commands it needs.
 
 punkst runs with this process's environment unchanged, so the certificate bundle (SSL_CERT_FILE, CURL_CA_BUNDLE)
 and the proxy (HTTPS_PROXY, NO_PROXY) of the session reach its own https reads. A failed punkst run raises
@@ -34,6 +43,7 @@ import tarfile
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 
 # The punkst release downloaded when no punkst is found: the web folder that holds its files.
@@ -47,11 +57,18 @@ from pathlib import Path
 RELEASE_URL = "https://github.com/hyunminkang/punkst/releases/download/v0.1.3-https1"
 RELEASE_ENV = "CARTOAGENT_LITE_PUNKST_RELEASE"
 SUMS = "SHA256SUMS"
-ENV = "CARTOAGENT_LITE_PUNKST"
+RELEASE_FILE = "RELEASE.txt"       # <work>/punkst/RELEASE.txt: which release, file and sha256 a download was
+ENV = "CARTOAGENT_PUNKST"              # the one name both packages read
+OLD_ENV = "CARTOAGENT_LITE_PUNKST"     # still read after ENV; no longer advertised
+ALLOW_DOWNLOAD = True                  # cartoagent sets this to False (cartoagent/lite.py)
+NO_DOWNLOAD = "cartoagent does not download punkst: run scripts/build-tools.sh punkst or set CARTOAGENT_PUNKST."
 TILE_SIZE = 500                    # --tile-size of every export (cartoagent's value)
 TIERS = ("x86_64", "x86_64-v3", "x86_64-v4")
-ASSET = re.compile(r"punkst-(?P<version>.+)-linux-(?P<tier>x86_64(?:-v[34])?)-glibc(?P<glibc>\d+(?:\.\d+)+)"
-                   r"\.tar\.gz")
+OS_NAMES = ("linux", "macos", "windows")
+SYSTEM_WORDS = {"linux": "Linux", "macos": "macOS", "windows": "Windows"}
+# punkst-<version>-<os>-<cpu>[-glibc<min>].tar.gz or .zip (cpu: x86_64, x86_64-v3, x86_64-v4, arm64)
+ASSET = re.compile(r"punkst-(?P<version>.+)-(?P<os>linux|macos|windows)-(?P<tier>x86_64(?:-v[34])?|arm64)"
+                   r"(?:-glibc(?P<glibc>\d+(?:\.\d+)+))?\.(?:tar\.gz|zip)")
 # the x86-64 levels as the release's env-check script tests them (flags of /proc/cpuinfo)
 V3_FLAGS = ("avx", "avx2", "bmi1", "bmi2", "f16c", "fma", "movbe")
 V4_FLAGS = V3_FLAGS + ("avx512f", "avx512bw", "avx512cd", "avx512dq", "avx512vl")
@@ -70,9 +87,10 @@ def _note(msg):
 
 # ---------------------------------------------------------------- finding
 
-def bundled(work):
-    """<work>/punkst/bin/punkst (where `download` puts it)."""
-    return Path(work) / "punkst" / "bin" / "punkst"
+def bundled(work, windows=None):
+    """<work>/punkst/bin/punkst (where `download` puts it); punkst.exe on Windows."""
+    windows = (os.name == "nt") if windows is None else windows
+    return Path(work) / "punkst" / "bin" / ("punkst.exe" if windows else "punkst")
 
 
 def _usable(path):
@@ -80,11 +98,11 @@ def _usable(path):
 
 
 def find(given=None, work=None, env=None):
-    """The punkst to use as a path string: `given`, then $CARTOAGENT_LITE_PUNKST, then <work>/punkst/bin/punkst,
-    then `punkst` on PATH; None when there is none. A given path or $CARTOAGENT_LITE_PUNKST that is not an
-    executable file is a PunkstError (it names the fix), not a reason to look further."""
+    """The punkst to use as a path string: `given`, then $CARTOAGENT_PUNKST, then the older $CARTOAGENT_LITE_PUNKST,
+    then <work>/punkst/bin/punkst, then `punkst` on PATH; None when there is none. A given path or a variable that
+    is not an executable file is a PunkstError (it names the fix), not a reason to look further."""
     env = os.environ if env is None else env
-    for value, what in ((given, "The punkst given"), (env.get(ENV), f"${ENV}")):
+    for value, what in ((given, "The punkst given"), (env.get(ENV), f"${ENV}"), (env.get(OLD_ENV), f"${OLD_ENV}")):
         if value:
             if not _usable(value):
                 raise PunkstError(f"{what} ({value}) is not an executable file; give the path of the punkst "
@@ -115,6 +133,17 @@ def cpu_tier(cpuinfo_text):
 
 def system_words(system=None, machine=None):
     return f"{system or platform.system()} {machine or platform.machine()}".strip()
+
+
+def machine_key(system=None, machine=None):
+    """(system, CPU) of this machine as the release's file names write them: system 'linux', 'macos' or 'windows'
+    (any other system: its name in lower case), CPU 'x86_64' or 'arm64' (any other: its name in lower case)."""
+    s = (system or platform.system()).strip().lower()
+    s = {"darwin": "macos", "linux": "linux", "windows": "windows"}.get(s, "windows" if s.startswith(
+        ("cygwin", "msys", "mingw")) else s)
+    m = (machine or platform.machine()).strip().lower()
+    m = {"amd64": "x86_64", "x86_64": "x86_64", "aarch64": "arm64", "arm64": "arm64"}.get(m, m)
+    return s, m
 
 
 def is_linux_x86_64(system=None, machine=None):
@@ -185,35 +214,47 @@ def _host(url):
     return urllib.parse.urlsplit(url).hostname or url
 
 
-def release_builds(sums_text):
-    """[(tier, glibc as a tuple, version, file name)] of the Linux tarballs a SHA256SUMS text lists."""
+def release_builds(sums_text, system="linux"):
+    """[(tier, glibc as a tuple or None, version, file name)] of the builds a SHA256SUMS text lists for `system`
+    ('linux', 'macos' or 'windows'; a build named without -glibc<min> has glibc None)."""
     out = []
     for name in parse_sums(sums_text):
         m = ASSET.fullmatch(name)
-        if m:
-            out.append((m.group("tier"), _version(m.group("glibc")), m.group("version"), name))
+        if m and m.group("os") == system:
+            g = m.group("glibc")
+            out.append((m.group("tier"), _version(g) if g else None, m.group("version"), name))
     return out
 
 
-def pick_asset(sums_text, tier, glibc, tag=None):
-    """The tarball to download: the build of `tier` for the newest glibc not newer than this machine's (`glibc`,
-    a tuple or '2.35'). PunkstError when the release lists no build of that tier, or only builds for a newer
-    glibc."""
+def pick_asset(sums_text, tier, glibc, tag=None, system="linux"):
+    """The file to download: the build of `system` and `tier`; among builds that name a glibc, the one for the
+    newest glibc not newer than this machine's (`glibc`, a tuple or '2.35'; None when the machine has none).
+    PunkstError when the release lists no build for that system and CPU, or only builds for a newer glibc."""
     tag = tag or release_tag()
-    have = _version(glibc)
-    builds = [b for b in release_builds(sums_text) if b[0] == tier]
+    have = None if glibc is None else _version(glibc)
+    builds = [b for b in release_builds(sums_text, system) if b[0] == tier]
     if not builds:
-        raise PunkstError(f"The punkst release {tag} lists no Linux {tier} build in its {SUMS}, so nothing was "
-                          f"downloaded; install punkst and set {ENV} to it.")
+        if system == "linux" and tier in TIERS:
+            raise PunkstError(f"The punkst release {tag} lists no Linux {tier} build in its {SUMS}, so nothing was "
+                              f"downloaded; install punkst and set {ENV} to it.")
+        raise PunkstError(no_build_sentence(tag=tag, key=(system, tier)))
     versions = sorted({b[2] for b in builds})
     if len(versions) > 1:
         raise PunkstError(f"The {SUMS} of the punkst release {tag} lists builds of several versions "
                           f"({', '.join(versions)}), so nothing was downloaded; set {RELEASE_ENV} to the folder of "
                           f"one release.")
-    fit = [b for b in builds if b[1] <= have]
-    if not fit:
-        raise PunkstError(glibc_sentence(min(b[1] for b in builds), have, tag))
-    return max(fit, key=lambda b: b[1])[3]
+    plain = [b for b in builds if b[1] is None]           # no glibc in the name: runs on any machine of the system
+    dated = [b for b in builds if b[1] is not None]
+    if have is None:
+        if plain:
+            return plain[0][3]
+        raise PunkstError(no_glibc_sentence(tag))
+    fit = [b for b in dated if b[1] <= have]
+    if fit:
+        return max(fit, key=lambda b: b[1])[3]
+    if plain:
+        return plain[0][3]
+    raise PunkstError(glibc_sentence(min(b[1] for b in dated), have, tag))
 
 
 # ---------------------------------------------------------------- downloading
@@ -275,45 +316,80 @@ def _member_path(name):
     return "" if name == "." else name
 
 
-def unpack(data, dest):
-    """Unpack a release tarball into dest so that dest/bin/punkst is the program: the tarball holds one top folder
-    with bin/punkst (the release layout; that folder is dropped) or bin/punkst at its root. What else it holds
-    (lib/ with the bundled libraries, or none for a static build, bin/env-check, docs) is copied as it is. Refuses
-    entries that are not plain files or folders, or would land outside dest. Replaces an earlier dest."""
+def _top_folder(names, program):
+    """'' when bin/<program> is at the root of the archive, else its one top folder; PunkstError otherwise."""
+    if program in names:
+        return ""
+    tops = {n.split("/", 1)[0] for n in names if n}
+    top = tops.pop() if len(tops) == 1 else None
+    if top is None or f"{top}/{program}" not in names:
+        raise PunkstError(f"The punkst tarball holds no {program} inside one folder, so it was not used.")
+    return top
+
+
+def _unpack_zip(data, tmp, program):
+    """The zip form of a release (Windows builds): the same layout and the same refusals as the tarball."""
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        infos = zf.infolist()
+        names = [_member_path(i.filename.replace("\\", "/")).rstrip("/") for i in infos]
+        top = _top_folder(names, program)
+        for i, name in zip(infos, names):
+            rel = name[len(top):].lstrip("/") if top else name
+            if not rel:
+                continue
+            kind = (i.external_attr >> 16) & 0o170000
+            if name.startswith("/") or ".." in Path(rel).parts or kind not in (0, 0o100000, 0o040000):
+                raise PunkstError(f"The punkst tarball holds an entry that is not a plain file ({i.filename}), "
+                                  "so it was not used.")
+            target = tmp / rel
+            if i.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(i) as src, open(target, "wb") as out:
+                shutil.copyfileobj(src, out)
+            mode = (i.external_attr >> 16) & 0o777
+            os.chmod(target, (mode & 0o755 | 0o600) if mode else (0o755 if "/bin/" in f"/{rel}" else 0o644))
+
+
+def unpack(data, dest, windows=None):
+    """Unpack a release tarball (or zip) into dest so that dest/bin/punkst is the program (bin/punkst.exe for a
+    Windows build): the archive holds one top folder with bin/punkst (the release layout; that folder is dropped)
+    or bin/punkst at its root. What else it holds (lib/ with the bundled libraries, or none for a static build,
+    bin/env-check, docs) is copied as it is. Refuses entries that are not plain files or folders, or would land
+    outside dest. Replaces an earlier dest."""
     dest = Path(dest)
+    windows = (os.name == "nt") if windows is None else windows
+    program = "bin/punkst.exe" if windows else "bin/punkst"
     tmp = dest.with_name(dest.name + ".unpacking")
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
     try:
-        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tf:
-            members = tf.getmembers()
-            names = [_member_path(m.name) for m in members]
-            if "bin/punkst" in names:
-                top = ""
-            else:
-                tops = {n.split("/", 1)[0] for n in names if n}
-                top = tops.pop() if len(tops) == 1 else None
-                if top is None or f"{top}/bin/punkst" not in names:
-                    raise PunkstError("The punkst tarball holds no bin/punkst inside one folder, so it was not "
-                                      "used.")
-            for m, name in zip(members, names):
-                rel = name[len(top):].lstrip("/") if top else name
-                if not rel:
-                    continue
-                if name.startswith("/") or ".." in Path(rel).parts or not (m.isfile() or m.isdir()):
-                    raise PunkstError(f"The punkst tarball holds an entry that is not a plain file ({m.name}), "
-                                      "so it was not used.")
-                target = tmp / rel
-                if m.isdir():
-                    target.mkdir(parents=True, exist_ok=True)
-                    continue
-                target.parent.mkdir(parents=True, exist_ok=True)
-                with tf.extractfile(m) as src, open(target, "wb") as out:
-                    shutil.copyfileobj(src, out)
-                os.chmod(target, m.mode & 0o755 | 0o600)
-        if not (tmp / "bin" / "punkst").is_file():
-            raise PunkstError("The punkst tarball holds no bin/punkst file, so it was not used.")
-    except (tarfile.TarError, EOFError, OSError) as e:
+        if data[:2] == b"PK":
+            _unpack_zip(data, tmp, program)
+        else:
+            with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tf:
+                members = tf.getmembers()
+                names = [_member_path(m.name) for m in members]
+                top = _top_folder(names, program)
+                for m, name in zip(members, names):
+                    rel = name[len(top):].lstrip("/") if top else name
+                    if not rel:
+                        continue
+                    if name.startswith("/") or ".." in Path(rel).parts or not (m.isfile() or m.isdir()):
+                        raise PunkstError(f"The punkst tarball holds an entry that is not a plain file ({m.name}), "
+                                          "so it was not used.")
+                    target = tmp / rel
+                    if m.isdir():
+                        target.mkdir(parents=True, exist_ok=True)
+                        continue
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with tf.extractfile(m) as src, open(target, "wb") as out:
+                        shutil.copyfileobj(src, out)
+                    os.chmod(target, m.mode & 0o755 | 0o600)
+        if not (tmp / program).is_file():
+            raise PunkstError(f"The punkst tarball holds no {program} file, so it was not used.")
+    except (tarfile.TarError, zipfile.BadZipFile, EOFError, OSError) as e:
         shutil.rmtree(tmp, ignore_errors=True)
         raise PunkstError(f"The punkst tarball could not be unpacked ({e}), so it was not used.") from None
     except PunkstError:
@@ -333,27 +409,78 @@ def probe(binary):
     return r.returncode == 0, r.returncode, (r.stdout or "") + (r.stderr or "")
 
 
-def download(work, tier=None, opener=None, note=_note, runner=probe, glibc=None, url=None):
+_REQUIRED = {}     # {(program path, sub-command): True | the PunkstError sentence}, per process
+
+
+def require(binary, subcommands, runner=None):
+    """Check that the punkst at `binary` has every sub-command of `subcommands` (punkst has no --version, so this is
+    the version check): runs `<binary> <sub-command> --help` once per program and sub-command in this process.
+    Returns `binary`; PunkstError naming the first sub-command it lacks. missing_subcommands lists them all."""
+    lacking = missing_subcommands(binary, subcommands, runner)
+    if lacking:
+        raise PunkstError(too_old_sentence(binary, lacking[0]))
+    return binary
+
+
+def too_old_sentence(binary, subcommand):
+    return (f"The punkst at {binary} is too old: it has no {subcommand}. Set {ENV} to a newer one.")
+
+
+def missing_subcommands(binary, subcommands, runner=None):
+    """The sub-commands of `subcommands` that `<binary> <sub-command> --help` does not exit 0 for."""
+    out = []
+    for sub in subcommands:
+        key = (str(binary), sub)
+        if key not in _REQUIRED or runner is not None:
+            if runner is not None:
+                ok = bool(runner(binary, sub))
+            else:
+                try:
+                    r = subprocess.run([str(binary), sub, "--help"], capture_output=True, text=True, timeout=60)
+                    ok = r.returncode == 0
+                except (OSError, subprocess.SubprocessError):
+                    ok = False
+            _REQUIRED[key] = ok
+        if not _REQUIRED[key]:
+            out.append(sub)
+    return out
+
+
+def download(work, tier=None, opener=None, note=_note, runner=probe, glibc=None, url=None, system=None,
+             machine=None):
     """Fetch, check and unpack the punkst release (`url`, default `release_url()`) into <work>/punkst/ and return
     the path of its punkst. The build is the one of this machine's CPU tier (`tier`, default `release_tier()`) and
     glibc (`glibc`, default `glibc_version()`). When the unpacked program dies with an illegal instruction (a CPU
     tier this machine lacks), the plain build is fetched once instead. PunkstError when this machine has no glibc
-    or too old a one, or when the download or the check fails."""
+    or too old a one, or when the download or the check fails.
+
+    On another system (`system`, `machine`: for tests) the build is the one the release's SHA256SUMS lists for
+    `machine_key()`; a release that lists none is the stop sentence `no_build_sentence` (the SHA256SUMS is read
+    first, so a release that gains macOS or Windows files needs no change here). Refused when ALLOW_DOWNLOAD is
+    False (cartoagent)."""
+    if not ALLOW_DOWNLOAD:
+        raise PunkstError(NO_DOWNLOAD)
     url = url or release_url()
     tag = release_tag(url)
-    tier = tier or release_tier()
-    if tier is None:
-        raise PunkstError(no_build_sentence())
-    have = glibc_version() if glibc is None else _version(glibc)
-    if have is None:
-        raise PunkstError(no_glibc_sentence(tag))
+    key = machine_key(system, machine)
+    linux = tier is not None or key == ("linux", "x86_64")
+    if linux:
+        tier = tier or release_tier(system, machine) or "x86_64"
+        have = glibc_version() if glibc is None else _version(glibc)
+        if have is None:
+            raise PunkstError(no_glibc_sentence(tag))
+        osname = "linux"
+    else:
+        osname, tier = key
+        have = (glibc_version() if glibc is None else _version(glibc)) if osname == "linux" else None
+    windows = osname == "windows"
     try:
         sums = _get(f"{url}/{SUMS}", opener).decode("utf-8", "replace")
     except _DownloadFailed as e:
         raise PunkstError(download_sentence(e, url)) from None
     tried = []
     while True:
-        asset = pick_asset(sums, tier, have, tag)
+        asset = pick_asset(sums, tier, have, tag, system=osname)
         note(f"downloading punkst {tag} from {_host(url)} ({asset}); it is used only if it matches the "
              f"release's {SUMS}")
         try:
@@ -361,14 +488,16 @@ def download(work, tier=None, opener=None, note=_note, runner=probe, glibc=None,
         except _DownloadFailed as e:
             raise PunkstError(download_sentence(e, url)) from None
         sha = check_sum(data, asset, sums)
-        dest = unpack(data, Path(work) / "punkst")
-        binary = bundled(work)
+        dest = unpack(data, Path(work) / "punkst", windows=windows)
+        binary = bundled(work, windows=windows)
         ok, code, text = runner(binary)
         tried.append(tier)
         if ok:
+            (dest / RELEASE_FILE).write_text(f"release\t{tag}\nfolder\t{url}\nfile\t{asset}\nsha256\t{sha}\n",
+                                             encoding="utf-8")
             note(f"punkst {tag} ready: {binary} (sha256 {sha[:16]}... matches {SUMS})")
             return str(binary)
-        if code in SIGILL_CODES and "x86_64" not in tried:
+        if code in SIGILL_CODES and linux and "x86_64" not in tried:
             note(f"{asset} needs CPU instructions this machine lacks; taking the plain build")
             tier = "x86_64"
             continue
@@ -381,10 +510,13 @@ def download(work, tier=None, opener=None, note=_note, runner=probe, glibc=None,
 _NEEDS = "Reading the molecules of a Dataset needs punkst, and none was found"
 
 
-def no_build_sentence(system=None, machine=None):
-    return (f"{_NEEDS}; this machine is {system_words(system, machine)}, for which the punkst release "
-            f"{release_tag()} has no build. Install punkst and set {ENV} to it, or run this in a Linux x86_64 "
-            f"session.")
+def no_build_sentence(system=None, machine=None, tag=None, key=None):
+    """The stop sentence of a machine the release lists no build for (`key`: its machine_key, else from `system`
+    and `machine`)."""
+    s, m = key or machine_key(system, machine)
+    words = f"{SYSTEM_WORDS.get(s, s)} {m}".strip()
+    return (f"{_NEEDS}; the punkst release {tag or release_tag()} has no build for {words}. Install punkst and "
+            f"set {ENV} to it.")
 
 
 def no_glibc_sentence(tag=None):
@@ -413,14 +545,17 @@ def download_sentence(failure, url=None):
 
 
 def ensure(work, given=None, note=_note, system=None, machine=None, downloader=None):
-    """The punkst to use: `find`, else (Linux x86_64 only) `download` into <work>/punkst/, else PunkstError with
-    the one sentence of the stop."""
+    """The punkst to use: `find`, else `download` of the release build for this machine into <work>/punkst/, else
+    PunkstError with the one sentence of the stop (the release lists no build for this machine; or ALLOW_DOWNLOAD
+    is False, as it is inside cartoagent). `system`, `machine`: for tests."""
     found = find(given, work)
     if found:
         return found
-    if not is_linux_x86_64(system, machine):
-        raise PunkstError(no_build_sentence(system, machine))
-    return (downloader or download)(work, note=note)
+    if not ALLOW_DOWNLOAD:
+        raise PunkstError(NO_DOWNLOAD)
+    if downloader is not None:
+        return downloader(work, note=note)
+    return download(work, note=note, system=system, machine=machine)
 
 
 # ---------------------------------------------------------------- running
@@ -494,12 +629,12 @@ def de_chisq(binary, counts, out_prefix, log=None):
 
 
 def main(argv=None):
-    """`python3 punkst_run.py [--work DIR] [--punkst PATH]`: print the punkst that would be used (downloading it
-    on Linux x86_64 when there is none). Exit 0, or 2 with the one sentence."""
+    """`python3 punkst_run.py [--work DIR] [--punkst PATH]`: print the punkst that would be used (downloading the
+    release build for this machine when there is none). Exit 0, or 2 with the one sentence."""
     import argparse
-    p = argparse.ArgumentParser(prog="punkst_run.py", description="Find punkst, or download the punkst Linux "
-                                f"x86_64 release ({release_url()}; ${RELEASE_ENV} sets another) into the working "
-                                "folder, and print its path.")
+    p = argparse.ArgumentParser(prog="punkst_run.py", description="Find punkst, or download the punkst release "
+                                f"build for this machine ({release_url()}; ${RELEASE_ENV} sets another) into the "
+                                "working folder, and print its path.")
     p.add_argument("--work", default="work", help="the working folder (default work)")
     p.add_argument("--punkst", help=f"the punkst program to use (default: ${ENV}, an earlier download, PATH)")
     args = p.parse_args(argv)

@@ -1418,7 +1418,8 @@ def _parser():
     src = p.add_argument_group("input (exactly one of --dataset, --counts, --tidy)")
     src.add_argument("--dataset", metavar="ADDRESS",
                      help="the Catalog address: s3://bucket/path[/catalog.yaml] or its "
-                          "https://bucket.s3.amazonaws.com/... form; read anonymously over https")
+                          "https://bucket.s3.amazonaws.com/... form; read anonymously over https. A CartoStore "
+                          "Dataset id or a CartoScope dataset link is looked up in the CartoStore index first")
     src.add_argument("--catalog-dir", metavar="DIR",
                      help="read the Dataset's files from a local copy of its folder instead of the network")
     src.add_argument("--model", metavar="ID",
@@ -1458,8 +1459,8 @@ def _parser():
                           f"(default {MIN_SHARE_DEFAULT:g}), largest first, and one row for all the others")
     reg.add_argument("--work", default="work", metavar="DIR",
                      help="the working folder for punkst, its region exports and marker tests (default work)")
-    reg.add_argument("--punkst", metavar="PATH", help="the punkst program (default: $CARTOAGENT_LITE_PUNKST, an "
-                     "earlier download into --work, PATH, else the punkst Linux x86_64 release is downloaded)")
+    reg.add_argument("--punkst", metavar="PATH", help="the punkst program (default: $CARTOAGENT_PUNKST, an "
+                     "earlier download into --work, PATH, else the punkst release build for this machine is downloaded)")
     look = p.add_argument_group("look")
     look.add_argument("--title", help="a small title at the top left (default: none)")
     look.add_argument("--cell-mm", type=float, default=CELL_MM, help=f"mm per gene column and label row (default "
@@ -1712,7 +1713,8 @@ def _run_rois(args):
     addr = bf.parse_address(args.dataset)
     fetch = bf.folder_fetcher(args.catalog_dir, addr.https_folder) if args.catalog_dir else bf.http_fetcher()
     catalog = bf.load_catalog(addr, fetch)
-    binary = pr.ensure(args.work, args.punkst, note=lambda m: print(m, flush=True))
+    binary = pr.require(pr.ensure(args.work, args.punkst, note=lambda m: print(m, flush=True)),
+                        ("export-pmtiles", "de-chisq"))
     print(f"punkst: {binary}")
     n_labels = (max(pub.labels) + 1) if pub.labels else None
     tables, plan, exports = rc.region_tables(binary, catalog, pub.model, args.rois, args.work, pool=not args.each,
@@ -1803,9 +1805,14 @@ def _run_rois(args):
 def main(argv=None):
     """The script: exit 0 done, 2 wrong usage or a stop (one sentence on stderr after 'error: ')."""
     from cartoagent_lite import bookmark_file as bf
+    from cartoagent_lite import cartostore
     args = _parser().parse_args(argv)
     try:
+        if args.dataset:   # an id, a CartoScope dataset link or a name of data/catalogs.json -> its address
+            args.dataset = cartostore.resolve_for_script(args.dataset)
         return _run(args)
+    except cartostore.StoreError as e:
+        msg = str(e)
     except bf.FetchError as e:
         msg = _fetch_sentence(e)
     except bf.SeveralSamples:

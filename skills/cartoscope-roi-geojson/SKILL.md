@@ -1,147 +1,102 @@
 ---
 name: cartoscope-roi-geojson
 description: >
-  Download or upload CartoScope ROI geometry as GeoJSON, orchestrating the cartoagent-lite
-  js/ modules over a Playwright-driven CartoScope tab. Two modes:
-  (A) Download — extract every ROI polygon from the live session into a GeoJSON
-  FeatureCollection; (B) Upload — bulk-load previously saved ROIs into a session via
-  programmatic file-input injection. Trigger phrases: "/cartoscope-roi-geojson",
-  "download geojson", "upload geojson", "export ROI geometries", "import ROIs",
-  "get all ROI polygons", "bulk download geojson", "bulk upload ROIs",
-  "restore ROIs from file", "export ROI shapes". Requires a CartoScope browser tab
-  via Playwright MCP.
+  Get the ROIs of a live CartoScope session out as GeoJSON, put ROI files in, rename or delete ROIs, in a browser
+  driven with Playwright; with the rules for the user's own browser. Use for "download the ROIs I drew", "upload
+  these ROIs", "rename / delete ROIs", "open this in CartoScope", "Playwright", "Claude in Chrome".
 ---
 
-<!-- provenance: rewritten thin 2026-08-10 from earlier analysis code by the same author (not distributed).
-     All JS bodies moved to js/cartoscope_{fiber,roi_io,ui}.js; this file is
-     orchestration prose + <=5-line glue only (DESIGN §3/§4). -->
+<!-- This file is kept in cartoagent-lite (skills/cartoscope-roi-geojson/; lite/skills/cartoscope-roi-geojson/ in a
+     cartoagent checkout). A copy elsewhere is made by a build step: do not edit a copy. -->
 
-# CartoScope ROI GeoJSON — Download & Upload
+# CartoScope ROIs in the browser: out, in, rename, delete
 
-> **Paths.** `cartoagent_lite/`, `js/`, `scripts/`, `docs/`, `runbooks/` and `skills/` below are relative to the
-> cartoagent-lite root: `${CLAUDE_PLUGIN_ROOT}` when this skill is loaded from the installed plugin, the
-> repository root in a checkout. Run modules as `python3 "${CLAUDE_PLUGIN_ROOT}/cartoagent_lite/<module>.py"`;
-> in a checkout, first `export CLAUDE_PLUGIN_ROOT="$(git rev-parse --show-toplevel)"`.
+CartoScope keeps its state in one browser tab: the Dataset, the layers, the ROIs and the view. Nothing in that tab
+is kept until it is saved as a Bookmark (skill `cartoscope-bookmark`). This skill gets the ROIs of the tab out as a
+GeoJSON file, puts ROI files in, and renames or deletes ROIs, with small browser modules loaded into the page. The
+modules hold the page logic (the React walk, the selectors, the checks); the steps below only call them.
 
-Thin orchestration over the cartoagent-lite JS modules. Library semantics (traversal
-guards, selectors, validation) live in `js/` — never inline them here.
+**Commands.** If `reference/cartoagent.md` is in this folder, follow it. Otherwise follow `reference/lite.md`.
+Each step below names what to do; the commands page says which module files to load, how to find the Dataset's
+id and zoom, how to read a large result, and which commands make or read the ROI files.
 
-## Session setup (both modes)
+**Where it runs.** A browser on the user's machine with CartoScope open, driven with Playwright (an MCP server) or
+Claude in Chrome. Not in a hosted session: it has no browser of the user's. Anything that needs no live session
+(ROIs from a Bookmark file, composition, maps) is done without a browser.
 
-1. Resolve the dataset from the catalogs registry (`data/catalogs.json`, or the
-   user's project overlay via `--catalogs` / `CARTOAGENT_LITE_CATALOGS`). You need
-   `catalog_id` and `zoom`.
-2. Inject the modules into the CartoScope tab, in this order (Playwright
-   `addScriptTag` with a `path` under the cartoagent-lite checkout's `js/` directory):
+## Rules for the user's browser
 
-   - `js/cartoscope_fiber.js`
-   - `js/cartoscope_ui.js`
-   - `js/cartoscope_roi_io.js`
-   - `js/cartoscope_flows.js` — required for `ensureRoiPanel`, the precondition of
-     `deleteRois` / `renameRois`
+These are rules, not defaults. Say them to the user the first time you drive the browser in a session. Other
+browser skills (`cartoscope-burst-draw`, `cartoscope-bookmark`) follow the same rules.
 
-3. Declare the session's dataset (glue, one `browser_evaluate`):
+- Reads need no approval: opening a link or a Bookmark file, reading the page, reading ROIs, and downloading the
+  ROIs as GeoJSON or the session as a Bookmark file.
+- **Upload, rename, delete, burst draw and names upload are confirmed once per batch** (site, Dataset, count,
+  titles). Show what will happen and the list of titles (or old and new names); wait for a yes, then run the whole
+  batch. A new or changed batch is a new confirmation.
+- **An online Bookmark is saved only when the user asks for a link, only after approving that one Bookmark, and is
+  always Unlisted, never Public**. One approval is one save; never save in a loop or retry a save without asking
+  (skill `cartoscope-bookmark`).
+- **Never sign in for the user**, and never type, read or store credentials. When the browser tool keeps a
+  profile of its own, the user signs in there once, themselves, if an online Bookmark is wanted.
+- **Local data only through its public copy**; never serve local files to CartoScope. CartoScope opens only
+  Datasets in a public bucket.
+- Nothing leaves the machine except what CartoScope itself does in the user's tab. Downloads go to local files.
+
+## Session setup
+
+1. **Open the Dataset.** Its launch link opens a new session with no ROIs, through a dialog whose button is
+   **Load**; a Bookmark link or a Bookmark file opens a saved session. A large Dataset takes 10 to 30 s or more:
+   do not judge the first snapshot. A 404 for the Bookmark link in the console while it loads is expected.
+2. **Load the browser modules** into the tab, in this order: fiber, ui, roi_io, flows (the commands page names the
+   files). `flows` is needed for `ensureRoiPanel`, which rename and delete need. Load them again after every
+   navigation or reload: script tags and page state do not survive it.
+3. **Declare the Dataset** (one call):
 
    ```javascript
    () => { window._cartoCatalog = { catalogId: '<catalog-id>', zoomLevel: <zoom> }; return 'set'; }
    ```
 
-`uploadRois` and `downloadRoisGeojson` also take `catalogId` in their opts and throw
-on any mismatch with `window._cartoCatalog` (double-entry check) — they address S3
-objects and embed a dataset id. `deleteRois` / `renameRois` take **no** `catalogId`:
-they act on whatever session is loaded. Re-inject the modules after any page reload —
-script tags and window state do not survive navigation.
+   `uploadRois` and `downloadRoisGeojson` also take `catalogId` and refuse to run when it differs from this: a check
+   that you are in the session you think you are in. `deleteRois` and `renameRois` take no `catalogId`: they act on
+   whatever session is open.
 
-## Playwright-MCP harness quirks (authoritative statement — documented ONCE, here)
+## Get ROIs out (a read)
 
-These are harness properties, not library behavior. Other skills reference this
-section instead of restating it.
+The ROI drawer need not be open: the module reads the page state directly.
 
-1. **`browser_evaluate` function bodies over ~3 KB fail** with
-   `"Passed function is not well-serializable!"` (threshold is low — even ~5 ROIs
-   of inline JSON). NEVER embed data literals in an evaluated function. Stage data
-   by writing a JS file (`window._roiUploadData = [...];`) and injecting it with
-   `addScriptTag({path})`; evaluated glue then references the window variable.
-2. **Results over ~400 K characters spill to a temp file** instead of returning
-   inline. This is desirable for large extractions — inline JSON cannot be
-   reliably re-embedded in bash heredocs or Python strings — so downloads
-   deliberately force the spill with `padTo: 410000` (the library appends a
-   throwaway `_pad` field). Parse the temp file with the ONE recipe below; it
-   handles both plain and double-encoded (JSON-string-in-JSON) results:
+```javascript
+() => window._cartoRoiIo
+  .downloadRoisGeojson({ catalogId: '<catalog-id>', padTo: 410000 })
+  .then(fc => JSON.stringify(fc))
+```
 
-   ```python
-   import json
-   raw = json.load(open(TEMP_FILE_PATH))          # path reported by the tool result
-   text = raw[0]['text']
-   seg = text.split('### Result\n', 1)[1].split('\n### ')[0].strip()
-   val = json.loads(seg)
-   if isinstance(val, str):                       # double-encoded variant
-       val = json.loads(val)
-   val.pop('_pad', None)                          # drop the padding field
-   ```
+The result is a GeoJSON FeatureCollection. `padTo: 410000` makes the result large enough that the browser tool
+writes it to a file instead of returning it into the conversation; the commands page says how to read that file.
+Feature properties: `id`, `title`, `color`, `status`. Coordinates are the Dataset's micrometres, not longitude and
+latitude. Keep the file; join any names of your own on `properties.title`.
 
-3. If a result unexpectedly comes back inline anyway, save it to a file
-   immediately — never paste large JSON through shell heredocs.
+If it throws "no shape array", the ROIs are not loaded yet (wait and retry) or the session has none. It throws on
+more than one candidate array rather than guess; follow the error's advice if the page changed.
 
-## Mode A: Download
+## Put ROIs in (a batch: confirm once)
 
-**Prerequisites**: CartoScope tab with the dataset and ROIs loaded (bookmark or
-drawn this session). The ROI panel does NOT need to be open — extraction reads
-React state directly.
+Before the upload:
 
-1. Session setup (above), then one `browser_evaluate` of glue:
+- the right Dataset is fully loaded (its title and the zoom show): an upload into a half-loaded page fails with
+  "Invalid dataset";
+- the session has no duplicate ROI titles: `window._cartoRoiIo.duplicateTitles()` returns `{}`. A restored
+  Bookmark keys ROIs by title, so two ROIs with one title share one key and every upload multiplies their layer
+  rows. The launch link (no ROIs) is the clean base;
+- the ROI drawer is open and its **Upload** button was clicked once: the file input exists only after that click;
+- each ROI is its own file holding one CartoScope ROI object (`catalogId`, `expectedLoadingOption`, `zoomLevel`,
+  `title`, `color`, `geometry`), never an array. Take `catalogId` and `zoomLevel` from the Dataset, never type them.
+  The commands page names what writes these files.
 
-   ```javascript
-   () => window._cartoRoiIo
-     .downloadRoisGeojson({ catalogId: '<catalog-id>', padTo: 410000 })
-     .then(fc => JSON.stringify(fc))
-   ```
+Then:
 
-2. Parse the temp file with the recipe above → a GeoJSON FeatureCollection.
-   Feature properties: `id`, `title`, `color`, `status`. Coordinates are map
-   spatial units (µm), NOT lon/lat.
-3. Save with `json.dump` to the project's GeoJSON path. When accumulating across
-   several bookmarks, skip features whose per-ROI file already exists (dedupe by
-   title) rather than re-saving.
-4. Enrichment (biological name maps etc.) is consumer-project logic — join on
-   `properties.title` after download; not part of this skill.
-
-**Failure modes**: `findShapeArray` throws "no shape array" when ROIs are not
-loaded yet (wait for the map, retry) and throws on MULTIPLE candidate arrays
-rather than guessing — follow the error's guidance (tighten `predicate` /
-`minLength`) if the build changed.
-
-## Mode B: Upload
-
-**Prerequisites**: CartoScope tab with the CORRECT dataset fully loaded (title
-and zoom visible — a bookmark is not required, but a half-loaded page fails with
-"Invalid dataset"); a session WITHOUT duplicate ROI titles —
-`window._cartoRoiIo.duplicateTitles()` must return `{}` (this build restores
-bookmarked ROIs as `roi-bookmark-<title>`, so same-titled ROIs share a React key
-and every upload multiplies their layer rows; COMPAT §1 ★★★, feedback FR-011) — the
-zero-ROI launch URL ("Copy link to launch dataset", confirm **Load**) is the clean
-base; ROI panel open (top-nav "ROI") with the toolbar's **Upload** clicked once —
-this build mounts the `.geojson` file input only then (`accept=".json,.geojson"`,
-`multiple`); ROIs available as CartoScope-native single-ROI JSON (from
-`cartoagent_lite/roi_convert.py` / `cartoagent_lite/percell_rois.py`, or previously saved
-per-ROI files).
-
-1. Convert if needed: FeatureCollection → native per-ROI objects with
-   `cartoagent_lite/roi_convert.py` (fields: `catalogId`, `expectedLoadingOption`,
-   `zoomLevel`, `title`, `color`, nested `geometry`). Take `catalogId`/`zoomLevel`
-   from the registry — never hand-type them.
-2. Stage the payload (quirk #1): write a staging file from Python —
-
-   ```python
-   import json
-   with open(STAGE_JS_PATH, 'w') as f:
-       f.write('window._roiUploadData = ' + json.dumps(native_rois) + ';')
-   ```
-
-   then `addScriptTag({ path: STAGE_JS_PATH })`.
-3. **Primary path (validated 2026-09-04): hand the per-ROI files to the input in
-   ONE call** from Playwright (`browser_run_code_unsafe`; the files must live where
-   Playwright may read, e.g. the project's `.playwright-mcp/`):
+1. **Confirm** the batch with the user: site, Dataset, count, titles.
+2. **Upload all files in one call** (Playwright; the files must lie where the Playwright tool may read them):
 
    ```javascript
    async (page) => {
@@ -150,91 +105,64 @@ per-ROI files).
    }
    ```
 
-   37 files landed 37/37 in 20.2 s (0.55 s/ROI; the first ROI after 0.12 s), titles
-   and colours preserved, unique `roi-<uuid>` ids. `runbooks/percell_roi_verification.md`
-   step 4 wraps this in a one-shot session script (launch → layers → upload → bookmark).
-
-   **Fallback (no `setInputFiles`, e.g. console-only sessions): the library's
-   DataTransfer loop, one ROI per call**, indexing the staged array from the caller:
+   Measured: 37 files gave 37 ROIs in 20 s (about 0.6 s per ROI), titles and colours kept.
+3. **No `setInputFiles`** (Claude in Chrome, or a console-only session): the user picks the files in the Upload
+   dialog; or load the ROIs as a staged array (commands page) and upload **one ROI per call**, counting as you go:
 
    ```javascript
    () => window._cartoRoiIo.uploadRois([window._roiUploadData[<i>]], { catalogId: '<catalog-id>' })
    ```
 
-   Each call resolves for that single ROI with
-   `{uploaded, attempted, errors, elapsedS, perRoiS}` — loop `<i>` in the caller
-   and check the count as you go (see "Batching" below for why a batch call of the
-   loop cannot be trusted). `uploadRois` rejects when the live session already holds
-   duplicate titles (`opts.allowDuplicateTitles` overrides).
-4. Verify the session count (glue):
+   Each call resolves with `{uploaded, attempted, errors, elapsedS, perRoiS}`; about 5 s per ROI (50 ROIs, about
+   4 min). Never pass several ROIs in one call: a 20-file call once landed 1 ROI while reporting 20.
+4. **Check the count**:
 
    ```javascript
    () => window._cartoFiber.findShapeArray().length
    ```
 
-5. **Download a Bookmark file** (skill `cartoscope-bookmark`; an online bookmark only
-   when the user is signed in and asks for a link) — uploads are session state and are
-   lost without one. To skip the browser for this step, write the Bookmark file from a
-   settings file that lists the same ROI files.
+5. **Keep it.** An upload is tab state only. Download the session as a Bookmark file (skill `cartoscope-bookmark`),
+   or write the Bookmark file from a settings file that names the same ROI files, with no browser.
 
-### Batching, timing, and expectation-setting
+Uploaded ROIs get new internal ids (`roi-<uuid>`): identify them by title. There are no ROI groups: a group is a
+title prefix (`<group>/<title>`), which the layer list's search box filters on. Keep the prefix short.
 
-- **Multi-file input (primary): ~0.55 s/ROI** measured 2026-09-04 (37 ROIs in
-  20.2 s, all statuses `Loading` until someone presses "Load all ROI data"; the
-  bookmark does not need that). Estimate `N × 0.6 s` and verify the fiber count
-  once at the end.
-- **DataTransfer loop (fallback): one ROI per `uploadRois` call.** Default dispatch
-  interval 2.5 s (`opts.intervalMs`); actual throughput ~5 s/ROI because
-  CartoScope's synchronous tile fetch + SGE computation runs in the change handler
-  (50 ≈ 4 min, 100 ≈ 8 min). Batch mode of the loop is BROKEN on this build: the
-  file input is CONSUMED by each upload, and a node queried ONCE feeds a detached
-  input from the second file on — a 20-file call was measured landing **1** ROI
-  while resolving `{uploaded: 20, errors: []}`. Loop in the caller, one ROI per
-  call, and verify the fiber count between calls.
-- Compare the measured rate against these expectations; if it deviates >20%,
-  update this section.
+## Rename and delete (a batch: confirm once)
 
-## Also available in `_cartoRoiIo` — Manage-panel writes (NO catalogId)
-
-Both drive the **shipped** Manage panel and verify against it before resolving. Both
-take **no `catalogId`**, and both have a hard PRECONDITION: the ROI drawer's Manage
-tab must already be open —
+Both drive CartoScope's Manage panel, check their effect there, and refuse rather than guess (no title matches,
+duplicate titles). Neither opens the panel itself (navigating from inside a destructive call is how you delete in
+the wrong session), so open it first, in the same call. Exact titles only.
 
 ```javascript
-await _cartoFlows.ensureRoiPanel({ tab: 'Manage' });   // requires js/cartoscope_flows.js
+() => window._cartoFlows.ensureRoiPanel({ tab: 'Manage' })
+  .then(() => window._cartoRoiIo.renameRois([{ from: '<old>', to: '<new>' }]))
+  .then(r => JSON.stringify(r))
 ```
 
-Neither function will open it: navigating the UI from inside a destructive call is how
-you delete in the wrong session.
+- `renameRois(pairs)` renames in order and returns `{results, summary}`; a rename it cannot see in the panel is a
+  failure.
+- `deleteRois(['<title>', ...])` returns `{deleted, notFound, confirmed}`. It resolves only when every title is gone
+  and the row count dropped by exactly that number; it rejects when no title matches.
 
-- `deleteRois(titles, opts)` — delete by EXACT title → `{deleted, notFound, confirmed}`.
-  Resolves only once every requested title is gone from the panel AND the row count
-  dropped by exactly the number selected. Rejects when no title matches (a silent no-op
-  hides caller bugs); duplicate titles refuse rather than guess.
-- `renameRois(pairs, opts)` — sequential rename `{from, to}` → `{results, summary}`;
-  an unverified rename is reported as a FAILURE. Renames are session-only, so download a
-  Bookmark file afterward (skill `cartoscope-bookmark`; it keeps renames).
+Renames and deletions are tab state: download a Bookmark file afterwards (it keeps renames).
 
-## Gotchas (operational)
+## Problems
 
 | Symptom | Cause | Fix |
-|---------|-------|-----|
-| "Mismatch dataset id from loaded ROI" | ROI `catalogId` ≠ loaded dataset — or the payload was an ARRAY (`catalogId` undefined on arrays) | Use registry `catalog_id`; one OBJECT per file. `uploadRois` pre-validates both and rejects before dispatching |
-| catalogId mismatch thrown by the library | `opts.catalogId` ≠ `window._cartoCatalog.catalogId` | You are pointed at the wrong session or set the wrong catalog — resolve from the registry, re-run setup |
-| "Invalid dataset" | Dataset not fully loaded when the handler ran | Wait until title + zoom show, then retry |
-| "no input[type=file]..." error | ROI panel not open, or the toolbar's **Upload** not clicked yet (this build mounts the input on that click) | Click "ROI" in the top nav, then the ROI toolbar's Upload, retry |
-| `uploadRois` rejects with "duplicate ROI titles" / layer rows multiply after an upload | The base session restored two ROIs with one title (`roi-bookmark-<title>` id collision, COMPAT §1 ★★★) | Start from the zero-ROI launch URL, or rename one of each pair in Manage and re-bookmark; `_cartoRoiIo.duplicateTitles()` shows the pairs |
-| Upload silently does nothing | A generic file-input selector hit the alias-TSV input | Library pins `input[type="file"][accept*=".geojson"]` — do not override |
-| Extraction returns 0 / throws no-match | ROIs not loaded yet, or bookmark switched mid-flow | Wait for load; re-extract after any bookmark switch |
-| Renames vanish after restore | ROI titles are session-only | Re-apply via `renameRois`, then download a Bookmark file (skill `cartoscope-bookmark`), which keeps them |
-| Uploaded ROIs have new internal ids | CartoScope assigns fresh `roi-{uuid}` on upload | Expected — identify ROIs by `title`, not id |
+|---|---|---|
+| "Mismatch dataset id from loaded ROI" | the file's `catalogId` is another Dataset's, or the file holds an array | write the files again for this Dataset; one object per file |
+| `catalogId` mismatch thrown by the module | `window._cartoCatalog` names another Dataset than the call | you are in another session than you think: check the page, set `_cartoCatalog` again |
+| "Invalid dataset" | the Dataset was not fully loaded | wait until the title and zoom show, then retry |
+| no `input[type=file]` | the ROI drawer is closed, or Upload was not clicked | open the ROI drawer, click Upload, retry |
+| "duplicate ROI titles", or layer rows multiply after an upload | the session restored two ROIs with one title | start from the launch link, or rename one of each pair; `duplicateTitles()` lists them |
+| an upload silently does nothing | a generic file-input selector hit the names (alias) input | select the input by `accept*=".geojson"`, as above |
+| the download returns nothing or throws | ROIs not loaded yet, or the session changed mid-way | wait for the load; download again after any change of session |
+| renames gone after a restore | an online Bookmark restore was seen to lose renames | rename again, then download a Bookmark file, which keeps them |
+| hundreds of `POST /log-error/` 404 in the console | CartoScope's own logging, one per tile of each ROI | not an ROI failure |
 
-## Limitations
+## Limits
 
-- Upload is one-ROI-per-FILE by design (one CartoScope-native object per file);
-  the shipped Upload input takes many files at once (`multiple`), the library's
-  DataTransfer fallback still feeds one file per call, per the batching note above.
-- Uploaded ROIs are individual layers: this build creates NO group (the
-  "Upload by group" dialog of `docs/sandbox_upload.md` did not ship in that form;
-  feedback FR-004). A group is a title prefix (`cartoagent_lite.percell_rois build --group`)
-  plus the layer-list search box.
+- The modules depend on CartoScope's page internals, which are not an API. The commands page says where the
+  checks of each function on a live site are recorded; record a first live use there.
+- One ROI per file by design. The Upload input takes many files at once; the one-ROI-per-call route is the
+  fallback.

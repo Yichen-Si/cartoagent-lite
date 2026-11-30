@@ -5,7 +5,9 @@
 release's SHA256SUMS by tier and glibc, the release folder and its override, the release download with its checksum
 (a made-up release served by a stand-in opener), the plain build after an illegal instruction, the tarball layouts
 unpack takes, the stop sentences (no build, no glibc, too old a glibc, no answer, certificate, HTTP error), the
-proxy taken from the environment by the download (a stand-in proxy on 127.0.0.1), the environment and the error
+two names of the variable and their order, the system and CPU of a machine, a made-up SHA256SUMS with macOS and
+Windows files (a zip is unpacked too), the check for sub-commands (`require`), the switch that forbids a download
+(ALLOW_DOWNLOAD), RELEASE.txt, the proxy taken from the environment by the download (a stand-in proxy on 127.0.0.1), the environment and the error
 text of a failed punkst run, and the command lists for a box and for an ROI file.
 
 Run: python3 tests/test_punkst_run.py
@@ -25,6 +27,7 @@ import tarfile
 import tempfile
 import threading
 import urllib.error
+import zipfile
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(TESTS_DIR)
@@ -42,7 +45,7 @@ FORK = "https://github.com/hyunminkang/punkst/releases/download/v0.1.3-https1"
 FORK_PLAIN = "punkst-0.1.3-https1-linux-x86_64-glibc2.28.tar.gz"
 FORK_V3 = "punkst-0.1.3-https1-linux-x86_64-v3-glibc2.28.tar.gz"
 FORK_V4 = "punkst-0.1.3-https1-linux-x86_64-v4-glibc2.28.tar.gz"
-ENV_KEYS = (pr.ENV, pr.RELEASE_ENV, "SSL_CERT_FILE", "CURL_CA_BUNDLE", "http_proxy", "https_proxy", "HTTP_PROXY",
+ENV_KEYS = (pr.ENV, pr.OLD_ENV, pr.RELEASE_ENV, "SSL_CERT_FILE", "CURL_CA_BUNDLE", "http_proxy", "https_proxy", "HTTP_PROXY",
             "HTTPS_PROXY", "no_proxy", "NO_PROXY", "all_proxy", "ALL_PROXY")
 
 
@@ -101,6 +104,11 @@ def check_finder_order():
     try:
         assert pr.find(given, work, env={pr.ENV: envp}) == given
         assert pr.find(None, work, env={pr.ENV: envp}) == envp
+        # the common name first, then the older lite name, then the working folder
+        assert (pr.ENV, pr.OLD_ENV) == ("CARTOAGENT_PUNKST", "CARTOAGENT_LITE_PUNKST")
+        oldp = executable(os.path.join(TMP, "oldenv", "punkst"))
+        assert pr.find(None, work, env={pr.ENV: envp, pr.OLD_ENV: oldp}) == envp
+        assert pr.find(None, work, env={pr.OLD_ENV: oldp}) == oldp
         assert pr.find(None, work, env={}) == bundled
         assert pr.find(None, os.path.join(TMP, "nowork"), env={}) == onpath
         os.environ["PATH"] = os.path.join(TMP, "empty")
@@ -111,6 +119,7 @@ def check_finder_order():
     open(plain_file, "w").close()
     raises(lambda: pr.find(plain_file, work, env={}), "is not an executable file")
     raises(lambda: pr.find(None, work, env={pr.ENV: plain_file}), f"${pr.ENV}")
+    raises(lambda: pr.find(None, work, env={pr.OLD_ENV: plain_file}), f"${pr.OLD_ENV}")
 
 
 def check_tier():
@@ -146,7 +155,7 @@ def check_pick_asset():
     msg = raises(lambda: pr.pick_asset(fork, "x86_64-v3", (2, 17), "v0.1.3-https1"), "needs glibc 2.28 or newer")
     assert msg == ("Reading the molecules of a Dataset needs punkst, and none was found; the punkst release "
                    "v0.1.3-https1 needs glibc 2.28 or newer, and this machine has glibc 2.17. Install punkst built for "
-                   "this machine and set CARTOAGENT_LITE_PUNKST to it, or run this in a session with a newer "
+                   "this machine and set CARTOAGENT_PUNKST to it, or run this in a session with a newer "
                    "Linux."), msg
     # a release with builds for two glibc versions (as upstream v0.1.3 has): the newest one this machine runs
     up = "".join(f"{'0' * 64}  punkst-0.1.3-linux-x86_64{t}-glibc{g}.tar.gz\n"
@@ -239,6 +248,8 @@ def check_download_and_checksum():
         assert urls == [f"{FORK}/{pr.SUMS}", f"{FORK}/{FORK_PLAIN}"], urls
         assert any("v0.1.3-https1" in n and "github.com" in n for n in notes), notes
         assert any("matches" in n for n in notes), notes
+        rel = open(os.path.join(work, "punkst", pr.RELEASE_FILE)).read()
+        assert "release\tv0.1.3-https1\n" in rel and f"file\t{FORK_PLAIN}\n" in rel, rel
     # $CARTOAGENT_LITE_PUNKST_RELEASE: the files come from that folder
     other = "https://example.org/releases/v9"
     with environ(**{pr.RELEASE_ENV: other + "/"}):
@@ -331,11 +342,20 @@ def check_stops():
     try:
         with environ():
             work = os.path.join(TMP, "stop")
-            msg = raises(lambda: pr.ensure(work, None, note=lambda m: None, system="Darwin", machine="arm64"),
-                         "has no build")
-            assert msg == ("Reading the molecules of a Dataset needs punkst, and none was found; this machine is "
-                           "Darwin arm64, for which the punkst release v0.1.3-https1 has no build. Install punkst and "
-                           "set CARTOAGENT_LITE_PUNKST to it, or run this in a Linux x86_64 session."), msg
+            # a Mac: the release's SHA256SUMS is read, and it lists Linux builds only
+            linux_only = {pr.SUMS: sums_of({FORK_PLAIN: b"a", FORK_V3: b"b"})}
+            seen = []
+            msg = raises(lambda: pr.download(work, opener=opener_for(linux_only, seen), note=lambda m: None,
+                                             system="Darwin", machine="arm64"), "has no build")
+            assert msg == ("Reading the molecules of a Dataset needs punkst, and none was found; the punkst release "
+                           "v0.1.3-https1 has no build for macOS arm64. Install punkst and set CARTOAGENT_PUNKST to "
+                           "it."), msg
+            assert seen == [pr.SUMS] and not os.path.exists(os.path.join(work, "punkst")), seen
+            msg = raises(lambda: pr.download(work, opener=opener_for(linux_only, []), note=lambda m: None,
+                                             system="Windows", machine="AMD64"), "has no build for Windows x86_64")
+            msg = raises(lambda: pr.download(work, opener=opener_for(linux_only, []), note=lambda m: None,
+                                             system="Linux", machine="aarch64", glibc="2.35"),
+                         "has no build for Linux arm64")
 
             def failing(error):
                 def opener(url_req, timeout=None):
@@ -345,7 +365,7 @@ def check_stops():
                                            downloader=failing(urllib.error.URLError("Name or service not known"))),
                          "did not answer")
             assert msg.endswith("the download from github.com did not answer (Name or service not known); allow "
-                                "that host or set CARTOAGENT_LITE_PUNKST."), msg
+                                "that host or set CARTOAGENT_PUNKST."), msg
             cert = urllib.error.URLError("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed "
                                          "certificate in certificate chain (_ssl.c:1000)")
             msg = raises(lambda: pr.ensure(work, None, note=lambda m: None, system="Linux", machine="x86_64",
@@ -356,6 +376,125 @@ def check_stops():
                                            downloader=failing(missing)), "HTTP 404")
             assert "$CARTOAGENT_LITE_PUNKST_RELEASE" in msg, msg
     finally:
+        os.environ["PATH"] = old
+
+
+def zipball(top="punkst-0.2.0-windows-x86_64", program="punkst.exe", extra=None):
+    """A made-up Windows release: <top>/bin/punkst.exe and <top>/README.md in a zip."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr(f"{top}/bin/{program}", b"MZ")
+        zf.writestr(f"{top}/README.md", b"r")
+        for name, data in extra or []:
+            zf.writestr(name, data)
+    return buf.getvalue()
+
+
+def check_other_systems():
+    """A release that lists macOS and Windows files: the build of this system and CPU is taken, with no change of
+    the code; the zip of a Windows build is unpacked; RELEASE.txt says what was downloaded."""
+    assert pr.machine_key("Darwin", "arm64") == ("macos", "arm64")
+    assert pr.machine_key("Darwin", "x86_64") == ("macos", "x86_64")
+    assert pr.machine_key("Linux", "x86_64") == ("linux", "x86_64")
+    assert pr.machine_key("Linux", "aarch64") == ("linux", "arm64")
+    assert pr.machine_key("Windows", "AMD64") == ("windows", "x86_64")
+    assert pr.machine_key("FreeBSD", "riscv64") == ("freebsd", "riscv64")
+    mac = "punkst-0.2.0-macos-arm64.tar.gz"
+    win = "punkst-0.2.0-windows-x86_64.zip"
+    lin = "punkst-0.2.0-linux-x86_64-glibc2.28.tar.gz"
+    static = "punkst-0.2.0-linux-arm64.tar.gz"
+    data = {mac: tarball("punkst-0.2.0-macos-arm64", lib=False), win: zipball(), lin: tarball(), static: tarball()}
+    sums = sums_of(data).decode()
+    assert pr.release_builds(sums, "macos") == [("arm64", None, "0.2.0", mac)]
+    assert pr.release_builds(sums, "windows") == [("x86_64", None, "0.2.0", win)]
+    assert sorted(b[3] for b in pr.release_builds(sums)) == sorted([lin, static])
+    assert pr.pick_asset(sums, "arm64", None, "t", system="macos") == mac
+    assert pr.pick_asset(sums, "x86_64", None, "t", system="windows") == win
+    assert pr.pick_asset(sums, "x86_64", (2, 35), "t") == lin
+    assert pr.pick_asset(sums, "arm64", (2, 35), "t") == static, "a build that names no glibc runs on any"
+    raises(lambda: pr.pick_asset(sums, "x86_64", None, "v9", system="macos"), "has no build for macOS x86_64")
+    files = dict({k: v for k, v in data.items()}, **{pr.SUMS: sums.encode()})
+    ok = lambda b: (True, 0, "")  # noqa: E731
+    url = "https://example.org/releases/v0.2.0"
+    with environ():
+        work = os.path.join(TMP, "mac")
+        seen = []
+        path = pr.download(work, opener=opener_for(files, seen), note=lambda m: None, runner=ok, url=url,
+                           system="Darwin", machine="arm64")
+        assert seen == [pr.SUMS, mac] and path == os.path.join(work, "punkst", "bin", "punkst"), (seen, path)
+        assert os.access(path, os.X_OK)
+        rel = dict(line.split("\t") for line in open(os.path.join(work, "punkst", pr.RELEASE_FILE)).read().splitlines())
+        assert rel == {"release": "v0.2.0", "folder": url, "file": mac,
+                       "sha256": hashlib.sha256(data[mac]).hexdigest()}, rel
+        work = os.path.join(TMP, "win")
+        path = pr.download(work, opener=opener_for(files, []), note=lambda m: None, runner=ok, url=url,
+                           system="Windows", machine="AMD64")
+        assert path == os.path.join(work, "punkst", "bin", "punkst.exe") and os.path.isfile(path), path
+        assert pr.bundled(work, windows=True).name == "punkst.exe" and pr.bundled(work, windows=False).name == "punkst"
+        # ensure takes the same road when nothing is found
+        old = os.environ.get("PATH", "")
+        os.environ["PATH"] = os.path.join(TMP, "empty")
+        try:
+            saved = pr.download
+            calls = []
+            pr.download = lambda w, **kw: calls.append(kw) or "got"
+            try:
+                assert pr.ensure(os.path.join(TMP, "mac2"), None, system="Darwin", machine="arm64") == "got"
+            finally:
+                pr.download = saved
+            assert calls and calls[0]["system"] == "Darwin" and calls[0]["machine"] == "arm64", calls
+        finally:
+            os.environ["PATH"] = old
+    # zip refusals: no program, an entry outside the folder
+    raises(lambda: pr.unpack(zipball(program="other.exe"), os.path.join(TMP, "up", "zipnobin", "punkst"),
+                             windows=True), "holds no bin/punkst.exe")
+    evil = zipball(extra=[("punkst-0.2.0-windows-x86_64/../../evil.txt", b"x")])
+    raises(lambda: pr.unpack(evil, os.path.join(TMP, "up", "zipevil", "punkst"), windows=True), "not a plain file")
+    raises(lambda: pr.unpack(b"PK not a zip", os.path.join(TMP, "up", "zipjunk", "punkst"), windows=True),
+           "could not be unpacked")
+
+
+def check_require():
+    """The version check: a punkst that lacks a sub-command a script needs is named too old."""
+    new = executable(os.path.join(TMP, "new", "punkst"), "#!/bin/sh\nexit 0\n")
+    old = executable(os.path.join(TMP, "old", "punkst"),
+                     "#!/bin/sh\ncase \"$1\" in export-pmtiles|de-chisq) exit 0;; esac\n"
+                     "echo \"Unknown command: $1\" >&2\nexit 1\n")
+    needs = ["export-pmtiles", "draw-pixel-factors", "draw-pixel-features"]
+    assert pr.require(new, needs) == new
+    assert pr.missing_subcommands(old, needs) == ["draw-pixel-factors", "draw-pixel-features"]
+    msg = raises(lambda: pr.require(old, needs), "is too old")
+    assert msg == f"The punkst at {old} is too old: it has no draw-pixel-factors. Set CARTOAGENT_PUNKST to a newer one.", msg
+    assert pr.require(old, ["export-pmtiles", "de-chisq"]) == old
+    # asked once per program and sub-command in a process
+    calls = []
+    counting = lambda b, s: calls.append(s) or True  # noqa: E731
+    assert pr.missing_subcommands("/nowhere/punkst", ["a"], counting) == [] and calls == ["a"]
+    assert pr.missing_subcommands("/nowhere/punkst", ["a"]) == [], "the answer is kept"
+    assert pr.missing_subcommands(os.path.join(TMP, "nothing-here"), ["export-pmtiles"]) == ["export-pmtiles"]
+
+
+def check_no_download_switch():
+    """With ALLOW_DOWNLOAD False (cartoagent sets it) nothing is fetched: one sentence, no request."""
+    old = os.environ.get("PATH", "")
+    os.environ["PATH"] = os.path.join(TMP, "empty")
+    pr.ALLOW_DOWNLOAD = False
+    try:
+        with environ():
+            seen = []
+            want = "cartoagent does not download punkst: run scripts/build-tools.sh punkst or set CARTOAGENT_PUNKST."
+            for system, machine in (("Linux", "x86_64"), ("Darwin", "arm64")):
+                msg = raises(lambda: pr.ensure(os.path.join(TMP, "never"), None, system=system, machine=machine),
+                             "does not download punkst")
+                assert msg == want, msg
+            msg = raises(lambda: pr.download(os.path.join(TMP, "never"), tier="x86_64", glibc="2.35",
+                                             opener=opener_for({}, seen)), "does not download punkst")
+            assert msg == want and seen == [] and not os.path.exists(os.path.join(TMP, "never")), (msg, seen)
+            # a punkst that is found is still used
+            given = executable(os.path.join(TMP, "given2", "punkst"))
+            assert pr.ensure(os.path.join(TMP, "never"), given) == given
+    finally:
+        pr.ALLOW_DOWNLOAD = True
         os.environ["PATH"] = old
 
 
@@ -482,7 +621,8 @@ def check_release():
 
 
 CHECKS = [check_finder_order, check_tier, check_release_folder, check_pick_asset, check_glibc,
-          check_download_and_checksum, check_unpack_layouts, check_stops, check_download_proxy, check_command_lists,
+          check_download_and_checksum, check_unpack_layouts, check_stops, check_other_systems, check_require,
+          check_no_download_switch, check_download_proxy, check_command_lists,
           check_remote_failure, check_release]
 
 

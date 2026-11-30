@@ -2583,7 +2583,7 @@ def main(argv=None):
     c.add_argument("bookmark", help="the Bookmark file")
     g = c.add_mutually_exclusive_group(required=True)
     g.add_argument("--settings", help="the settings file the Bookmark should follow")
-    g.add_argument("--catalog", help="the Dataset address (for a Bookmark with no settings)")
+    g.add_argument("--catalog", help="the Dataset address, or its CartoStore id (for a Bookmark with no settings)")
     c.add_argument("--rois", nargs="+", default=[], help="ROI files the Bookmark's ROIs should equal (with --catalog)")
     c.add_argument("--names", action="append", default=[], help="LAYER=TSV: the names of a factor layer")
     c.add_argument("--colors", action="append", default=[], help="LAYER=TSV: the colours of a factor layer")
@@ -2609,28 +2609,36 @@ def main(argv=None):
                                           "download without one)")
     sd.add_argument("--site", help=f"the CartoScope site (default ${SITE_ENV}, else {SITE_DEFAULT})")
     a = ap.parse_args(argv)
+    from cartoagent_lite import cartostore   # here, not at the top: cartostore reads the index with http_fetcher
+
+    def address(value):
+        """The Dataset address of a settings' dataset or of --catalog: an id, a CartoScope dataset link or a name
+        of data/catalogs.json is looked up (one line says what it became); an address is taken as it is."""
+        return cartostore.resolve_for_script(value) if value else value
+
     try:
         if a.cmd == "write":
             fetcher = None
+            ds = address(load_settings(a.settings)["dataset"])
             if a.catalog_dir:
-                st = load_settings(a.settings)
-                if not st["dataset"]:
+                if not ds:
                     raise BookmarkFileError("The settings file needs a dataset: the address of the Dataset's "
                                             "catalog.yaml.")
-                fetcher = folder_fetcher(a.catalog_dir, parse_address(st["dataset"]).https_folder)
-            _print_write(write(a.settings, out=a.out, fetcher=fetcher, site=a.site))
+                fetcher = folder_fetcher(a.catalog_dir, parse_address(ds).https_folder)
+            _print_write(write(a.settings, out=a.out, dataset=ds, fetcher=fetcher, site=a.site))
             return 0
         if a.cmd == "check":
             fetcher = None
+            a.catalog = address(a.catalog)
+            ds = a.catalog or (address(load_settings(a.settings)["dataset"]) if a.settings else None)
             if a.catalog_dir:
-                ds = a.catalog or load_settings(a.settings)["dataset"]
                 fetcher = folder_fetcher(a.catalog_dir, parse_address(ds).https_folder)
             if a.settings and a.rois:
                 raise BookmarkFileError("--rois goes with --catalog; with --settings the ROI files come from the "
                                         "settings.")
             names = {k: read_names(p) for k, p in _pairs(a.names, "--names").items()}
             colors = {k: read_colors(p) for k, p in _pairs(a.colors, "--colors").items()}
-            res = check(a.bookmark, settings_path=a.settings, dataset=a.catalog, rois=a.rois, names=names,
+            res = check(a.bookmark, settings_path=a.settings, dataset=ds, rois=a.rois, names=names,
                         colors=colors, fetcher=fetcher, tol_um=a.tol_um, report=a.report)
             for row in res["rows"]:
                 print(f"{row['severity']}: {row['sentence']}")
@@ -2667,7 +2675,7 @@ def main(argv=None):
             print(f"wrote {res['script']}")
             print(f"run it with: browser_run_code_unsafe({{ filename: {json.dumps(res['script'])} }})")
             return 0
-    except (BookmarkFileError, miniyaml.YamlError) as e:
+    except (BookmarkFileError, miniyaml.YamlError, cartostore.StoreError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
     except FetchError as e:

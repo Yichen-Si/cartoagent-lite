@@ -205,7 +205,8 @@ import_date · notes`. Consolidated JS symbols get one row per source variant wi
 guard-choice rationale in `notes`. `catalogs.json` (which cannot carry a comment header)
 is covered by its manifest row alone.
 
-License: **MIT** (decided 2026-08; `LICENSE` at repo root). The repository is public under the MIT licence.
+License: **MIT** (decided 2026-08; `LICENSE` at repo root), the same licence as cartoagent since 2026-11-30.
+The repository is public under the MIT licence.
 
 Import rules:
 

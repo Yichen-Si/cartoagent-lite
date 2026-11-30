@@ -144,4 +144,4 @@ Stated as they are; do not work around them.
 ## Online Bookmarks (signed in)
 
 An online Bookmark (a link) needs an account and is saved only when the user asks for a link; the commands page says
-how. Never sign in for the user, and never make a Bookmark public unless the user asks.
+how. Never sign in for the user; approve each online Bookmark on its own; always Unlisted, never Public.

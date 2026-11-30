@@ -69,8 +69,8 @@ python3 "$LITE/cartoagent_lite/dotplot.py" --dataset s3://<bucket>/<path>/catalo
 It reads the same small tables, then the molecules inside the ROIs with punkst (one export of the regions' union,
 each molecule once), counts each molecule once for its top label, runs the punkst marker test (de-chisq, one
 against the rest) on that count table for the colours, and draws one block: every ROI pooled. It finds punkst as
-the skill `define-regions` says (`--punkst PATH`, `CARTOAGENT_LITE_PUNKST`, a download in `--work`, `PATH`; on Linux
-x86_64 it downloads the checked release) and stops with one sentence when there is none.
+the skill `define-regions` says (`--punkst PATH`, `CARTOAGENT_PUNKST`, an earlier download in `--work`, `PATH`,
+else the checked release build for this machine is downloaded) and stops with one sentence when there is none.
 
 | Option | Default | Meaning |
 |---|---|---|

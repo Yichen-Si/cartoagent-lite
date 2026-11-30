@@ -149,7 +149,7 @@ under `checks` and the current labels do not change.
 - **CartoScope**: `hex_outline.py --view annot/ --name <name> --layer tree` writes one GeoJSON outline per region in the
   build's raw frame. Apply the dataset's CartoScope frame transform first, then upload with the `cartoscope-roi-geojson`
   skill (one ROI per call), or skip the upload and write a Bookmark file that lists the outlines (skill
-  `cartoscope-bookmark`; an online bookmark only when the user is signed in and asks for a link). ROIs a person draws in CartoScope come back as
+  `cartoscope-bookmark`; an online bookmark only when the user asks for a link, approved on its own, always Unlisted). ROIs a person draws in CartoScope come back as
   GeoJSON for the page's ROI overlay and the anatomy file's `rois`.
 
 ## Stop rule and release

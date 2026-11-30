@@ -1,0 +1,113 @@
+---
+name: spatial-maps
+description: >
+  Draw pixel-aligned spatial maps: factors and genes for an ROI or a box, with outline, scale bar and legend;
+  with the installed command also cell clusters, cell polygons, hexagons, molecules, image rasters (DAPI, H&E),
+  whole Samples, panels and the interactive map. Use for "show me a map of X", "draw factor / gene / cell type X",
+  "where is X on the tissue", "DAPI", "H&E", "make a panel", "interactive map".
+---
+
+<!-- This file is kept in cartoagent-lite (skills/spatial-maps/; lite/skills/spatial-maps/ in a cartoagent
+     checkout). A copy elsewhere is made by a build step: do not edit a copy. -->
+
+# Spatial maps
+
+A map shows where something is on the tissue: the factors of a model, or a few genes, drawn pixel by pixel for a
+region of one Sample. Coordinates are the Catalog's micrometres, the ones CartoScope shows. Every map of the same
+box at the same micrometres per pixel has the same size and the same bounds, so maps of different things lie on
+top of each other pixel for pixel. Each map comes with a small file that says where it sits on the tissue, a
+legend table, and a scale bar.
+
+**Commands.** If `reference/cartoagent.md` is in this folder, follow it. Otherwise follow `reference/lite.md`.
+Each step below names what to do; the commands page gives the command for it.
+
+**Where it runs.** A factor map or a gene map of a region runs anywhere that can read the Dataset over https and
+run punkst: punkst reads the molecules of the box and draws them. A Linux x86_64 session (glibc 2.28 or newer)
+fetches the punkst release by itself; elsewhere punkst must be installed. Only the tiles the box needs are read:
+a field of a few hundred micrometres takes seconds.
+
+## What can be drawn
+
+| Map | No install (the scripts) | The installed command |
+|---|---|---|
+| the factors of a model, for an ROI or a box | yes | yes |
+| a few chosen factors, the others in one muted colour | yes | yes |
+| up to 4 genes, one colour each | yes | yes |
+| ROI outline, scale bar, legend table, the map with its legend as one picture | yes | yes |
+| a whole Sample | not yet | yes |
+| the most frequent label of each pixel, a region cut out by a polygon | not yet | yes |
+| a map turned to match CartoScope (y up) or by an angle | not yet | yes |
+| single molecules as points | not yet | yes |
+| an image of the tissue (DAPI, H&E) | not yet | yes |
+| several maps as one panel with shared legends | not yet | yes |
+| hexagons, cell outlines and cell clusters | not yet | yes |
+| a live map with pan and zoom | no | yes, in JupyterLab |
+
+When the user asks for a map of a "not yet" row and only the scripts are there, say so in one sentence and offer
+what can be drawn (a factor or gene map of the same region). Do not draw the missing kind with code of your own.
+
+## 0 · What to draw
+
+| The user asks | Draw |
+|---|---|
+| "show me this region", "what is here" | the factor map of one model |
+| "where is this factor / cell type" | that factor in its colour, every other factor in one muted dark colour |
+| "where is this gene", "draw these genes" | a gene map, with every molecule in grey under it so the tissue shows |
+| a structure they name but no region | first find or define the region: skill `define-regions` |
+| "which Dataset", "which model" | skill `find-datasets` |
+
+Start with the plain map. Add something (a second factor, another colour, a finer scale) only when the user asks
+or the plain map cannot be read.
+
+## 1 · The region
+
+- An ROI file (CartoScope GeoJSON in micrometres): one map per region, padded a little so the surroundings show,
+  with the outline drawn on it.
+- A box in micrometres, read off CartoScope or an earlier map: one map. ROIs given with a box are only outlined.
+- A box whose edges are not multiples of the micrometres per pixel is widened outward to them, so that maps of
+  other boxes share one pixel grid. The run says which box was drawn.
+- Maps are drawn with y running down the image, as the tools write them. CartoScope shows y up. Say so when the
+  user compares a map with CartoScope.
+
+## 2 · The factors or the genes
+
+- Print the model's factors with their names and top genes (commands page) and choose from that table. Never
+  choose a factor from memory of what a cell type "should" be called, and never from its number alone.
+- Names that nobody reviewed are draft names. The run says when the names are drafts: say so with the map.
+- A gene map shows at most 4 genes. More colours cannot be told apart: draw several maps.
+- Check that a gene is on the panel before promising a map of it; the run stops with the nearest names when it is
+  not.
+
+## 3 · Scale
+
+- Micrometres per pixel: leave the default for a factor map (it follows the Sample's molecule density). Gene
+  molecules are sparse: a gene map reads better about twice as coarse.
+- A field of a few hundred micrometres is the size these maps are made for. A box of several millimetres at the
+  default scale is a very large image that shows little: use a coarser scale, or draw a smaller field.
+
+## 4 · How a pixel gets its colour
+
+- In a factor map each molecule takes the blend of its most probable factors' colours, and a pixel shows the
+  average colour of its molecules. A pixel with molecules of two factors is a blend that belongs to neither. Say
+  "posterior-blended" in a caption.
+- Black means no molecule. When only chosen factors are drawn and the others are left out, black also means
+  "another factor": give the others a muted colour so that the two can be told apart.
+- In a gene map each molecule of a chosen gene is one coloured pixel; the grey under it is every molecule of the
+  box. It is transcript density, not a stain: it outlines tissue and lumens but is not DAPI or H&E.
+
+## 5 · Look before reporting
+
+Open every image and look at it. Check: the structure is in the frame and the outline is where expected; the
+colours can be told apart and match the legend; the map is dense enough to read (else change the scale); black
+areas are understood. Never describe a map you did not see.
+
+## Report back
+
+- each image with its path and one line on what it shows;
+- the Dataset, the model, the region (the ROI file or the box) and the micrometres per pixel;
+- which factors or genes were drawn and in which colours, and whether the names are drafts;
+- the scale-bar length;
+- for a gene map with the grey background: that the grey is transcript density, not a stain.
+
+To find or define the region first, use the skill `define-regions`; for the marker genes of the factors on the
+map, the skill `marker-dotplot`; to explore the region in CartoScope, the skill `cartoscope-bookmark`.

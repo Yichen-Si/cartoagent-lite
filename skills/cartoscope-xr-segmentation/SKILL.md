@@ -20,6 +20,8 @@ description: >
 
 # CartoScope XR segmentation → ROIs
 
+A batch change in the user's browser: rules in skill `cartoscope-roi-geojson` (Rules for the user's browser).
+
 > **Paths.** `cartoagent_lite/`, `js/`, `scripts/`, `docs/`, `runbooks/` and `skills/` below are relative to the
 > cartoagent-lite root: `${CLAUDE_PLUGIN_ROOT}` when this skill is loaded from the installed plugin, the
 > repository root in a checkout. Run modules as `python3 "${CLAUDE_PLUGIN_ROOT}/cartoagent_lite/<module>.py"`;
@@ -47,7 +49,7 @@ Factor annotation of the resulting cells is a separate step
 ## Step 1 — get the ROI geometry you will filter against (browser, one call)
 
 Download every ROI in the session once and reuse it for both filters. Follow
-`skills/cartoscope-roi-geojson` Mode A: inject
+`skills/cartoscope-roi-geojson`, Get ROIs out: inject
 `js/cartoscope_fiber.js` → `js/cartoscope_ui.js` → `js/cartoscope_roi_io.js`, set
 `window._cartoCatalog`, then
 
@@ -57,7 +59,7 @@ Download every ROI in the session once and reuse it for both filters. Follow
   .then(fc => JSON.stringify(fc))
 ```
 
-Parse the temp file with the ONE recipe in that skill (it is the authoritative
+Parse the temp file with the ONE recipe in that skill's `reference/lite.md` (it is the authoritative
 statement of the harness quirks — do not restate it here). Then, in Python:
 
 - write the **whole** FeatureCollection to `existing_rois.geojson` → this is
@@ -120,7 +122,7 @@ starting.
 
 ## Step 4 — upload (browser)
 
-Use `skills/cartoscope-roi-geojson` Mode B unchanged: the per-ROI files this CLI
+Use `skills/cartoscope-roi-geojson`, Put ROIs in, unchanged: the per-ROI files this CLI
 writes are already CartoScope-native. Stage them into `window._roiUploadData`
 with a staging file + `addScriptTag` (never inline — the 3 KB evaluate limit),
 then
@@ -136,8 +138,8 @@ then
   glue, one call per ROI, and check the count as you go.
 - The ROI panel must be open (the `.geojson` file input only exists then).
 - Verify with `_cartoFiber.findShapeArray().length`, then **download a Bookmark file**
-  (skill `cartoscope-bookmark`; an online bookmark only when the user is signed in and
-  asks for a link) — uploads are session state.
+  (skill `cartoscope-bookmark`; an online bookmark only when the user asks for a link,
+  approved on its own, always Unlisted) — uploads are session state.
 
 ## Gotchas
 

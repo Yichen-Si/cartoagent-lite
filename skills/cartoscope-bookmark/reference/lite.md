@@ -134,8 +134,8 @@ Only when the user asks for a link, in the user's own signed-in browser; never s
 online Bookmark only after the user approved its title and description.
 
 - **Save**: click **Save and share current work**, type the **Bookmark Title** and **Description** with real
-  typing (both are required; Create does nothing if either is empty), keep **Unlisted** (never public unless the
-  user asks), click **Create**. CartoScope copies the link to the clipboard ("Bookmark created successfully! URL
+  typing (both are required; Create does nothing if either is empty), keep **Unlisted** (always Unlisted, never
+  Public), click **Create**. CartoScope copies the link to the clipboard ("Bookmark created successfully! URL
   copied to clipboard"): ask the user to paste it, read the clipboard, or find the id in the network log. Record
   each link with its title, description and date in the project's own list of bookmarks (the project names the
   file; a common choice is a TSV with the columns `bookmark_id, title, description, date, session, url`).

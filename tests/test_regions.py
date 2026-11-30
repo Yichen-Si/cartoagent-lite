@@ -47,8 +47,11 @@ DF = table()
 BOUNDS = (0.0, 0.0, 400.0, 300.0)
 
 
+INDEX = os.path.join(TESTS_DIR, "fixtures", "cartostore", "index")   # a made-up CartoStore index
+
+
 def run(argv, env=None):
-    e = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", FAKE_PUNKST_SOURCE=MOL)
+    e = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", FAKE_PUNKST_SOURCE=MOL, CARTOAGENT_LITE_INDEX=INDEX)
     e.update(env or {})
     return subprocess.run([sys.executable, SCRIPT] + argv, capture_output=True, text=True, env=e)
 
@@ -316,6 +319,17 @@ def check_factors_list_and_stops():
     assert r.returncode == 2 and "min < max" in r.stderr, r.stderr
     r = run(["detect", "--dataset", toy.ADDR, "--catalog-dir", toy.TOY, "--model", "nope", "--factors", "1"])
     assert r.returncode == 2 and "has no factor layer 'nope'" in r.stderr, r.stderr
+    # a CartoStore id in place of the address: one line says what it became; an unknown id is one sentence
+    by_id = detect_args(os.path.join(TMP, "list-id"), "--factors-list")
+    by_id[by_id.index(toy.ADDR)] = "toy-regions"
+    r = run(by_id)
+    assert r.returncode == 0 and r.stdout.startswith(f"dataset toy-regions = {toy.ADDR}\n"), r.stdout + r.stderr
+    assert "1\tTCell\tG1a, G1b" in r.stdout
+    by_id[by_id.index("toy-regions")] = "toy-region"
+    r = run(by_id)
+    assert r.returncode == 2 and r.stderr.startswith(
+        "error: 'toy-region' is not a Catalog address, a name in data/catalogs.json or a CartoStore id (close: "
+        "toy-regions") and r.stderr.count("\n") == 1, r.stderr
     argv = detect_args(os.path.join(TMP, "stop4"), "--factors", "1")
     argv[argv.index(PUNKST)] = os.path.join(TMP, "no-such-punkst")
     r = run(argv)

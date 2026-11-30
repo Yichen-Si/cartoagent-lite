@@ -1,8 +1,9 @@
 # Provenance: authored for cartoagent-lite 2026-11-29 (regions in lite). Transform: author. Offline.
 """Shared by the region tests (not a test itself): the toy Catalog folder, a made-up molecule table in punkst's
 export layout (two dense patches of the target factors over background and noise), and a stand-in for punkst that
-answers export-pmtiles (rows of the toy table inside the region or box), draw-pixel-factors (a plain PNG of the
-right size) and de-chisq (the top gene of each label), so no test needs punkst or the network."""
+answers export-pmtiles (rows of the toy table inside the region or box), draw-pixel-factors and draw-pixel-features
+(a plain PNG of the right size), de-chisq (the top gene of each label) and `<sub-command> --help` (exit 0 for these
+four, as punkst does), so no test needs punkst or the network."""
 
 import os
 import stat
@@ -52,10 +53,14 @@ def write_molecules(path, seed=7):
 
 
 STAND_IN = r'''#!{python}
-"""A stand-in for punkst in tests: export-pmtiles, draw-pixel-factors, de-chisq."""
+"""A stand-in for punkst in tests: export-pmtiles, draw-pixel-factors, draw-pixel-features, de-chisq."""
 import json, os, sys
 sys.path.insert(0, {repo!r})
 args = sys.argv[1:]
+if "--help" in args:      # the sub-command check of punkst_run.require; not written to the log
+    known = ("export-pmtiles", "draw-pixel-factors", "draw-pixel-features", "de-chisq")
+    lacks = os.environ.get("FAKE_PUNKST_LACKS", "").split(",")
+    sys.exit(0 if args[0] in known and args[0] not in lacks else 1)
 log = os.environ.get("FAKE_PUNKST_LOG")
 if log:
     with open(log, "a") as fh:
@@ -68,9 +73,6 @@ def opt(name, default=None):
 
 cmd = args[0] if args else ""
 if cmd == "export-pmtiles":
-    if "--help" in args:
-        print("export-pmtiles -- stand-in")
-        sys.exit(0)
     import numpy as np
     from matplotlib.path import Path as MplPath
     from cartoagent_lite.regions import rings_of
@@ -107,6 +109,16 @@ elif cmd == "draw-pixel-factors":
         for i in range(w // 4, w // 2):
             for j in range(h // 4, h // 2):
                 img.putpixel((i, j), (255, 255, 0))
+    img.save(opt("--out"))
+elif cmd == "draw-pixel-features":
+    from PIL import Image
+    s = float(opt("--scale"))
+    w = max(1, int(round((float(opt("--xmax")) - float(opt("--xmin"))) / s)))
+    h = max(1, int(round((float(opt("--ymax")) - float(opt("--ymin"))) / s)))
+    img = Image.new("RGB", (w, h), (30, 30, 30) if "--density-background" in args else (0, 0, 0))
+    for i in range(w // 2, 3 * w // 4):
+        for j in range(h // 2, 3 * h // 4):
+            img.putpixel((i, j), (230, 159, 0))
     img.save(opt("--out"))
 elif cmd == "de-chisq":
     out = opt("--out")

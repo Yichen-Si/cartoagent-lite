@@ -30,6 +30,8 @@ IGAN = ("s3://cartostore/data/batch=2026_05/xenium-geo-public-dataset-collection
 PUP = "s3://cartostore/data/batch=2025_12/mouse-embryo-pup-collection/xenium-prime-mouse-pup-ffpe-v2-20251221"
 OTHER = "s3://cartostore/data/batch=2025_12/mouse-embryo-pup-collection/xenium-v1-mouse-pup-20251227"
 IGAN_HTTPS = bf.parse_address(IGAN).https_folder
+# a made-up CartoStore index: a Dataset given by its id is looked up here, never on the network
+os.environ["CARTOAGENT_LITE_INDEX"] = os.path.join(TESTS_DIR, "fixtures", "cartostore", "index")
 
 
 def fetcher(name, folder=None):
@@ -449,7 +451,25 @@ def check_check():
         with open(os.path.join(d, "clean.check.tsv")) as f:
             assert f.read() == "severity\tcheck\tlayer\titem\tbookmark\tanalysis\tsentence\n"
         code, so, _ = run_main(["check", out, "--settings", s, "--catalog-dir", os.path.join(FIX, "igan")])
-        assert code == 0 and "The Bookmark matches the analysis." in so
+        assert code == 0 and "The Bookmark matches the analysis." in so and "dataset " not in so
+
+        # a CartoStore id in place of the address, in the settings and for --catalog: the same Bookmark
+        st = miniyaml.loads_file(s)
+        st["dataset"] = "toy-bookmark"
+        s_id = put_settings(d, st, "by-id.yaml")
+        out_id = os.path.join(d, "by-id.bookmark.json")
+        code, so, err = run_main(["write", s_id, "-o", out_id, "--catalog-dir", os.path.join(FIX, "igan")])
+        assert code == 0 and so.startswith(f"dataset toy-bookmark = {IGAN}/catalog.yaml\n"), so + err
+        assert load_json(out_id)["assets"] == bm["assets"]
+        code, so, err = run_main(["check", out_id, "--settings", s_id, "--catalog-dir", os.path.join(FIX, "igan")])
+        assert code == 0 and "The Bookmark matches the analysis." in so, so + err
+        code, so, err = run_main(["check", out, "--catalog", "toy-bookmark", "--catalog-dir",
+                                  os.path.join(FIX, "igan")])
+        assert code in (0, 1) and f"dataset toy-bookmark = {IGAN}/catalog.yaml" in so, so + err
+        code, so, err = run_main(["check", out, "--catalog", "toy-bookmarks", "--catalog-dir",
+                                  os.path.join(FIX, "igan")])
+        assert code == 2 and err == ("error: 'toy-bookmarks' is not a Catalog address, a name in data/catalogs.json "
+                                     "or a CartoStore id (close: toy-bookmark).\n"), err
 
         def roi(b, title):
             return next(a for a in b["assets"] if a["assetType"] == "roi" and a["title"] == title)

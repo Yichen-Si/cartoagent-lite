@@ -23,14 +23,23 @@ test -f "$LITE/cartoagent_lite/regions.py" || echo "LITE is not the cartoagent-l
 
 ## punkst
 
-The script looks for punkst in this order: `--punkst PATH`, the variable `CARTOAGENT_LITE_PUNKST`, an earlier
-download in the working folder (`<work>/punkst/bin/punkst`), then `punkst` on `PATH`. When there is none and the
-machine is Linux x86_64 with glibc 2.28 or newer, it downloads the punkst release for this machine's CPU from
-github.com into `<work>/punkst/`, checks it against the release's `SHA256SUMS` and uses it only when it matches (the
-output says so). For now that release is punkst v0.1.3-https1, punkst v0.1.3 with a fix for reading files over
+The script looks for punkst in this order:
+
+1. `--punkst PATH`;
+2. the variable `CARTOAGENT_PUNKST`;
+3. an earlier download in the working folder (`<work>/punkst/bin/punkst`);
+4. `punkst` on `PATH`;
+5. when there is none, it downloads the punkst release build for this machine from github.com into
+   `<work>/punkst/`, checks it against the release's `SHA256SUMS` and uses it only when it matches (the output
+   says so);
+6. when the release has no build for this machine, it stops with one sentence: install punkst and set
+   `CARTOAGENT_PUNKST` to it.
+
+The release of today has builds for Linux x86_64 with glibc 2.28 or newer only, so on a Mac or on Windows punkst
+must be installed. For now that release is punkst v0.1.3-https1, punkst v0.1.3 with a fix for reading files over
 https behind a proxy, until the punkst authors publish one with that fix; `CARTOAGENT_LITE_PUNKST_RELEASE` set to
-the download address of another release's files uses that one instead. Anywhere else it stops with one sentence:
-install punkst and set `CARTOAGENT_LITE_PUNKST`, or run it in a Linux x86_64 session.
+the download address of another release's files uses that one instead. A punkst that lacks a sub-command the
+script needs is refused with one sentence ("too old").
 
 punkst reads the Dataset over https with the session's own settings: the certificate bundle in `SSL_CERT_FILE` (or
 `CURL_CA_BUNDLE`) and the proxy in `HTTPS_PROXY`. Leave them as they are. When a read fails, the error shows

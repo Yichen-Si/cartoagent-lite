@@ -1120,7 +1120,8 @@ def _parser():
     src = d.add_argument_group("Dataset")
     src.add_argument("--dataset", required=True, metavar="ADDRESS",
                      help="the Catalog address: s3://bucket/path[/catalog.yaml] or its https://bucket.s3.amazonaws.com "
-                          "form; read anonymously over https")
+                          "form; read anonymously over https. A CartoStore Dataset id or a CartoScope dataset link "
+                          "is looked up in the CartoStore index first")
     src.add_argument("--catalog-dir", metavar="DIR",
                      help="read the Dataset's small files from a local copy of its folder instead of the network")
     src.add_argument("--model", required=True, metavar="ID", help="the model (layer) id as the Catalog writes it")
@@ -1152,8 +1153,8 @@ def _parser():
                    help="the results folder (default results/regions)")
     o.add_argument("--work", default="work", metavar="DIR",
                    help="the working folder for punkst, the molecule table and the count grid (default work)")
-    o.add_argument("--punkst", metavar="PATH", help="the punkst program (default: $CARTOAGENT_LITE_PUNKST, an "
-                   "earlier download into --work, PATH, else the punkst Linux x86_64 release is downloaded)")
+    o.add_argument("--punkst", metavar="PATH", help="the punkst program (default: $CARTOAGENT_PUNKST, an "
+                   "earlier download into --work, PATH, else the punkst release build for this machine is downloaded)")
     o.add_argument("--color", default=DEFAULT_COLOR, help=f"outline colour of the ROIs (default {DEFAULT_COLOR})")
     o.add_argument("--keep-molecules", action="store_true",
                    help="keep the whole-Sample molecule table in --work (large); it is reused by the next run")
@@ -1281,8 +1282,44 @@ def _values_text(par, box):
     return ", ".join(out)
 
 
+def molecules_source(catalog):
+    """The https link of the Catalog's genes_all.pmtiles (assets.sge.all); RegionsError when it names none."""
+    sge_all = (catalog.assets.get("sge") or {}).get("all")
+    if not sge_all:
+        raise RegionsError("The Catalog names no genes_all.pmtiles (assets.sge.all), so the molecules cannot be read.")
+    return catalog.link(sge_all)
+
+
+def molecules_prefix(work, catalog_id, box=None):
+    """<work>/molecules/<catalog id>/<all | box_x0_y0_x1_y1>/genes_all: where the molecule table of a box (or of
+    the whole Sample) is kept in the working folder. Every script that reads molecules uses this one place, so a
+    box read once is not read again."""
+    tag = "all" if box is None else "box_" + "_".join(f"{v:g}" for v in box)
+    return Path(work) / "molecules" / str(catalog_id) / tag / "genes_all"
+
+
+def read_molecules(binary, catalog, work, box=None, say=print):
+    """The molecule table of a box (xmin, ymin, xmax, ymax in µm; None: the whole Sample) of a deployed Dataset:
+    `punkst export-pmtiles` over the Catalog's genes_all.pmtiles into the working folder (molecules_prefix), or the
+    table an earlier run left there. Returns the prefix (<prefix>.tsv, <prefix>.index). `say` gets one line that
+    says what is read."""
+    from cartoagent_lite import punkst_run as pr
+    src = molecules_source(catalog)
+    exp = molecules_prefix(work, catalog.address.catalog_id, box)
+    if Path(f"{exp}.tsv").exists() and Path(f"{exp}.index").exists() and Path(f"{exp}.done").exists():
+        say(f"molecules: {exp}.tsv (read earlier)")
+    else:
+        what = "the whole Sample (every molecule: the whole file is streamed)" if box is None else \
+            f"the box {', '.join(f'{v:g}' for v in box)} µm"
+        say(f"reading the molecules of {what} with punkst from {src}")
+        sys.stdout.flush()
+        Path(f"{exp}.done").unlink(missing_ok=True)
+        pr.export_pmtiles(binary, src, exp, box=box)
+        Path(f"{exp}.done").write_text("complete\n")
+    return exp
+
+
 def _run_detect(args):
-    from cartoagent_lite import bookmark_file as bf
     from cartoagent_lite import punkst_run as pr
     from cartoagent_lite import region_counts as rc
     t0 = time.time()
@@ -1322,24 +1359,12 @@ def _run_detect(args):
             raise RegionsError("The extent of this Sample could not be read, so --box cannot be checked against it.")
     bounds = sample_bounds(full, box) if full else None
     lb = load_bounds(full, box, args.shape, args.max_radius, args.pad) if box else None
-    sge_all = (catalog.assets.get("sge") or {}).get("all")
-    if not sge_all:
-        raise RegionsError("The Catalog names no genes_all.pmtiles (assets.sge.all), so the molecules cannot be read.")
+    molecules_source(catalog)       # no genes_all.pmtiles: stop before punkst is looked for
     decode_id = str(entry.get("decode_id") or args.model)
-    binary = pr.ensure(work, args.punkst, note=lambda m: print(m, flush=True))
+    binary = pr.require(pr.ensure(work, args.punkst, note=lambda m: print(m, flush=True)),
+                        ("export-pmtiles", "draw-pixel-factors"))
     print(f"punkst: {binary}")
-    tag = "all" if lb is None else "box_" + "_".join(f"{v:g}" for v in lb)
-    exp = work / "molecules" / bf.parse_address(args.dataset).catalog_id / tag / "genes_all"
-    src = catalog.link(sge_all)
-    if Path(f"{exp}.tsv").exists() and Path(f"{exp}.index").exists() and Path(f"{exp}.done").exists():
-        print(f"molecules: {exp}.tsv (read earlier)")
-    else:
-        what = "the whole Sample (every molecule: the whole file is streamed)" if lb is None else \
-            f"the box {', '.join(f'{v:g}' for v in lb)} µm"
-        print(f"reading the molecules of {what} with punkst from {src}", flush=True)
-        Path(f"{exp}.done").unlink(missing_ok=True)
-        pr.export_pmtiles(binary, src, exp, box=lb)
-        Path(f"{exp}.done").write_text("complete\n")
+    exp = read_molecules(binary, catalog, work, lb)
     cols = ["x", "y", "count"] + [f"{decode_id}_{c}{i}" for c in "KP" for i in (1, 2, 3)]
     from cartoagent_lite.tables import read_header
     hdr = [rc.RENAME.get(h, h) for h in read_header(f"{exp}.tsv")]
@@ -1468,9 +1493,14 @@ def main(argv=None):
     from cartoagent_lite import dotplot as dp
     from cartoagent_lite import punkst_run as pr
     from cartoagent_lite import regions as package   # run as a script, this file is also __main__
+    from cartoagent_lite import cartostore
     args = _parser().parse_args(argv)
     try:
+        if args.dataset:   # an id, a CartoScope dataset link or a name of data/catalogs.json -> its address
+            args.dataset = cartostore.resolve_for_script(args.dataset)
         return _run_detect(args)
+    except cartostore.StoreError as e:
+        msg = str(e)
     except bf.FetchError as e:
         msg = dp._fetch_sentence(e)
     except bf.SeveralSamples:

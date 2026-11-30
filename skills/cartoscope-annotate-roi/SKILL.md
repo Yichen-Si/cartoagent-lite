@@ -20,6 +20,8 @@ description: >
 
 # CartoScope Annotate ROI — factor & gene extraction
 
+A batch change in the user's browser: rules in skill `cartoscope-roi-geojson` (Rules for the user's browser).
+
 > **Paths.** `cartoagent_lite/`, `js/`, `scripts/`, `docs/`, `runbooks/` and `skills/` below are relative to the
 > cartoagent-lite root: `${CLAUDE_PLUGIN_ROOT}` when this skill is loaded from the installed plugin, the
 > repository root in a checkout. Run modules as `python3 "${CLAUDE_PLUGIN_ROOT}/cartoagent_lite/<module>.py"`;
@@ -33,7 +35,7 @@ guards, selectors, retry logic, timings) live in `js/` — never inline them her
 | Want | Use | Why |
 |---|---|---|
 | Per-ROI factor composition + top genes, for geometry you can export | `python3 "${CLAUDE_PLUGIN_ROOT}"/cartoagent_lite/pmpoint.py --roi-geojson … --dataset … --factor-model … --output …` | Headless, no session, no timing. Emits `roi, total_transcripts, n_unique_genes, top_factor*, factor_composition, top_genes` |
-| ROI geometry to feed it | `skills/cartoscope-roi-geojson` Mode A (download), or `cartoagent_lite/xr_boundaries.py` | One browser call, then everything else offline |
+| ROI geometry to feed it | `skills/cartoscope-roi-geojson`, Get ROIs out (download), or `cartoagent_lite/xr_boundaries.py` | One browser call, then everything else offline |
 | **Compare > Conditional** per-factor gene attribution, for exportable geometry | `python3 "${CLAUDE_PLUGIN_ROOT}"/cartoagent_lite/conditional.py --roi-geojson … --dataset … --factor-model … --factor … --output …` | Headless parity reached (hard argmax over `{decode}_K1`; see `docs/conditional_parity.md`) — no session state, no SGE dance, no retry logic |
 | Enrichment **FC / p-value** columns | this skill | No headless parity yet (DESIGN §2) |
 | Freshly drawn, un-exported polygons | this skill | Interactive geometry is browser-bound |
@@ -76,7 +78,7 @@ Re-inject after any page reload; script tags and window state do not survive it.
 
 **Playwright-MCP harness quirks** (3 KB evaluate limit, 400 K result spill, the
 temp-file parse recipe) are documented ONCE in
-`skills/cartoscope-roi-geojson/SKILL.md`. Read that section; do not restate it.
+`skills/cartoscope-roi-geojson/reference/lite.md`. Read that section; do not restate it.
 
 ## Interaction rules
 
@@ -197,7 +199,7 @@ above still stands.
 
 Renames live in the write module, not here — and are session-only, so afterwards
 **download a Bookmark file** (skill `cartoscope-bookmark`; it keeps renames); an online
-bookmark only when the user is signed in and asks for a link. `renameRois` drives the Manage
+bookmark only when the user asks for a link, approved on its own, always Unlisted. `renameRois` drives the Manage
 panel, so it takes **no `catalogId`** and requires the Manage tab to be open already
 (it will not open it):
 

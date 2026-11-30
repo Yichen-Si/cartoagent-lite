@@ -8,7 +8,7 @@ FeatureCollection (one feature per cell, its polygon fragments as a MultiPolygon
 properties) and a SHORT selection of cells that need a human eye (a dozen, never every cell: the interface
 uploads one ROI per ~5 s and the reviewer's attention is the scarce resource). `build` writes the native
 per-ROI JSON for those cells (titles encode the call), the browser staging file, and a verification sheet;
-the user uploads with the cartoscope-roi-geojson skill (Mode B), looks at each ROI at its bookmark, fills
+the user uploads with the cartoscope-roi-geojson skill (Put ROIs in), looks at each ROI at its bookmark, fills
 the sheet; `merge` joins the verdicts back onto the analysis table by cell id.
 
 Usage:
