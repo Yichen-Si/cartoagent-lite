@@ -81,7 +81,7 @@ ROIs the user can look at, and brings the verdicts back onto the table by cell i
      until someone presses "Load all ROI data"; the bookmark does not need it.
    If it throws, the message names the step; fix `CFG` or the page state and re-run — it always starts from the
    launch URL, so a re-run is a fresh session. The DataTransfer loop (`_cartoRoiIo.uploadRois`, one ROI per call)
-   remains the fallback where `setInputFiles` is unavailable (skill `cartoscope-roi-geojson`, Mode B).
+   remains the fallback where `setInputFiles` is unavailable (skill `cartoscope-roi-geojson`, Put ROIs in).
 5. **Record:** append the bookmark to the project's ledger WITH the URL, put the URL in the results file next to the
    ROI set (mark the previous bookmark superseded, never delete the row), commit.
 6. **Review** at the bookmark (it restores lazily: ROIs at ~5 s, all statuses and the gene layers at ~40 s): the

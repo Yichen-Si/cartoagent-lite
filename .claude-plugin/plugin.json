@@ -4,5 +4,6 @@
   "author": {
     "name": "ChangHee Lee"
   },
-  "repository": "https://github.com/seqscope/cartoagent-lite"
+  "repository": "https://github.com/seqscope/cartoagent-lite",
+  "license": "MIT"
 }

@@ -71,7 +71,7 @@ For each `queued` entry in `handoff_<name>.json`:
    roi["geometry"]["geometry"]["coordinates"] = [[[[x * s, y * s] for x, y in ring] for ring in poly]
                                                  for poly in f["geometry"]["coordinates"]]  # the whole MultiPolygon
    ```
-3. **Upload** with the `cartoscope-roi-geojson` skill (Mode B: a clean session, then the Upload input).
+3. **Upload** with the `cartoscope-roi-geojson` skill (Put ROIs in: a clean session, then the Upload input).
 4. **Save** a bookmark with the `cartoscope-bookmark` skill (Mode A). Read the URL from the clipboard or the network
    log.
 5. **Record** the URL:

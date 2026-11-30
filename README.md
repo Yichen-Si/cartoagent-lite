@@ -23,12 +23,14 @@ One line per skill (the skill folders are in `skills/`):
 | `section-identification` | Finds the tissue sections on a slide or chip, rejoins torn pieces, numbers them, shows the result on a review figure, keeps the reviewer's grouping as a test, and maps ids to a section catalog. |
 | `tissue-domains` | Builds a three-layer tissue-domain map of a punkst slide from one config: peel-and-refit beds, thin-tier fine units and coarse families, each kept by the gene home check. |
 | `spatial-annotation` | Runs the naming loop for tissue regions, the fine domains inside them and the factors behind both, round by round, with every name resting on cited genes and an anatomy reference. |
-| `cartoscope-roi-geojson` | Downloads every ROI of a live CartoScope session as GeoJSON, or uploads saved ROIs into a session. |
+| `cartoscope-roi-geojson` | Gets the ROIs of a live CartoScope session out as GeoJSON, puts ROI files in, renames or deletes ROIs, and holds the rules for working in the user's own browser (each batch confirmed once; an online Bookmark approved on its own, always Unlisted; never sign in for the user). Shared with cartoagent. |
 | `cartoscope-annotate-roi` | Reads an ROI's factor composition and gene enrichment from a live CartoScope session (one ROI or a batch). |
+| `find-datasets` | Finds a Dataset in CartoStore by words, tissue, platform, organism or disease, opens one by id, address or CartoScope link, and lists its Samples, its models with family, K and layers, and whether given genes are on the panel. Shared with cartoagent. |
 | `define-regions` | Finds compact structures or hot spots where chosen factors dominate (immune infiltrates, follicles, glomeruli), writes them as CartoScope ROI files with a table and a review figure, and the settings of a Bookmark file to explore them. |
+| `spatial-maps` | Draws a pixel map of the factors of one model, or of up to 4 genes, for an ROI or a box of a deployed Dataset, with the ROI outline, a scale bar and a legend. Shared with cartoagent, which draws more kinds of map. |
 | `marker-dotplot` | Draws the marker-gene dot plot of one model of a deployed Dataset (labels in rows, genes in columns), for the whole Sample from the small tables the Dataset publishes or inside ROIs from the molecules punkst reads, with its table and caption. |
 | `cartoscope-bookmark` | Keeps a CartoScope view as a Bookmark file: writes one from a settings file with no browser, checks one against the analysis, reads one back into ROI files and settings, and uploads or downloads it in CartoScope with no account. |
-| `cartoscope-burst-draw` | Turns each polygon you draw in CartoScope into a named, numbered ROI, and corrects the position drift afterwards. |
+| `cartoscope-burst-draw` | Turns each polygon you draw in CartoScope into a named, numbered ROI, checks the positions with reference ROIs and corrects a drift afterwards. Shared with cartoagent. |
 | `cartoscope-xr-segmentation` | Turns Xenium Ranger cell boundaries into CartoScope ROIs, keeping only cells inside a chosen ROI. |
 
 The factor-analysis work the skills support (fit sweeps, factor annotation, validation, export to a collaborator):
@@ -73,8 +75,8 @@ The marketplace is read from GitHub over https. To try a branch before it merges
 
 | Runs | Skills |
 |---|---|
-| Anywhere: a laptop, a server or a hosted chat box | `section-identification` (the input is a count raster or a hexagon file; no model fit is needed); `cartoscope-bookmark` to write, check and read Bookmark files (it reads the Dataset's public `catalog.yaml` over https); `marker-dotplot` (it reads a few published tables of the Dataset over https; inside ROIs also the regions' molecules with punkst); `define-regions` (punkst reads the molecules of the Sample over https: a Linux x86_64 session downloads the checked punkst release by itself, elsewhere punkst must be installed) |
-| In a browser with CartoScope open, driven through Playwright | `cartoscope-roi-geojson`, `cartoscope-annotate-roi`, `cartoscope-bookmark` (to upload or download a file, no account), `cartoscope-burst-draw`; `cartoscope-xr-segmentation` needs the browser only to read the parent ROI and to upload the result (the extraction itself runs `pmpoint` headlessly) |
+| Anywhere: a laptop, a server or a hosted chat box | `find-datasets` (it reads the CartoStore index and the Dataset's `catalog.yaml` over https, with Python alone); `section-identification` (the input is a count raster or a hexagon file; no model fit is needed); `cartoscope-bookmark` to write, check and read Bookmark files (it reads the Dataset's public `catalog.yaml` over https); `marker-dotplot` (it reads a few published tables of the Dataset over https; inside ROIs also the regions' molecules with punkst); `define-regions` and `spatial-maps` (punkst reads the molecules of the Sample or of the box over https: a Linux x86_64 session downloads the checked punkst release by itself, elsewhere punkst must be installed; section *punkst* below) |
+| In a browser on the user's machine with CartoScope open, driven with Playwright or Claude in Chrome (not in a hosted session) | `cartoscope-roi-geojson`, `cartoscope-annotate-roi`, `cartoscope-bookmark` (to upload or download a file, no account), `cartoscope-burst-draw`; `cartoscope-xr-segmentation` needs the browser only to read the parent ROI and to upload the result (the extraction itself runs `pmpoint` headlessly) |
 | On a server, with the data as local files | `tissue-domains` (compute nodes, never a login node; SLURM templates in `scripts/tissue_domains/`; a `punkst` binary); the fit harness (`scripts/fit_harness/`); `spatial-annotation` (needs the punkst fits of the slide as local files) |
 
 ## Python packages
@@ -82,8 +84,8 @@ The marketplace is read from GitHub over https. To try a branch before it merges
 The core modules (dataset registry, pmpoint wrappers, CartoScope and ROI tools) use only the Python standard library
 (Python 3.11 or later). The analysis modules (sections, tissue domains, the annotation loop and their figures) need
 numpy, scipy, pandas and matplotlib; the marker dot plot (`dotplot`, with `figstyle` and `tables`) and the region
-detection (`regions`, `region_counts`; `punkst_run` uses the standard library only) need numpy, pandas and
-matplotlib only:
+detection (`regions`, `region_counts`; `punkst_run` uses the standard library only) and the maps (`maps`) need
+numpy, pandas and matplotlib only:
 
 ```bash
 pip install -e ".[analysis]"      # from a checkout; or put the checkout on PYTHONPATH
@@ -129,8 +131,8 @@ Each row's full record is in this repository.
 
 | Path | What |
 |---|---|
-| `skills/` | The skills: thin procedures over `js/` and `cartoagent_lite/`. `section-identification`, `cartoscope-bookmark`, `marker-dotplot` and `define-regions` keep their commands in `reference/lite.md`; cartoagent copies these skill folders and adds its own commands page |
-| `cartoagent_lite/` | The Python package: dataset registry, pmpoint wrappers, headless Conditional, AppSync bookmark read, Bookmark files (`bookmark_file`, with `miniyaml`, a small YAML reader and writer), ROI converters, XR boundary extraction, section identification, the marker dot plot (`dotplot`, with the figure style `figstyle` and the TSV reader `tables`), region detection (`regions`, the counts inside ROIs `region_counts`, and `punkst_run`, which finds or downloads punkst and runs it), punkst readers, the domain kit, peel, thin tier, home check and the `tissue_domains` orchestrator, and the spatial annotation loop (`annotview`, `ksuggest`, `catalog`, `anatomy_gate`, `subfactor`, `factor_catalog`) |
+| `skills/` | The skills: thin procedures over `js/` and `cartoagent_lite/`. `section-identification`, `cartoscope-bookmark`, `marker-dotplot`, `define-regions`, `spatial-maps` and `find-datasets` keep their commands in `reference/lite.md`; cartoagent copies these skill folders and adds its own commands page |
+| `cartoagent_lite/` | The Python package: dataset search (`datasets`, over the CartoStore index in `cartostore`, read with `parquet_read`, a small Parquet reader that needs no pyarrow), dataset registry, pmpoint wrappers, headless Conditional, AppSync bookmark read, Bookmark files (`bookmark_file`, with `miniyaml`, a small YAML reader and writer), ROI converters, XR boundary extraction, section identification, the marker dot plot (`dotplot`, with the figure style `figstyle` and the TSV reader `tables`), region detection (`regions`, the counts inside ROIs `region_counts`, and `punkst_run`, which finds or downloads punkst and runs it), factor and gene maps of an ROI or a box (`maps`), punkst readers, the domain kit, peel, thin tier, home check and the `tissue_domains` orchestrator, and the spatial annotation loop (`annotview`, `ksuggest`, `catalog`, `anatomy_gate`, `subfactor`, `factor_catalog`) |
 | `js/` | CartoScope browser modules injected through Playwright: one fiber walk, one data-grid reader, ROI input and output, UI helpers, multi-step flows, burst draw, and the Bookmark file upload and download scripts |
 | `scripts/` | Runnable drivers: `parity_conditional.py`, `fit_harness/` (punkst sbatch template, renderer, per-dataset configs), `tissue_domains/` (SLURM templates and an example config), factor-vetting scripts, and `equiv_*.py`, the checks of the tissue-domain ports against the original scripts (not distributed) |
 | `runbooks/` | Procedures: punkst deploy, cartloader Docker, multi-species runs, factor annotation stages, SLURM sweeps, collaborator export, per-cell ROI verification, section identification, tissue domains, tree regions, the annotation view, the annotation loop, public dataset downloads |
@@ -151,6 +153,8 @@ Everything runs unconfigured except where a path or a tenant identifier is invol
 | Variable | What | Default |
 |---|---|---|
 | `CARTOAGENT_LITE_CATALOGS` | dataset registry path (also `--catalogs`) | `data/catalogs.json` beside the package |
+| `CARTOAGENT_PUNKST` | the `punkst` program (also `--punkst`); cartoagent reads the same name. The older name `CARTOAGENT_LITE_PUNKST` is still read after it | an earlier download, `PATH`, else a download (section *punkst*) |
+| `CARTOAGENT_LITE_PUNKST_RELEASE` | the web folder of the punkst release to download | the release named in section *punkst* |
 | `CARTOAGENT_LITE_PMPOINT` | `pmpoint` binary (also `--pmpoint-bin`) | `pmpoint` on `PATH` |
 | `CARTOAGENT_LITE_APPSYNC_ENDPOINT` | CartoScope AppSync GraphQL URL | none: `cartoagent_lite.appsync` refuses to run without it |
 | `CARTOAGENT_LITE_COGNITO_IDENTITY_POOL` | Cognito Identity Pool id for the guest read | same |
@@ -218,15 +222,62 @@ python3 cartoagent_lite/regions.py detect --dataset s3://<bucket>/<path>/catalog
 ```
 
 The factors must be given; every other value has a starting value for the shape, and the run prints every value it
-used. punkst is found (`--punkst`, `CARTOAGENT_LITE_PUNKST`, an earlier download, `PATH`) or, on Linux x86_64
-with glibc 2.28 or newer, downloaded and used only when it matches the release's `SHA256SUMS`
-(`cartoagent_lite/punkst_run.py`); elsewhere the script stops with one sentence. For now the download is
+used. punkst reads the molecules (section *punkst*). cartoagent detects with this same code and passes its own
+outline step. The skill is `define-regions`.
+
+## Maps
+
+`cartoagent_lite/maps.py` draws a pixel map of a region of a deployed Dataset: the factors of one model, or up to 4
+genes. The region is an ROI file or a box in the Catalog's µm. punkst reads only the tiles the box needs and draws
+the map; the script adds the ROI outline and a scale bar, and writes the map, a small file that says where it sits
+on the tissue (`<png>.json`), a legend table, and the map with its legend as one picture.
+
+```bash
+python3 cartoagent_lite/maps.py factors \
+    --dataset s3://cartostore/data/batch=2026_05/xenium-geo-public-dataset-collection/xenium-human-kidney-igan-bull2024-20260615-sc/catalog.yaml \
+    --model t12-f48 --box 900,4000,1100,4200 --factors 13 --others '#404040' --name factor13
+python3 cartoagent_lite/maps.py genes \
+    --dataset s3://cartostore/data/batch=2026_05/xenium-geo-public-dataset-collection/xenium-human-kidney-igan-bull2024-20260615-sc/catalog.yaml \
+    --genes PTPRC,CD3E --roi data/examples/igan_infiltrates/infiltrates.geojson --scale 2 --density-background
+```
+
+The first shows where factor 13 of the 48-factor model is in a 200 µm box, every other factor in dark grey. The
+second draws two genes over every molecule in grey, one map per region of the ROI file. Results go to
+`results/maps/`, working files to `work/`. cartoagent's `draw factors` and `draw genes` use the same pixel grid,
+outline, scale bar and punkst commands, so the same box and scale give the same image in both. Not drawn here yet:
+a whole Sample, cell outlines, hexagons, single molecules, tissue images (DAPI, H&E), panels and turned maps. The
+skill is `spatial-maps`.
+
+## punkst
+
+punkst is the one program outside Python that the scripts may need: it reads the molecules of a Dataset over https
+and draws maps. The skills `define-regions`, `spatial-maps` and `marker-dotplot` (inside ROIs) need it. A script
+looks for it in this order (`cartoagent_lite/punkst_run.py`):
+
+1. the option `--punkst PATH`;
+2. the variable `CARTOAGENT_PUNKST` (cartoagent reads the same name; the older `CARTOAGENT_LITE_PUNKST` is still
+   read after it);
+3. an earlier download in the working folder, `<work>/punkst/bin/punkst`;
+4. `punkst` on `PATH`;
+5. a download: the release build for this machine, fetched into `<work>/punkst/` and used only when it matches the
+   release's `SHA256SUMS` (`<work>/punkst/RELEASE.txt` then says which release and file it is);
+6. when the release has no build for this machine, the script stops with one sentence: install punkst and set
+   `CARTOAGENT_PUNKST` to it.
+
+For now the download is
 [punkst v0.1.3-https1](https://github.com/hyunminkang/punkst/releases/tag/v0.1.3-https1): punkst v0.1.3 with a fix
 for reading files over https behind a proxy (it uses the certificate bundle named by `SSL_CERT_FILE` or
-`CURL_CA_BUNDLE`, and says why a read failed), until the punkst authors publish a release with that fix. To use
-another release, set `CARTOAGENT_LITE_PUNKST_RELEASE` to the web folder of its files (the release's download
-address, such as `https://github.com/Yichen-Si/punkst/releases/download/<tag>`). cartoagent detects with this same
-code and passes its own outline step. The skill is `define-regions`.
+`CURL_CA_BUNDLE`, and says why a read failed), until the punkst authors publish a release with that fix. It has
+builds for Linux x86_64 with glibc 2.28 or newer only, so on a Mac or on Windows punkst must be installed. A
+release that adds files named `punkst-<version>-macos-arm64.tar.gz` or `punkst-<version>-windows-x86_64.zip` is
+used with no change of the code. To use another release, set `CARTOAGENT_LITE_PUNKST_RELEASE` to the web folder of
+its files (the release's download address, such as
+`https://github.com/Yichen-Si/punkst/releases/download/<tag>`).
+
+punkst has no version option, so a script asks the punkst it found for the sub-commands it needs and stops with
+one sentence when one is missing ("too old"). Inside cartoagent nothing is ever downloaded: cartoagent looks for
+punkst in `CARTOAGENT_PUNKST`, then in its checkout (`extern/punkst/bin/punkst`), then on `PATH`, and stops when
+there is none.
 
 ## How it relates to cartoagent
 
@@ -236,4 +287,4 @@ packages have is kept once, here; cartoagent copies it and adds its own commands
 
 ## Licence and author
 
-MIT (`LICENSE`). Primary author: ChangHee Lee.
+MIT (`LICENSE`), the same licence as cartoagent. Primary author: ChangHee Lee.
