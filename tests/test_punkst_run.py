@@ -410,8 +410,9 @@ def check_download_proxy():
                 raise AssertionError("the stand-in proxy refuses https")
             except pr._DownloadFailed:
                 pass
-        assert proxy.lines[:2] == ["GET http://release.example.invalid/SHA256SUMS HTTP/1.1",
-                                   "CONNECT release.example.invalid:443 HTTP/1.1"], proxy.lines
+        # without the HTTP version: Python 3.11 sends CONNECT as HTTP/1.0, later versions as HTTP/1.1
+        assert [line.rsplit(" ", 1)[0] for line in proxy.lines[:2]] == [
+            "GET http://release.example.invalid/SHA256SUMS", "CONNECT release.example.invalid:443"], proxy.lines
         n = len(proxy.lines)
         with environ(http_proxy=proxy.url, HTTP_PROXY=proxy.url, no_proxy="release.example.invalid",
                      NO_PROXY="release.example.invalid"):
