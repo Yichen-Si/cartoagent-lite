@@ -21,7 +21,8 @@ other/zstd.parquet, other/pages_v2.parquet, other/plain.parquet
     with gzip, and no dictionary with no compression (it reads both). other/expected_rows.json as above.
 toy-bucket/data/...
     catalog.yaml of toy-single (with its gene count table and one colour table), multi-catalog.yaml of toy-multi
-    and the catalog.yaml of its two Samples.
+    and the catalog.yaml of its two Samples; catalog.yaml of toy-hexagons (no index row), one model for each way a
+    Catalog lists the hexagon file: 'hex' only, 'hex_coarse' + 'hex_fine', all three, 'hex_fine' only, none.
 
 Run: python3 tests/fixtures/cartostore/make_fixture.py   (rewrites everything; needs pyarrow)
 """
@@ -173,6 +174,44 @@ assets:
     analysis_type: multi-sample
 """
 
+HEXAGONS_CATALOG = """id: toy-hexagons
+title: toy-hexagons
+assets:
+  sge:
+    all: genes_all.pmtiles
+  factors:
+  - id: t12-f4
+    model_id: t12-f4
+    decode_id: t12-f4-pixel
+    pmtiles:
+      hex: t12-f4.pmtiles
+      raster: t12-f4-raster.pmtiles
+  - id: t18-f5
+    model_id: t18-f5
+    decode_id: t18-f5-p18-a4-r5
+    pmtiles:
+      hex_coarse: t18-f5.pmtiles
+      hex_fine: t18-f5-p18-a4.pmtiles
+      raster: t18-f5-p18-a4-r5-pixel-raster.pmtiles
+  - id: t18-f6
+    model_id: t18-f6
+    decode_id: t18-f6-p18-a4-r5
+    pmtiles:
+      hex_fine: t18-f6-p18-a4.pmtiles
+      hex_coarse: t18-f6-coarse.pmtiles
+      hex: t18-f6.pmtiles
+  - id: t18-f7
+    model_id: t18-f7
+    decode_id: t18-f7-p18-a4-r5
+    pmtiles:
+      hex_fine: t18-f7-p18-a4.pmtiles
+  - id: t18-f8
+    model_id: t18-f8
+    decode_id: t18-f8-p18-a4-r5
+    pmtiles:
+      raster: t18-f8-raster.pmtiles
+"""
+
 GENES = [("NPHS1", 120, 1), ("NPHS2", 80, 1), ("UMOD", 900, 2), ("LRP2", 400, 2), ("PTPRC", 15, 3), ("ALB", 0, 3)]
 
 
@@ -241,6 +280,7 @@ def main():
     write(os.path.join(multi, "multi-catalog.yaml"), MULTI_CATALOG)
     for k in "ab":
         write(os.path.join(multi, f"toy-multi-{k}", "catalog.yaml"), SAMPLE_CATALOG.format(k=k))
+    write(os.path.join(data, "toy-hexagons", "catalog.yaml"), HEXAGONS_CATALOG)
     print(f"wrote {HERE}")
 
 

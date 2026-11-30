@@ -70,10 +70,13 @@ dataset link in quotes, or a name of `$LITE/data/catalogs.json`. It prints:
 - the row of the index (name, platform, tissue, disease, organism, genes and molecules, the Multi-sample dataset
   it is a Sample of) and the line `catalog`, the Catalog address. Given an address, it prints no index row and
   reads no index;
-- for one Dataset, a row per model: `model`, `family`, `K` and `layers`. K comes from the Catalog, else from an id
-  of the form `t<w>-f<K>`, else from the number of rows of the model's colour table; `?` when none of these says.
-  `layers` lists `<model>` when the model was decoded per pixel and `<model>-cell` when the Catalog names its file
-  of cells or boundaries; `-` means the Catalog names nothing to read the model per molecule from;
+- for one Dataset, a row per model: `model`, `family`, `K`, `layers` and `hexagons`. K comes from the Catalog,
+  else from an id of the form `t<w>-f<K>`, else from the number of rows of the model's colour table; `?` when none
+  of these says. `layers` lists `<model>` when the model was decoded per pixel and `<model>-cell` when the Catalog
+  names its file of cells or boundaries; `-` means the Catalog names nothing to read the model per molecule from.
+  `hexagons` names the model's hexagon file with its Catalog key: `hex: <file>`, or `hex_coarse: <file>` in an
+  older Catalog that lists no `hex`. A file listed only as `hex_fine` has hexagons that overlap and is not used;
+  the row says so;
 - for a Multi-sample dataset, its Samples (the key and the dataset id of each) and the models fitted on all
   Samples together. Then it stops: run `show` again with the dataset id of the Sample the user picked;
 - for a Collection, its members;

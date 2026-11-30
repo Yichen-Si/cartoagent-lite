@@ -4,7 +4,8 @@
 #   polygonize, UPGMA tissue classes. Transform: adapt. Import record: PROVENANCE.tsv.
 #   2026-11-30: the hexagon table is read with cartoagent_lite.pmtiles_read (Python) instead of
 #   `pmpoint export-polygon`; same bytes, so the same partition. load_hex_table reads NA (a posterior the
-#   hexagon file leaves out) as 0.
+#   hexagon file leaves out) as 0. The hexagon file is the one the Catalog names (hex, else hex_coarse; never
+#   hex_fine), no longer the guessed name `{model}.pmtiles`.
 """Domain partition: FICTURE hexagon argmax map -> smoothed contiguous domains
 -> two-level (class/domain) GeoJSON for CartoScope upload.
 
@@ -15,7 +16,8 @@ candidate to an unsaved CartoScope session) -> adjust parameters -> re-run ->
 only then label classes and save a bookmark.
 
 Input is the per-hexagon factor layer shipped with every CartoStore catalog
-(`{model}.pmtiles`, e.g. t18-f192.pmtiles), read over https with
+(the file its catalog.yaml names under `hex`, or under `hex_coarse` in older
+catalogs; never `hex_fine`, whose hexagons overlap), read over https with
 cartoagent_lite.pmtiles_read (the table `pmpoint export-polygon` writes, same
 bytes): X, Y centroid + full per-factor posterior columns + topK/topP. No punkst
 scratch outputs and no outside program are needed.
@@ -49,6 +51,7 @@ import argparse
 import gzip
 import json
 import os
+import re
 import sys
 
 if __package__ in (None, ""):  # direct script invocation: put repo root on sys.path
@@ -86,14 +89,51 @@ def dataset_base(cfg):
     return base.rstrip("/")
 
 
+def hexagon_source(base, model_id):
+    """(Catalog key, address) of a model's hexagon file: the file the Dataset's catalog.yaml in `base` (a link or a
+    local folder) names under 'hex', else under 'hex_coarse' (cartoagent_lite.datasets.hexagon_file; the file
+    under 'hex_fine' has hexagons that overlap and is never used). Stops with one sentence when the Catalog cannot
+    be read or names no hexagon file for the model."""
+    from cartoagent_lite import bookmark_file as bf
+    from cartoagent_lite import datasets, miniyaml, pmtiles_read
+    base = pmtiles_read.to_https(base)   # an s3:// base is read over https, as the hexagon file is
+    where = f"{base}/catalog.yaml"
+    try:
+        if re.match(r"^https?://", base, re.I):
+            raw = bf.http_fetcher()(where)
+        else:
+            with open(os.path.join(base, "catalog.yaml"), "rb") as fh:
+                raw = fh.read()
+        data = miniyaml.load(raw.decode("utf-8-sig"))
+    except (bf.FetchError, OSError) as e:
+        raise SystemExit(f"error: the Catalog {where} could not be read ({e}), so the hexagon file of {model_id} "
+                         "is not known.") from None
+    except (miniyaml.YamlError, UnicodeDecodeError) as e:
+        raise SystemExit(f"error: the Catalog {where} is not read here: {e}.") from None
+    entry = next((e for e in datasets._factor_entries(data if isinstance(data, dict) else {})
+                  if datasets.canonical_model_id(e.get("id") or e.get("model_id")) == model_id), None)
+    if entry is None:
+        raise SystemExit(f"error: model {model_id} is not in the Catalog {where}.")
+    key, name = datasets.hexagon_file(entry)
+    if key is None:
+        raise SystemExit("error: " + (datasets.hexagon_stop(entry, model_id)
+                                      or f"The Catalog {where} names no hexagon file for model {model_id}."))
+    return key, name if re.match(r"^(https?|s3)://", name, re.I) else f"{base}/{name}"
+
+
 def run_export_hex(base, model_id, output_tsv_path, zoom):
-    """Write the per-hexagon factor layer `{base}/{model_id}.pmtiles` at `zoom` as a table: one row per stored
-    hexagon piece (a hexagon cut at a tile edge has one row per piece), X, Y centre, one posterior column per
-    factor (NA where the file leaves a small posterior out), then topK (factor id) and topP (its posterior). These
-    are the bytes `pmpoint export-polygon --zoom Z` writes. A read that fails stops with one sentence."""
+    """Write the per-hexagon factor layer of `model_id` at `zoom` as a table: one row per stored hexagon piece (a
+    hexagon cut at a tile edge has one row per piece), X, Y centre, one posterior column per factor (NA where the
+    file leaves a small posterior out), then topK (factor id) and topP (its posterior). These are the bytes
+    `pmpoint export-polygon --zoom Z` writes. The file is the one hexagon_source finds in the Catalog of `base`; a
+    file under 'hex_coarse' is said so. A read that fails stops with one sentence."""
     from cartoagent_lite import pmtiles_read
-    source = f"{base}/{model_id}.pmtiles"
+    key, source = hexagon_source(base, model_id)
+    source = pmtiles_read.to_https(source)
     print(f"Reading the hexagons of {source} at zoom {zoom}", file=sys.stderr)
+    if key == "hex_coarse":
+        print(f"  the Catalog lists no 'hex' file for {model_id}: its 'hex_coarse' file is used (hexagons that do "
+              "not overlap)", file=sys.stderr)
     try:
         res = pmtiles_read.polygon_table(source, output_tsv_path, zoom=zoom, vertices=False)
     except pmtiles_read.TilesError as e:

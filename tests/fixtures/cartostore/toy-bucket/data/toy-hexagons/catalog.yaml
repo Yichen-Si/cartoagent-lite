@@ -1,0 +1,36 @@
+id: toy-hexagons
+title: toy-hexagons
+assets:
+  sge:
+    all: genes_all.pmtiles
+  factors:
+  - id: t12-f4
+    model_id: t12-f4
+    decode_id: t12-f4-pixel
+    pmtiles:
+      hex: t12-f4.pmtiles
+      raster: t12-f4-raster.pmtiles
+  - id: t18-f5
+    model_id: t18-f5
+    decode_id: t18-f5-p18-a4-r5
+    pmtiles:
+      hex_coarse: t18-f5.pmtiles
+      hex_fine: t18-f5-p18-a4.pmtiles
+      raster: t18-f5-p18-a4-r5-pixel-raster.pmtiles
+  - id: t18-f6
+    model_id: t18-f6
+    decode_id: t18-f6-p18-a4-r5
+    pmtiles:
+      hex_fine: t18-f6-p18-a4.pmtiles
+      hex_coarse: t18-f6-coarse.pmtiles
+      hex: t18-f6.pmtiles
+  - id: t18-f7
+    model_id: t18-f7
+    decode_id: t18-f7-p18-a4-r5
+    pmtiles:
+      hex_fine: t18-f7-p18-a4.pmtiles
+  - id: t18-f8
+    model_id: t18-f8
+    decode_id: t18-f8-p18-a4-r5
+    pmtiles:
+      raster: t18-f8-raster.pmtiles

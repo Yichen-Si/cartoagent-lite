@@ -121,13 +121,13 @@ def check_show_single():
         "size      6 genes, 123,456 molecules",
         f"catalog   {SINGLE}",
         "",
-        "model    family    K  layers",
-        "t12-f3   lda       3  t12-f3",          # K from the id
-        "refmap   external  4  refmap",          # K from the rows of its colour table
-        "seg      cell      5  seg, seg-cell",   # K from the Catalog; decoded per pixel and by cell: two layers
-        "sq016    square    ?  sq016-cell",      # square bins: by position only
-        "plat     cell      ?  plat-cell",       # not decoded per pixel; its colour table cannot be read: K unknown
-        "nocells  cell      ?  -",               # nothing to read it from
+        "model    family    K  layers         hexagons",
+        "t12-f3   lda       3  t12-f3         -",     # K from the id
+        "refmap   external  4  refmap         -",     # K from the rows of its colour table
+        "seg      cell      5  seg, seg-cell  -",     # K from the Catalog; decoded per pixel and by cell: two layers
+        "sq016    square    ?  sq016-cell     -",     # square bins: by position only
+        "plat     cell      ?  plat-cell      -",     # not decoded per pixel; its colour table cannot be read
+        "nocells  cell      ?  -              -",     # nothing to read it from
     ], out
     # an address needs no index row; a Sample of a Multi-sample dataset says so
     out, _ = ok(["show", SINGLE, "--catalog-dir", SINGLE_DIR])
@@ -140,9 +140,47 @@ def check_show_single():
     res = json.loads(ok(["show", "toy-single", "--catalog-dir", SINGLE_DIR, "--json", "--genes", "UMOD"])[0])
     assert res["kind"] == "dataset" and res["catalog"] == SINGLE and res["parent"] is None
     assert res["models"][1] == {"id": "refmap", "family": "external", "K": 4, "k_from": "colour table",
-                                "layers": ["refmap"]}
+                                "layers": ["refmap"], "hexagons": None, "hexagons_not_used": None}
     assert [m["k_from"] for m in res["models"]] == ["id", "colour table", "catalog", None, None, None]
     assert res["genes"] == [{"gene": "UMOD", "on_panel": True, "count": 900, "close": []}]
+
+
+HEXAGONS = "s3://toy-bucket/data/toy-hexagons"
+HEXAGONS_DIR = os.path.join(DATA, "toy-hexagons")
+
+
+def check_hexagon_rule():
+    """The hexagon file of a model: 'hex' when the Catalog lists it, else 'hex_coarse'; never 'hex_fine'. One model of
+    the toy-hexagons Catalog for each way of listing it (cartoagent's tests read the same table)."""
+    from cartoagent_lite import miniyaml
+    with open(os.path.join(HEXAGONS_DIR, "catalog.yaml"), encoding="utf-8") as fh:
+        entries = {e["id"]: e for e in D._factor_entries(miniyaml.load(fh.read()))}
+    assert {m: D.hexagon_file(e) for m, e in entries.items()} == {
+        "t12-f4": ("hex", "t12-f4.pmtiles"),             # hex only
+        "t18-f5": ("hex_coarse", "t18-f5.pmtiles"),      # hex_coarse + hex_fine
+        "t18-f6": ("hex", "t18-f6.pmtiles"),             # all three, hex listed last
+        "t18-f7": (None, None),                          # hex_fine only
+        "t18-f8": (None, None)}                          # none
+    assert D.hexagon_stop(entries["t18-f7"], "t18-f7") == (
+        "The only hexagon file of model t18-f7 in the Catalog (hex_fine) has hexagons that overlap, so it is not used.")
+    assert [D.hexagon_stop(entries[m], m) for m in ("t12-f4", "t18-f5", "t18-f6", "t18-f8")] == [None] * 4
+    assert D.hexagon_file({"pmtiles": {"hex": "", "hex_coarse": "c.pmtiles"}}) == ("hex_coarse", "c.pmtiles")
+    assert D.hexagon_file({"pmtiles": "x.pmtiles"}) == (None, None) and D.hexagon_file(None) == (None, None)
+
+
+def check_show_hexagons():
+    out, _ = ok(["show", HEXAGONS, "--catalog-dir", HEXAGONS_DIR])
+    assert out.splitlines()[2:] == [
+        "model   family  K  layers  hexagons",
+        "t12-f4  lda     4  t12-f4  hex: t12-f4.pmtiles",
+        "t18-f5  lda     5  t18-f5  hex_coarse: t18-f5.pmtiles",
+        "t18-f6  lda     6  t18-f6  hex: t18-f6.pmtiles",
+        "t18-f7  lda     7  t18-f7  - (hex_fine only: overlapping hexagons, not used)",
+        "t18-f8  lda     8  t18-f8  -"], out
+    res = json.loads(ok(["show", HEXAGONS, "--catalog-dir", HEXAGONS_DIR, "--json"])[0])
+    assert [(m["hexagons"], m["hexagons_not_used"]) for m in res["models"]] == [
+        ({"key": "hex", "file": "t12-f4.pmtiles"}, None), ({"key": "hex_coarse", "file": "t18-f5.pmtiles"}, None),
+        ({"key": "hex", "file": "t18-f6.pmtiles"}, None), (None, "hex_fine"), (None, None)]
 
 
 def check_show_genes():
@@ -218,8 +256,8 @@ def check_stops():
     assert r.returncode == 0 and "search" in r.stdout and "collections" in r.stdout and "show" in r.stdout
 
 
-CHECKS = [check_families, check_search, check_collections, check_show_single, check_show_genes,
-          check_show_multi_and_collection, check_stops]
+CHECKS = [check_families, check_search, check_collections, check_show_single, check_hexagon_rule, check_show_hexagons,
+          check_show_genes, check_show_multi_and_collection, check_stops]
 
 
 def main():

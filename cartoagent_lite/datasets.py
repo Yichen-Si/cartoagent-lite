@@ -13,9 +13,10 @@
 `search` lists the Datasets whose index row holds every word and fits every filter; `collections` lists the
 Collections and the Multi-sample datasets; `show` takes one Dataset (an id, an s3:// address, a CartoScope dataset
 link or a name of data/catalogs.json), prints its index row and its Catalog address, and reads the Catalog: the
-models with their family, K and layers, or, for a Multi-sample dataset, its Samples. The layers follow cartoagent's
-rule: `<id>` for a model that was decoded per pixel, `<id>-cell` for a model of cells or square bins with a file of
-cells or boundaries.
+models with their family, K, layers and hexagon file, or, for a Multi-sample dataset, its Samples. The layers follow
+cartoagent's rule: `<id>` for a model that was decoded per pixel, `<id>-cell` for a model of cells or square bins with
+a file of cells or boundaries. The hexagon file is named with its Catalog key: `hex`, else `hex_coarse` (older
+Catalogs; hexagons that do not overlap); the file under `hex_fine` (hexagons that overlap) is never used.
 
 What is read: the two index files (https://cartostore.s3.amazonaws.com/metadb/, about 125 KB; `show` of an s3://
 address skips them); for `show` the Catalog file; with --genes the Catalog's gene count table; and the small
@@ -81,6 +82,41 @@ def k_from_id(mid):
     """The K of a model id of the form t{w}-f{K}, else None."""
     m = re.fullmatch(r"t\d+-f(\d+)(?:-.*)?", mid or "")
     return int(m.group(1)) if m else None
+
+
+# ---------------------------------------------------------------- the hexagon file of a model
+
+# Newer Catalogs list a model's hexagon file under pmtiles.hex. Older ones list two: hex_coarse (hexagons that do not
+# overlap) and hex_fine (hexagons that overlap). The rule (2026-11-30): 'hex' when the Catalog lists it, else
+# 'hex_coarse'; 'hex_fine' is never used.
+HEXAGON_KEYS = ("hex", "hex_coarse")
+OVERLAPPING_KEY = "hex_fine"
+
+
+def _pmtiles(entry):
+    pm = entry.get("pmtiles") if isinstance(entry, dict) else None
+    return pm if isinstance(pm, dict) else {}
+
+
+def hexagon_file(entry):
+    """(key, file) of a model's hexagon file, from the model's entry of assets.factors: the file under 'hex' when the
+    Catalog lists one, else the file under 'hex_coarse', else (None, None). The file under 'hex_fine' (hexagons that
+    overlap) is never returned; hexagon_stop says why a model has none."""
+    pm = _pmtiles(entry)
+    for key in HEXAGON_KEYS:
+        v = pm.get(key)
+        if isinstance(v, str) and v.strip():
+            return key, v
+    return None, None
+
+
+def hexagon_stop(entry, model):
+    """The sentence for a model whose hexagon file is the one with overlapping hexagons only ('hex_fine'), else
+    None."""
+    if hexagon_file(entry)[0] is None and isinstance(_pmtiles(entry).get(OVERLAPPING_KEY), str):
+        return (f"The only hexagon file of model {model} in the Catalog (hex_fine) has hexagons that overlap, so it is "
+                "not used.")
+    return None
 
 
 # ---------------------------------------------------------------- reading a Catalog
@@ -176,8 +212,26 @@ def models(addr, data, fetcher):
         cells = pm.get("boundaries") if fam == "square" else (pm.get("cells") or pm.get("boundaries"))
         if fam in CELL_LIKE and cells:
             layers.append(mid + "-cell")
-        out.append({"id": mid, "family": fam, "K": k, "k_from": k_from, "layers": layers})
+        out.append({"id": mid, "family": fam, "K": k, "k_from": k_from, "layers": layers, **hexagon_info(e, mid)})
     return out
+
+
+def hexagon_info(entry, model):
+    """What `show` says of a model's hexagon file: {'hexagons': {'key', 'file'} or None, 'hexagons_not_used':
+    'hex_fine' when that is the only one (hexagons that overlap), else None}."""
+    key, name = hexagon_file(entry)
+    return {"hexagons": {"key": key, "file": name} if key else None,
+            "hexagons_not_used": OVERLAPPING_KEY if hexagon_stop(entry, model) else None}
+
+
+def hexagon_cell(m):
+    """The 'hexagons' cell of the show table from hexagon_info: '<key>: <file>', the note on a file of overlapping
+    hexagons, or '-'."""
+    if m.get("hexagons"):
+        return f"{m['hexagons']['key']}: {m['hexagons']['file']}"
+    if m.get("hexagons_not_used"):
+        return f"- ({m['hexagons_not_used']} only: overlapping hexagons, not used)"
+    return "-"
 
 
 def multi_samples(data):
@@ -392,9 +446,9 @@ def run_show(args, out):
     res["models"] = models(addr, data, fetcher)
     say()
     rows = [{"model": m["id"], "family": m["family"], "K": m["K"] if m["K"] else "?",
-             "layers": ", ".join(m["layers"]) or "-"} for m in res["models"]]
+             "layers": ", ".join(m["layers"]) or "-", "hexagons": hexagon_cell(m)} for m in res["models"]]
     if rows and not args.json:
-        _table(rows, ("model", "family", "K", "layers"), out)
+        _table(rows, ("model", "family", "K", "layers", "hexagons"), out)
     elif not rows:
         say("This Catalog lists no model.")
     if genes:
@@ -449,7 +503,8 @@ def _parser():
     common(c)
     h = sub.add_parser("show", help="one Dataset: its index row, its Catalog address, its models or Samples",
                        description="Show one Dataset: the index row, the Catalog address, and from the Catalog the "
-                                   "models with family, K and layers. A Multi-sample dataset shows its Samples; a "
+                                   "models with family, K, layers and hexagon file (with its Catalog key). A "
+                                   "Multi-sample dataset shows its Samples; a "
                                    "Collection shows its members.")
     h.add_argument("ref", metavar="REF", help="a CartoStore id, an s3:// address (or its "
                                               "https://<bucket>.s3.amazonaws.com form), a CartoScope dataset link, "

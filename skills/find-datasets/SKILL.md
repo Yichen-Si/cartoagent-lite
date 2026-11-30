@@ -63,7 +63,12 @@ program is needed besides Python.
 ## 3 · Describe the Dataset
 
 Show the Dataset before using it (commands page): its row of the index, its Catalog address, and its models with
-family, K and layers. For a Multi-sample dataset the list of Samples comes first: stop there and ask which Sample.
+family, K, layers and hexagon file. For a Multi-sample dataset the list of Samples comes first: stop there and ask
+which Sample.
+
+- **The hexagon file of a model** is the one the Catalog lists as `hex`. Older Catalogs list two instead:
+  `hex_coarse` (hexagons that do not overlap) and `hex_fine` (hexagons that overlap). Then `hex_coarse` is used;
+  `hex_fine` never is. `show` names the file with its key.
 
 - Give the user the Catalog address with the id. The address is what later steps and other people need; an id
   alone can be reused for a new copy.

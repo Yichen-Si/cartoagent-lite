@@ -342,9 +342,17 @@ def test_export_from_tiles():
     tmp = tempfile.mkdtemp(prefix="cartoagent_lite_domains_tiles_")
     try:
         shutil.copyfile(os.path.join(tiles, "hexagons.pmtiles"), os.path.join(tmp, "m1.pmtiles"))
+        # an older Catalog: hex_coarse (hexagons that do not overlap) is read, hex_fine (they overlap) never
+        with open(os.path.join(tmp, "catalog.yaml"), "w") as fh:
+            fh.write("assets:\n  factors:\n"
+                     "  - id: m1\n    pmtiles:\n      hex_fine: m1-fine.pmtiles\n      hex_coarse: m1.pmtiles\n"
+                     "  - id: m2\n    pmtiles:\n      hex_fine: m2-fine.pmtiles\n")
         out = os.path.join(tmp, "hex.tsv")
-        with contextlib.redirect_stderr(io.StringIO()):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
             assert dm.run_export_hex(tmp, "m1", out, 18) == out
+        assert err.getvalue().count("'hex_coarse' file is used") == 1, err.getvalue()
+        assert dm.hexagon_source(tmp, "m1") == ("hex_coarse", f"{tmp}/m1.pmtiles")
         with open(out, "rb") as a, open(os.path.join(tiles, "hexagons.pmpoint.tsv"), "rb") as b:
             assert a.read() == b.read(), "hexagon table differs from pmpoint's"
         with open(out) as fh:
@@ -363,7 +371,23 @@ def test_export_from_tiles():
                 dm.run_export_hex(tmp, "no-such-model", bad, 18)
             raise AssertionError("a missing hexagon file did not stop")
         except SystemExit as e:
-            assert str(e).startswith("error: ") and "no-such-model.pmtiles" in str(e), e
+            assert str(e) == f"error: model no-such-model is not in the Catalog {tmp}/catalog.yaml.", e
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                dm.run_export_hex(tmp, "m2", bad, 18)
+            raise AssertionError("a file of overlapping hexagons was read")
+        except SystemExit as e:
+            assert str(e) == ("error: The only hexagon file of model m2 in the Catalog (hex_fine) has hexagons that "
+                              "overlap, so it is not used."), e
+        # a Catalog that lists 'hex': that file, and nothing said about hex_coarse
+        with open(os.path.join(tmp, "catalog.yaml"), "w") as fh:
+            fh.write("assets:\n  factors:\n  - id: m1\n    pmtiles:\n      hex: m1.pmtiles\n"
+                     "      hex_coarse: other.pmtiles\n")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            dm.run_export_hex(tmp, "m1", bad, 18)
+        assert "hex_coarse" not in err.getvalue() and open(bad, "rb").read() == open(out, "rb").read()
+        os.unlink(bad)
         # a zoom the file does not hold
         try:
             with contextlib.redirect_stderr(io.StringIO()):
@@ -372,6 +396,25 @@ def test_export_from_tiles():
         except SystemExit as e:
             assert "zoom 19" in str(e), e
         assert not os.path.exists(bad), "a stopped export left a file"
+        # no Catalog in the folder: one sentence
+        os.unlink(os.path.join(tmp, "catalog.yaml"))
+        try:
+            dm.hexagon_source(tmp, "m1")
+            raise AssertionError("a folder without catalog.yaml was read")
+        except SystemExit as e:
+            assert str(e).startswith(f"error: the Catalog {tmp}/catalog.yaml could not be read ("), e
+        # an s3:// base (a Dataset with s3_base only): the Catalog and the file are read over https
+        from cartoagent_lite import bookmark_file as bf
+        asked, saved = [], bf.http_fetcher
+        bf.http_fetcher = lambda: lambda url: (asked.append(url),
+                                               b"assets:\n  factors:\n  - id: m1\n    pmtiles:\n"
+                                               b"      hex_coarse: m1.pmtiles\n")[1]
+        try:
+            assert dm.hexagon_source("s3://toy-bucket/data/toy", "m1") == \
+                ("hex_coarse", "https://toy-bucket.s3.amazonaws.com/data/toy/m1.pmtiles")
+            assert asked == ["https://toy-bucket.s3.amazonaws.com/data/toy/catalog.yaml"], asked
+        finally:
+            bf.http_fetcher = saved
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
