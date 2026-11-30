@@ -81,8 +81,8 @@ def system_map(path):
                      font_size=15, fill=BROWSER, font_family="sans-serif",
                      font_weight="bold"))
     zone_lines(dwg, 58, zy + 68, [
-        "curl reads — published S3 / CartoStore artifacts",
-        "pmpoint CLI over pmtiles   (≡ Factor View)",
+        "https reads — published S3 / CartoStore artifacts",
+        "punkst over pmtiles   (≡ Factor View)",
         "cartoagent_lite/   dataset registry · headless Conditional ·",
         "      AppSync bookmark read · ROI convert · XR boundaries",
         "scripts/   parity driver · fit harness",
@@ -106,7 +106,7 @@ def system_map(path):
     dwg.add(rule)
 
     connect_ortho(dwg, s3, hz, src_side="w", dst_side="n", color=HEADLESS)
-    dwg.add(dwg.text("curl / pmpoint", insert=(400, 174), font_size=12,
+    dwg.add(dwg.text("https / punkst", insert=(400, 174), font_size=12,
                      fill=HEADLESS, font_family="sans-serif"))
     connect_ortho(dwg, bz, b4, src_side="e", dst_side="e", color=BROWSER)
     rl = dwg.text("drive the live session", insert=(912, 210), font_size=12,
@@ -135,7 +135,7 @@ def factor_workflow(path):
     b5 = draw_box(dwg, 210, 536, 340, 46,
                   "collaborator export — coordinate-frame manifest")
     ev = multibox(dwg, 20, 307, 170, 64, [("headless evidence", 13, HEADLESS),
-                                          ("pmpoint · pseudobulk", 11, SUBTLE),
+                                          ("punkst · pseudobulk", 11, SUBTLE),
                                           ("bulk DE", 11, SUBTLE)],
                   stroke=HEADLESS)
     br = multibox(dwg, 570, 307, 170, 64, [("browser ops — skills/", 13, BROWSER),

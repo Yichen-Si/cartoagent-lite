@@ -108,6 +108,17 @@ def test_small_and_duplicate_inputs():
     c, _ = _raw_pieces(np.array([[0, 0], [10, 0], [500, 0]], float), 50)
     assert c[0] == c[1] != c[2], c                                 # three points: no Qhull, exact
     assert chains(np.array([[0, 0], [10, 0], [20, 0]], float), 50, min_points=30, profile=PUP) == []
+    # no link at all (a lone point, points farther apart than the link): one chain of one vertex per point
+    for pts in ([[5.0, 5.0]], [[0.0, 0.0], [1000.0, 0.0]], [[0, 0], [1000, 0], [0, 1000], [1000, 1000], [3000, 3000]]):
+        cs = chains(np.array(pts, float), 50, um_per_unit=1.0, min_points=1)
+        assert len(cs) == len(pts) and all(c["length_um"] == 0.0 and len(c["path"]) == 1 for c in cs), cs
+    assert _raw_pieces(np.array([[5.0, 5.0]]), 50)[1].shape == (0, 2)
+    try:
+        chains(np.array([[0, 0], [10, 0]], float), 0, um_per_unit=1.0, min_points=1)
+    except ValueError as e:
+        assert "link distance must be > 0" in str(e), e
+    else:
+        raise AssertionError("a link distance of 0 was accepted")
 
 
 def test_sections_auto_and_detect_fixture():
@@ -123,6 +134,17 @@ def test_sections_auto_and_detect_fixture():
     np.savez(os.path.join(d, "s.npz"), sections=ras, um_per_bin=250.0)
     got = ao.section_ids(np.array([[100.0, 100.0], [4000.0, 100.0]]), None, os.path.join(d, "s.npz"), profile=PUP)
     assert got.tolist() == [0, 1], got
+    # two small blocks, neither reaching min_mm2: the small-slide share keeps them apart
+    small = np.r_[blk[:200], blk[:200] + [2500, 0]]; pts = np.r_[blk[:5], blk[:5] + [2500, 0]]
+    got = ao.section_ids(pts, small, "auto", um_per_unit=1.0, lattice_um=18, gap_um=100.0, min_mm2=50.0,
+                         small_slide_share=0.2)
+    assert got.tolist() == [0] * 5 + [1] * 5, got
+    try:
+        ao.section_ids(pts, None, os.path.join(d, "missing.npz"), um_per_unit=1.0, lattice_um=18)
+    except ValueError as e:
+        assert "not a readable npz" in str(e), e
+    else:
+        raise AssertionError("a missing npz was accepted")
 
 
 def test_no_profile():

@@ -39,10 +39,11 @@ def files(d):
     return f"{d}/r.tsv", f"{d}/h.txt"
 
 
-def raises(exc, fn, *a):
+def raises(exc, fn, *a, match=None):
     try:
         fn(*a)
-    except exc:
+    except exc as e:
+        assert match is None or match in str(e), (match, str(e))
         return True
     raise AssertionError(f"{fn.__name__} did not raise {exc.__name__}")
 
@@ -58,9 +59,9 @@ def test_readers():
         assert ks == ["k0", "k1", "k3"] and lab.dtype == np.int16 and lab.tolist() == [1, 0, 2]
         ks, x, y, lab = pio.read_labels(r, 3, box=(10, 60, -1, 1))
         assert ks == ["k1", "k3"] and x.tolist() == [18.0, 54.0]
-        raises(AssertionError, pio.read_labels, r, 24)             # not a K=24 model
+        raises(ValueError, pio.read_labels, r, 24, match="not a K=24 model")
         open(f"{d}/bad.tsv", "w").write(RES.replace("\t0\t1\t2\n", "\t1\t2\t3\n", 1))
-        raises(AssertionError, pio.read_labels, f"{d}/bad.tsv", 3)  # topics not named 0..K-1
+        raises(ValueError, pio.read_labels, f"{d}/bad.tsv", 3)      # topics not named 0..K-1
         ks, x, y, tot = pio.read_hex_index(h)
         assert ks == ["k0", "k1", "k2", "k3"] and tot.dtype == np.int64 and tot.tolist() == [5, 2, 1, 6]
         open(f"{d}/m.tsv", "w").write("Feature\t0\t1\nGapdh\t1.5\t2.25\nActb\t0.25\t4\n")
@@ -80,9 +81,11 @@ def test_co_ordered():
         assert sum(int(t[:, 1].sum()) for _, t, _ in rows) == 14
         assert len(list(pio.co_ordered(h, r, max_rows=2))) == 2
         open(f"{d}/r2.tsv", "w").write(RES + "k9\t99.0\t0.0\t1\t0\t0\n")   # a results row past the hex file's end
-        raises(AssertionError, lambda: list(pio.co_ordered(h, f"{d}/r2.tsv")))
+        raises(ValueError, lambda: list(pio.co_ordered(h, f"{d}/r2.tsv")), match="left over")
         open(f"{d}/h0.txt", "w").write("k0\t0.0\t0.0\t0\t0\n")           # a row with no tokens
         assert next(pio.co_ordered(f"{d}/h0.txt", r, 1))[1].shape == (0, 2)
+        open(f"{d}/hx.txt", "w").write("k0\t0.0\t0.0\t1\t4\t3 x\n")       # a token that is not a number
+        raises(ValueError, lambda: list(pio.co_ordered(f"{d}/hx.txt", r, 1)))
 
 
 def test_joins():
@@ -100,7 +103,8 @@ def test_joins():
     hx, hy = np.array([0.0, 18.0, 36.0]), np.zeros(3)
     ii, ok, dd = pio.kdtree_join(hx, hy, np.array([18.3, 36.0, 50.0]), np.zeros(3, np.float32), 4.5)
     assert ii[ok].tolist() == [1, 2] and ok.tolist() == [True, True, False]
-    raises(AssertionError, pio.kdtree_join, hx, hy, np.array([18.0, 19.0]), np.zeros(2), 4.5)   # two claim one
+    raises(ValueError, pio.kdtree_join, hx, hy, np.array([18.0, 19.0]), np.zeros(2), 4.5, match="claim one hexagon")
+    assert pio.kit_key_join(xy, np.array([1.0, 1.0]), np.array([2.0, 2.01]), np.array([3, 4])).dtype == np.int64
 
 
 def test_pitch_relative():

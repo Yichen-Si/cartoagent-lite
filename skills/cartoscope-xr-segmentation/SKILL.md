@@ -29,18 +29,19 @@ A batch change in the user's browser: rules in skill `cartoscope-roi-geojson` (R
 
 Xenium Ranger's cell-segmentation boundaries live in a pmtiles object on S3.
 Extraction, filtering and CartoScope-native conversion are **already headless** —
-`cartoagent_lite/xr_boundaries.py` shells out to `pmpoint export-polygon` and does the
-rest in stdlib Python. Only two steps touch the browser: reading the ROI geometry
-you filter against, and uploading.
+`cartoagent_lite/xr_boundaries.py` reads the cell outlines over https with Python
+(`cartoagent_lite/pmtiles_read.py`) and does the rest. Only two steps touch the
+browser: reading the ROI geometry you filter against, and uploading.
 
 Factor annotation of the resulting cells is a separate step
-(`cartoagent_lite/pmpoint.py`, or `skills/cartoscope-annotate-roi`) — not this skill.
+(`cartoagent_lite/roi_annotate.py`, or `skills/cartoscope-annotate-roi`) — not this skill.
 
 ## Prerequisites
 
-- `pmpoint` binary on `PATH`, or `--pmpoint-bin`, or the `CARTOAGENT_LITE_PMPOINT` env
-  var. It reads S3 over `curl` — no AWS credentials needed, but internet is.
-- Python 3, stdlib only. Run `cartoagent_lite/` scripts by path; nothing to install.
+- Python 3 with numpy. No other program is needed. The script reads the Dataset's
+  files over https: no AWS credentials, but internet. `--pmpoint-bin` is no longer
+  used; it is accepted and ignored with a note.
+- Run `cartoagent_lite/` scripts by path; nothing to install.
 - A catalogs registry entry for the dataset (`data/catalogs.json`, or the
   project's overlay via `--catalogs` / `CARTOAGENT_LITE_CATALOGS`). `--dataset` takes
   the **registry key**, not a catalog id; `--zoom` overrides the registry zoom.
@@ -102,8 +103,9 @@ Handled for you by the CLI — do not re-implement:
 
 | Behaviour | Detail |
 |---|---|
-| Ring closure | `pmpoint export-polygon` vertices are not ring-closed; unclosed rings make CartoScope log "First and last Position of a LinearRing must be the same" |
-| Duplicate `cell_id` | pmpoint emits fragments; the largest polygon per cell wins |
+| Ring closure | the stored outlines are not ring-closed; unclosed rings make CartoScope log "First and last Position of a LinearRing must be the same" |
+| Duplicate `cell_id` | a cell at a tile edge is read once per tile; the largest polygon per cell wins |
+| Empty region | no cell there: an empty FeatureCollection, or an empty folder with `--output-dir` |
 | Empty geometry | skipped and counted rather than serialised as an invalid polygon |
 | `--within-roi` | centroid-inside test, Polygon and MultiPolygon |
 | `--exclude-rois` | centroid distance < `--exclude-distance` (default: the profile's `xr_boundaries.exclude_distance`, 15.0 catalog units on the pup, TUNED; `--profile NAME|PATH`; neither given: refuses with `ProfileRequired`), grid-indexed |

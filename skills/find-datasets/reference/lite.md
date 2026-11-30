@@ -95,7 +95,7 @@ link or a name of `data/catalogs.json` where they take an address, look it up in
 - `bookmark_file.py`: the `dataset:` line of a settings file, and `check --catalog`
 
 The id of a Multi-sample dataset or of a Collection stops them with the ids to choose from. The other scripts
-(`pmpoint.py`, `conditional.py`, `domains.py`) take a name of `data/catalogs.json`, which also holds the zoom and
+(`roi_annotate.py`, `conditional.py`, `domains.py`) take a name of `data/catalogs.json`, which also holds the zoom and
 the decode ids they need; the variable `CARTOAGENT_LITE_CATALOGS` names a file of your own.
 
 ## Not here

@@ -2,6 +2,9 @@
 # Provenance: ported 2026-08-11 from earlier analysis code by the same author (not distributed).
 #   For cartoagent-lite Workstream A (domain partition): smooth / connected domains, alpha-shape
 #   polygonize, UPGMA tissue classes. Transform: adapt. Import record: PROVENANCE.tsv.
+#   2026-11-30: the hexagon table is read with cartoagent_lite.pmtiles_read (Python) instead of
+#   `pmpoint export-polygon`; same bytes, so the same partition. load_hex_table reads NA (a posterior the
+#   hexagon file leaves out) as 0.
 """Domain partition: FICTURE hexagon argmax map -> smoothed contiguous domains
 -> two-level (class/domain) GeoJSON for CartoScope upload.
 
@@ -12,9 +15,10 @@ candidate to an unsaved CartoScope session) -> adjust parameters -> re-run ->
 only then label classes and save a bookmark.
 
 Input is the per-hexagon factor layer shipped with every CartoStore catalog
-(`{model}.pmtiles`, e.g. t18-f192.pmtiles), exported headlessly via
-`pmpoint export-polygon`: X, Y centroid + full per-factor posterior columns
-+ topK/topP. No punkst scratch outputs are needed.
+(`{model}.pmtiles`, e.g. t18-f192.pmtiles), read over https with
+cartoagent_lite.pmtiles_read (the table `pmpoint export-polygon` writes, same
+bytes): X, Y centroid + full per-factor posterior columns + topK/topP. No punkst
+scratch outputs and no outside program are needed.
 
 Pipeline (validated on the Xenium P1 pup against 14 hand-drawn organ ROIs,
 ARI-selected K=24 s=10 there):
@@ -73,30 +77,29 @@ def require_deps():
 
 # ── hexagon table ────────────────────────────────────────────────────────────
 
-def export_hex_argv(s3_base, model_id, output_tsv_path, zoom, pmpoint_bin=None):
-    """argv for exporting the per-hexagon factor layer ({model}.pmtiles).
-
-    export-polygon because the hexagon layer stores polygons; without
-    --write-vertices it emits one row per hexagon: X, Y centroid, one posterior
-    column per factor, then topK (factor id) and topP (its posterior).
-    """
-    from cartoagent_lite.pmpoint import resolve_pmpoint_bin
-    return [
-        resolve_pmpoint_bin(pmpoint_bin), "export-polygon",
-        "--in", f"{s3_base}/{model_id}.pmtiles",
-        "--zoom", str(zoom),
-        "--out-tsv", output_tsv_path,
-    ]
+def dataset_base(cfg):
+    """Where the Dataset's files are: its http_base, else its s3_base (read over https without an account)."""
+    base = cfg.get("http_base") or cfg.get("s3_base")
+    if not base:
+        raise SystemExit(f"Catalog '{cfg.get('catalog_id', '?')}' has no http_base or s3_base, "
+                         "so its hexagon layer cannot be read.")
+    return base.rstrip("/")
 
 
-def run_export_hex(s3_base, model_id, output_tsv_path, zoom, pmpoint_bin=None):
-    cmd = export_hex_argv(s3_base, model_id, output_tsv_path, zoom, pmpoint_bin)
-    from cartoagent_lite.pmpoint import run_pmpoint
-    print(f"Running: {' '.join(cmd)}", file=sys.stderr)
-    result = run_pmpoint(cmd)
-    if result.returncode != 0:
-        print(f"pmpoint error: {result.stderr}", file=sys.stderr)
-        raise RuntimeError("pmpoint export-polygon (hex layer) failed")
+def run_export_hex(base, model_id, output_tsv_path, zoom):
+    """Write the per-hexagon factor layer `{base}/{model_id}.pmtiles` at `zoom` as a table: one row per stored
+    hexagon piece (a hexagon cut at a tile edge has one row per piece), X, Y centre, one posterior column per
+    factor (NA where the file leaves a small posterior out), then topK (factor id) and topP (its posterior). These
+    are the bytes `pmpoint export-polygon --zoom Z` writes. A read that fails stops with one sentence."""
+    from cartoagent_lite import pmtiles_read
+    source = f"{base}/{model_id}.pmtiles"
+    print(f"Reading the hexagons of {source} at zoom {zoom}", file=sys.stderr)
+    try:
+        res = pmtiles_read.polygon_table(source, output_tsv_path, zoom=zoom, vertices=False)
+    except pmtiles_read.TilesError as e:
+        raise SystemExit(f"error: {e}") from None
+    print(f"  {res['rows']:,} rows from {res['tiles']:,} tiles ({res['bytes_read']:,} bytes read in "
+          f"{res['requests']} request(s))", file=sys.stderr)
     return output_tsv_path
 
 
@@ -109,7 +112,8 @@ def load_hex_table(path):
     topK column, not argmax(P): posteriors are rounded in the tiles, and at
     ties topK carries the true pre-rounding winner (~0.01% of pup rows).
     Load-time validation still catches the column-order trap (pts2tiles
-    taught it): topK's own posterior must equal the row max.
+    taught it): topK's own posterior must equal the row max. NA (a posterior
+    the hexagon file leaves out because it is small) is read as 0.
     """
     require_deps()
     op = gzip.open if str(path).endswith(".gz") else open
@@ -118,7 +122,7 @@ def load_hex_table(path):
         if header[:2] != ["X", "Y"] or header[-2:] != ["topK", "topP"]:
             raise SystemExit(f"unexpected hex-table header in {path}: {header[:3]}...{header[-2:]}")
         factor_ids = np.array([int(c) for c in header[2:-2]])
-        data = np.loadtxt(fh, dtype=np.float32, delimiter="\t")
+        data = np.loadtxt((line.replace("\tNA", "\t0") for line in fh), dtype=np.float32, delimiter="\t")
     if data.ndim == 1:
         data = data[None, :]
     xy = data[:, :2].astype(np.float64)
@@ -623,7 +627,7 @@ def main(argv=None):
     alias_map = None
     if args.catalog:
         from cartoagent_lite.catalogs import get_catalog
-        from cartoagent_lite.pmpoint import fetch_alias_ai, load_alias_map, require_base
+        from cartoagent_lite.roi_annotate import fetch_alias_ai, load_alias_map
         cfg = get_catalog(args.catalog)
         if args.model not in cfg["decode_ids"]:
             raise SystemExit(
@@ -632,13 +636,17 @@ def main(argv=None):
         stamp = hex_tsv + ".source"  # line 1: catalog_id, line 2: export zoom
         want_zoom = args.zoom or cfg["zoom"]
         if not os.path.exists(hex_tsv):
-            s3 = require_base(cfg, "s3_base", "hexagon-layer export")
             # atomic BOTH ways: the multi-hundred-MB export is the real
-            # interruption window — a killed pmpoint must not leave a
+            # interruption window — a killed export must not leave a
             # truncated table the next run "reuses" (unstamped, note only) —
             # and an interrupted stamp write must not leave an empty file
             # that later reads as a '' catalog mismatch
-            run_export_hex(s3, args.model, hex_tsv + ".tmp", want_zoom)
+            try:
+                run_export_hex(dataset_base(cfg), args.model, hex_tsv + ".tmp", want_zoom)
+            except BaseException:
+                if os.path.exists(hex_tsv + ".tmp"):
+                    os.unlink(hex_tsv + ".tmp")
+                raise
             os.replace(hex_tsv + ".tmp", hex_tsv)
             with open(stamp + ".tmp", "w") as fh:
                 fh.write(f"{cfg['catalog_id']}\n{want_zoom}\n")

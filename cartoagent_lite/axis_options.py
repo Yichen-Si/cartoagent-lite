@@ -58,10 +58,12 @@ def chains(xy, link_um, um_per_unit=None, min_points=None, step_um=20.0, profile
     """All chains at one link distance, longest first. Each: dict(n_points, length_um, path (k x 2, coordinate unit,
     densified every step_um)). um_per_unit / min_points: explicit, else the profile's axis_options.um_per_unit / min_points;
     neither refuses. log: when given, one GATE line with the pieces min_points dropped (count and points). step_um is the
-    densifying step of the drawn path (a sampling step, not a gate)."""
+    densifying step of the drawn path (a sampling step, not a gate). A link distance that is not > 0 refuses (ValueError)."""
     um_per_unit = float(_setting(um_per_unit, profile, MOD, "um_per_unit"))
     min_points = int(_setting(min_points, profile, MOD, "min_points"))
-    xy = np.asarray(xy, float).reshape(-1, 2); link = link_um / um_per_unit
+    xy = np.asarray(xy, float).reshape(-1, 2); link = float(link_um) / um_per_unit
+    if not link > 0:
+        raise ValueError(f"link distance must be > 0, got {link_um}")
     if len(xy) == 0:
         return []
     # bound the radius graph: snap points to cells of link / 16 and work on the occupied cells' centroids, so a node has
@@ -77,9 +79,10 @@ def chains(xy, link_um, um_per_unit=None, min_points=None, step_um=20.0, profile
     ccomp = np.zeros(len(C), int); ccomp[inv] = rcomp
     pr = cKDTree(C).query_pairs(link, output_type="ndarray")
     pr = pr[ccomp[pr[:, 0]] == ccomp[pr[:, 1]]]                 # never join cells of different pieces
-    br = np.unique(np.sort(inv[raw_e], axis=1), axis=0); br = br[br[:, 0] != br[:, 1]]   # raw links -> cell links,
-    pr = np.unique(np.r_[pr.reshape(-1, 2), br], axis=0)                                 # so a piece stays connected
-    w = np.hypot(*(C[pr[:, 0]] - C[pr[:, 1]]).T)
+    br = np.unique(np.sort(inv[raw_e], axis=1), axis=0).reshape(-1, 2)   # raw links -> cell links, so a piece stays
+    br = br[br[:, 0] != br[:, 1]]                                         # connected (no link: an empty (0, 2) array)
+    pr = np.unique(np.r_[pr.reshape(-1, 2), br], axis=0)
+    w = np.hypot(*(C[pr[:, 0]] - C[pr[:, 1]]).T) if len(pr) else np.zeros(0)
     G = sp.coo_matrix((w, (pr[:, 0], pr[:, 1])), shape=(len(C),) * 2).tocsr(); G = G + G.T
     comp = ccomp
     npts = np.bincount(comp, weights=cnt).astype(int)           # original points per piece
@@ -105,7 +108,7 @@ def chains(xy, link_um, um_per_unit=None, min_points=None, step_um=20.0, profile
         while path[-1] != e1:
             path.append(pred[path[-1]])
         P = densify(xy[idx[np.array(path[::-1])]], step_um / um_per_unit)
-        out.append(dict(n_points=int(npts[k]), length_um=arc(P)[-1] * um_per_unit, path=P))
+        out.append(dict(n_points=int(npts[k]), length_um=float(arc(P)[-1] * um_per_unit), path=P))
     return sorted(out, key=lambda c: -c["length_um"])
 
 
@@ -118,13 +121,14 @@ def _raw_pieces(xy, link):
     else:
         S = Delaunay(U, qhull_options="QJ").simplices            # QJ: collinear points still triangulate
         e = np.unique(np.sort(np.r_[S[:, [0, 1]], S[:, [1, 2]], S[:, [0, 2]]], axis=1), axis=0)
-    e = e[np.hypot(*(U[e[:, 0]] - U[e[:, 1]]).T) <= link]
+    e = e[np.hypot(*(U[e[:, 0]] - U[e[:, 1]]).T) <= link] if len(e) else e
     g = sp.coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n))
-    return connected_components(g, directed=False)[1][uinv], first[e]
+    return connected_components(g, directed=False)[1][uinv], first[e].reshape(-1, 2)
 
 
 def densify(P, step):
     """Points every `step` along the polyline, so nearest-point positions along it are continuous."""
+    P = np.asarray(P, float)
     Q = [P[0]]
     for a, b in zip(P[:-1], P[1:]):
         n = max(int(np.ceil(np.hypot(*(b - a)) / step)), 1)
@@ -133,14 +137,18 @@ def densify(P, step):
 
 
 def arc(P):
+    """Cumulative arc length along a polyline (0 at the first vertex)."""
+    P = np.asarray(P, float)
     return np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]
 
 
-def section_ids(xy, bg, sections, um_per_unit=None, lattice_um=None, gap_um=None, min_mm2=None, profile=None):
+def section_ids(xy, bg, sections, um_per_unit=None, lattice_um=None, gap_um=None, min_mm2=None, small_slide_share=None,
+                profile=None):
     """Section id per mask point. um_per_unit / lattice_um / gap_um / min_mm2: explicit, else the profile's
     axis_options.um_per_unit, _meta.lattice_um, sections.hexagon_gap_um / hexagon_min_mm2, each read only on the path that
-    needs it ('none' reads nothing); an undeclared one refuses (ProfileRequired).
-    'none'  -> all 0.
+    needs it ('none' reads nothing); an undeclared one refuses (ProfileRequired). small_slide_share: explicit, else the
+    profile's sections.hexagon_small_slide_share, needed only when no piece reaches min_mm2 (hexagon_sections).
+    'none' or None -> all 0.
     'auto'  -> detected on the bg points (the whole tissue, not the mask) with cartoagent_lite.sections: the pipeline's
                hexagon_sections when present, else identify() on a hexagon-count raster at the lattice pitch (min
                count 1, no opening, closing across gaps < gap_um: hexagon_sections' recipe); mask points take the
@@ -148,7 +156,8 @@ def section_ids(xy, bg, sections, um_per_unit=None, lattice_um=None, gap_um=None
     PATH    -> a sections.npz from either section step: `cartoagent_lite.sections detect` (raster `sections` + `um_per_bin`,
                coordinates in its frame, read with assign_points) or the tissue_domains sections stage (x, y,
                section per hex row; mask points must sit on its rows)."""
-    if sections == "none" or not len(xy):
+    xy = np.asarray(xy, float).reshape(-1, 2)
+    if sections in (None, "none") or not len(xy):
         return np.zeros(len(xy), int)
     from cartoagent_lite import sections as secmod
     um_per_unit = float(_setting(um_per_unit, profile, MOD, "um_per_unit"))
@@ -157,13 +166,17 @@ def section_ids(xy, bg, sections, um_per_unit=None, lattice_um=None, gap_um=None
         if bg is None or not len(bg):
             raise ValueError("--sections auto needs --bg (sections are detected on the whole tissue, not the mask)")
         lattice_um = float(_setting(lattice_um, profile, "_meta", "lattice_um"))
-        gap_um = _setting(gap_um, profile, "sections", "hexagon_gap_um")
-        min_mm2 = _setting(min_mm2, profile, "sections", "hexagon_min_mm2")
-        bg_um = bg * um_per_unit
-        ref, ids = bg_um, secmod.hexagon_sections(bg_um, lattice_um, gap_um=gap_um, min_mm2=min_mm2, profile=profile)
+        bg_um = np.asarray(bg, float).reshape(-1, 2) * um_per_unit
+        # gap_um / min_mm2 / small_slide_share: hexagon_sections reads them (an argument, else the profile; neither
+        # refuses with MissingParam, a ProfileRequired naming sections.<key>)
+        ref, ids = bg_um, secmod.hexagon_sections(bg_um, lattice_um, gap_um=gap_um, min_mm2=min_mm2,
+                                                  small_slide_share=small_slide_share, profile=profile)
         tol = lattice_um
     else:
-        z = np.load(sections)
+        try:
+            z = np.load(sections)
+        except (OSError, ValueError) as e:
+            raise ValueError(f"--sections {sections}: not a readable npz ({e})") from None
         if "sections" in z.files and "um_per_bin" in z.files:     # `cartoagent_lite.sections detect` fixture
             return secmod.assign_points(z["sections"], xy_um[:, 0], xy_um[:, 1], float(z["um_per_bin"])).astype(int) - 1
         if not {"x", "y", "section"} <= set(z.files):

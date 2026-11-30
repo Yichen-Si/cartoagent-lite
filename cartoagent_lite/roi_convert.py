@@ -10,7 +10,8 @@
 #   column name). Conversion logic unchanged except the ring-closure /
 #   short-vertex-list / duplicate-id guards the sibling reader of the same
 #   producer already carried (see the fix rows in PROVENANCE.tsv).
-"""Convert pmpoint export-polygon TSV rows into CartoScope-native ROI JSON files.
+"""Convert the rows of a polygon table (`pmtiles_read.py polygons`, the table `pmpoint export-polygon` wrote)
+into CartoScope-native ROI JSON files.
 
 Writes one .geojson file per ROI id in CartoScope's per-ROI upload format:
 {catalogId, expectedLoadingOption, zoomLevel, title, color,
@@ -37,7 +38,7 @@ if __package__ in (None, ""):  # direct script invocation: put repo root on sys.
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from cartoagent_lite.catalogs import get_catalog
-from cartoagent_lite.pmpoint import polygon_area
+from cartoagent_lite.roi_annotate import polygon_area
 
 
 def flexopen(filename, mode='rt'):
@@ -126,7 +127,7 @@ def convert(tsv_path, outdir, catalog_id, prefix="roi_", col_id="cell_id",
             if vertices[0] != vertices[-1]:
                 vertices.append(vertices[0])
             nrows += 1
-            ## pmpoint can emit several boundary fragments per id; keep the largest
+            ## the table can hold several boundary fragments per id; keep the largest
             roi_id = toks[col_id_idx]
             area = polygon_area(vertices)
             if roi_id not in best or area > best[roi_id][1]:
@@ -162,7 +163,7 @@ def convert(tsv_path, outdir, catalog_id, prefix="roi_", col_id="cell_id",
 def main():
     parser = argparse.ArgumentParser(
         prog="roi_convert", description="Convert polygons to ROIs")
-    parser.add_argument("--tsv", type=str, required=True, help="Input TSV file from pmpoint export-polygon")
+    parser.add_argument("--tsv", type=str, required=True, help="Input polygon table (pmtiles_read.py polygons)")
     parser.add_argument("--outdir", type=str, required=True, help="Output directory for ROI files")
     parser.add_argument("--prefix", type=str, default="roi_", help="Prefix for output ROI files")
     parser.add_argument("--col-id", type=str, default="cell_id", help="Column name for ROI ID")

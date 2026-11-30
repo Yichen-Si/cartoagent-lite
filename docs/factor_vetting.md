@@ -230,18 +230,17 @@ done )
 `factor_xk.py` compares the `<model>-model.tsv` tables, so the f96 `prompts` step needs all three.
 `factor_evidence.py`, `a2_tree.py` and `factor_probe.py` read the `<model>-alias.tsv` tables, which
 fill the evidence bundles' alias column. The tables served on 2026-10-05 match the committed bundles
-exactly (48/48, 96/96, 192/192). `cartoagent_lite/pmpoint.py` downloads the same table for itself, trying
+exactly (48/48, 96/96, 192/192). `cartoagent_lite/roi_annotate.py` downloads the same table for itself, trying
 `<model>-alias-ai.tsv` first (404 for t18) and then `<model>-alias.tsv`, into `$CARTOAGENT_LITE_CACHE`
 (default `~/.cache/cartoagent_lite`) rather than the working directory.
 
 The per-hex posterior tables (`local/domain_partition/hex_<model>.tsv`, 0.1–0.5 GB each) feed the
 evidence rebuild (`scripts/factor_evidence.py`), the review-site maps and the probe compositions.
 They never enter git. Re-export them with the producer that owns them, `cartoagent_lite/domains.py`
-(pmpoint S3 range reads, no credentials):
+(range reads over https in Python, no credentials and no outside program):
 
 ```bash
 ( set -e   # stops at the first refused or failed export
-export CARTOAGENT_LITE_PMPOINT=/path/to/pmpoint
 for m in t18-f48 t18-f96 t18-f192; do
   # a scratch workdir: domains.py also refits the default partition, and in local/domain_partition
   # that refit would overwrite the reviewed partition_t18-f48_s10_m200.* staged above

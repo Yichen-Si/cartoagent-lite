@@ -180,7 +180,7 @@ def join(hx, hy, px, py, tol, what, need, log=print):
         return np.zeros(0, np.int64), np.zeros(0, bool)
     try:
         ii, ok, _ = kdtree_join(hx, hy, np.asarray(px, np.float64), np.asarray(py, np.float64), tol)
-    except AssertionError as e:
+    except ValueError as e:
         raise ValueError(f"{what}: {e} (two rows within {tol:g} raw units of one hex row: another lattice?)") from e
     share = float(ok.mean())
     log(f"{what}: {int(ok.sum()):,} of {len(ok):,} rows on a hex row within {tol:g} raw units ({share:.4f})")

@@ -114,7 +114,7 @@ on the sandbox), so a sandbox session cannot reuse a production bookmark id.
 | cartloader (Docker) | `hyunminkang/cartloader:20260620a` (= `latest`, built 2026-06-20; older tags `20260320a`, `20260326b`; a rumored `20260327a` was **never published**) | Image existence + tag list verified on Docker Hub 2026-07; flag/feature presence in `20260620a` **expected but not run-verified** — use the verification one-liners in `runbooks/cartloader_docker.md` |
 | punkst (FICTURE2) | v0.1.2, **prebuilt Linux tarball** from GitHub Releases (`punkst-0.1.2-linux-x86_64-{v3,v4}-glibc2.28`) — no build needed on HPC | Pipeline run-validated end-to-end (in the original analysis). ⚠ match the tarball to the **weakest** compute node: v4 (AVX-512) SIGILLs on non-AVX-512 nodes; v3 (AVX2) runs everywhere |
 | `punkst deploy-cartoscope` | per canonical docs <https://yichen-si.github.io/punkst/workflows/deploy_carto/> | Summary captured from upstream docs, **not run-verified** in the original analysis; canonical page is authoritative |
-| pmpoint | point `CARTOAGENT_LITE_PMPOINT` (or `--pmpoint-bin`) at the validated build; the code's default is plain `pmpoint` on `PATH`; dev-branch build, **no release tag recorded** in the original analysis | Working (original analysis: S3 reads via curl, no creds; ROI concordance measured). **Pinned 2026-08-15**: a fresh build of `seqscope/pmpoint` main @ `85f9f7f` (htslib `4f08744e`, qgenlib `c72cf8e3`) on a second machine re-exported `hex_t18-f48.tsv` (745,745 hex rows, wholesale-downloaded pmtiles) and the a2_tree anchor (via `scripts/a2_tree.py`, PR #6 branch) reproduced all 305 shipped domains (and their 45 class unions) exactly — `export-polygon` output is concordant with the origin build |
+| pmpoint | **not used since 2026-11-30**: cell outlines and hexagons are read in Python (`pmtiles_read.py`), molecules with punkst (`roi_annotate.py`); `--pmpoint-bin` is accepted and ignored. The record below is of the builds the earlier results were made with. Earlier: dev-branch build, **no release tag recorded** in the original analysis | Working (original analysis: S3 reads via curl, no creds; ROI concordance measured). **Pinned 2026-08-15**: a fresh build of `seqscope/pmpoint` main @ `85f9f7f` (htslib `4f08744e`, qgenlib `c72cf8e3`) on a second machine re-exported `hex_t18-f48.tsv` (745,745 hex rows, wholesale-downloaded pmtiles) and the a2_tree anchor (via `scripts/a2_tree.py`, PR #6 branch) reproduced all 305 shipped domains (and their 45 class unions) exactly — `export-polygon` output is concordant with the origin build |
 
 ## 3. Live-validation checklist (`js/` modules)
 
@@ -160,21 +160,21 @@ row; a partly-validated module points here instead of making a blanket claim.
 
 ## 4. Headless parity status (browser computations replaced by a library path)
 
-DESIGN §2 ranks *computation* as: local library → `pmpoint` CLI → browser only where no
+DESIGN §2 ranks *computation* as: local library → punkst, or Python, over the pmtiles → browser only where no
 headless parity exists. This table records which browser computations have a **measured**
 headless equivalent, so a consuming session knows what it may stop driving the UI for.
 
 | Browser computation | Headless path | Parity evidence | Status |
 |---|---|---|---|
-| Compare > Conditional — per-gene `roi1Count` for a factor inside an ROI | `cartoagent_lite/conditional.py` (argmax over `{decode_id}_K1` from a `pmpoint export`) | `docs/conditional_parity.md`: 2086/2090 browser-reported gene rows exact (99.809 %) over 24 ROIs × 151 (ROI, factor) groups; 4 disagreements, all single-transcript flips ≤ 0.0063 coordinate units from the ROI boundary; P1-weighted variant refuted (21.100 %) | **validated 2026-08-10** — browser no longer required |
+| Compare > Conditional — per-gene `roi1Count` for a factor inside an ROI | `cartoagent_lite/conditional.py` (argmax over `{decode_id}_K1` of the molecule table; read with pmpoint when validated, with punkst since 2026-11-30) | `docs/conditional_parity.md`: 2086/2090 browser-reported gene rows exact (99.809 %) over 24 ROIs × 151 (ROI, factor) groups; 4 disagreements, all single-transcript flips ≤ 0.0063 coordinate units from the ROI boundary; P1-weighted variant refuted (21.100 %) | **validated 2026-08-10** — browser no longer required |
 | Compare > Conditional — `roi2Count` | same call, second ROI | none: `roi2Count` was never captured in the batch extractions of the original analysis | untested (no ground truth) |
 | Compare > Conditional — `foldEnrichment` / `pValue` columns | — | — | **browser-only** |
 | ROI enrichment grid — FC / p-value columns | — | — | **browser-only** (DESIGN §2) |
-| Factor View — per-ROI factor composition | `cartoagent_lite/pmpoint.py` | the original analysis (concordance measured there), not re-measured from this repo | inherited |
+| Factor View — per-ROI factor composition | `cartoagent_lite/roi_annotate.py` (`pmpoint.py` until 2026-11-30) | the original analysis (concordance measured there), not re-measured from this repo | inherited |
 | ROI geometry read for a **bookmarked** session (fiber DFS `findShapeArray`) | `cartoagent_lite/appsync.py` `get_bookmark` + `bookmark_to_geojson` — guest SigV4, no browser, no login | `docs/appsync_findings.md`: 582/582 ROIs float-for-float identical to the `createBookmark` body the frontend itself sent; 5,682 vertices; same order | **validated 2026-08-11**, but ⚠ **not promoted** — gate item 4 (maintainer sign-off) is open. **Live un-bookmarked state still needs the fiber reader**: an unsaved ROI exists only in the page |
 
 Boundary-convention note for anyone reproducing exact counts: CartoScope's in-browser
-point-in-polygon and `cartoagent_lite.pmpoint.point_in_polygon` (ray casting) disagree for
+point-in-polygon and `cartoagent_lite.roi_annotate.point_in_polygon` (ray casting) disagree for
 transcripts lying within ~0.006 coordinate units of an ROI ring (single-cell ROIs are
 ~10–15 units across, so that is <0.07 % of an ROI's width — 0.038–0.046 % of its bbox
 diagonal, see `docs/conditional_parity.md` §3) — ±1 transcript, measured, and not

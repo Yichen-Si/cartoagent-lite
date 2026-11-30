@@ -3,6 +3,8 @@
 #   "K1/P1 parity on the fixture set"). Import date: 2026-08-10. Transform: author.
 #   Ground truth = browser-extracted Compare>Conditional grids, the original capture files (not distributed),
 #   captured 2026-08 by a batch browser script via MUI apiRef.
+#   2026-11-30: the molecules are read with punkst (cartoagent_lite.roi_annotate), no longer with pmpoint; the
+#   numbers of docs/conditional_parity.md were made with pmpoint's table.
 """Parity study: headless Conditional reconstruction vs browser-extracted grids.
 
 Compares `cartoagent_lite.conditional` against real CartoScope numbers, per
@@ -12,15 +14,14 @@ Compares `cartoagent_lite.conditional` against real CartoScope numbers, per
   posterior sum of {decode}_P1 over those same transcripts
 
 The capture folder is not hardcoded: pass `--capture-dir` (or set
-CARTOAGENT_LITE_CAPTURE_DIR). Extracts and the pmpoint transcript cache land under
+CARTOAGENT_LITE_CAPTURE_DIR). Extracts and the kept molecule table land under
 `--out-dir` (default `local/parity`, gitignored).
 
 Run (see docs/conditional_parity.md for the pinned invocation):
 
   python3 scripts/parity_conditional.py \\
       --capture-dir <capture-dir> \\
-      --dataset <catalog> --factor-model <model-id> \\
-      --pmpoint-bin pmpoint
+      --dataset <catalog> --factor-model <model-id>
 """
 
 import argparse
@@ -38,7 +39,7 @@ sys.path.insert(0, REPO_ROOT)
 
 from cartoagent_lite import conditional as cond  # noqa: E402
 from cartoagent_lite.catalogs import load_catalogs  # noqa: E402
-from cartoagent_lite.pmpoint import point_in_polygon  # noqa: E402
+from cartoagent_lite.roi_annotate import NO_LABEL, point_in_polygon, table_columns  # noqa: E402
 
 CAPTURE_ENV = "CARTOAGENT_LITE_CAPTURE_DIR"
 
@@ -197,11 +198,11 @@ def load_transcripts(path, decode_id):
     out = []
     with opener(path, "rt") as f:
         header = f.readline().rstrip("\n").split("\t")
-        xi, yi, gi = header.index("X"), header.index("Y"), header.index("gene")
+        xi, yi, gi = table_columns(header, path)
         ki = header.index(f"{decode_id}_K1")
         for line in f:
             p = line.rstrip("\n").split("\t")
-            if p[ki] == "NA":
+            if p[ki] in NO_LABEL:
                 continue
             out.append((float(p[xi]), float(p[yi]), p[gi], int(p[ki])))
     return out
@@ -268,10 +269,12 @@ def main(argv=None):
     parser.add_argument("--roi", nargs="+", default=None,
                         help="Explicit ROI titles instead of the deterministic pick")
     parser.add_argument("--catalogs", default=None)
-    parser.add_argument("--pmpoint-bin", default=None)
+    parser.add_argument("--punkst", default=None, metavar="PATH", help="the punkst program (as in conditional.py)")
+    parser.add_argument("--work", default="work", metavar="DIR", help="the working folder (as in conditional.py)")
+    parser.add_argument("--pmpoint-bin", default=None, help="no longer used and ignored")
     parser.add_argument("--zoom", type=int, default=None)
     parser.add_argument("--refresh", action="store_true",
-                        help="Ignore the cached pmpoint export and re-run it")
+                        help="Ignore the kept molecule table and read it again")
     args = parser.parse_args(argv)
 
     if not args.capture_dir:
@@ -331,7 +334,7 @@ def main(argv=None):
     # how many ROIs there were: a different ROI set of the same size would collide
     # on the old name and silently compare new geometry against unrelated cached
     # transcripts. Key on the selected titles, the written geometry, and the zoom
-    # (which changes what pmpoint returns).
+    # (which changes what is read).
     with open(subset_path, "rb") as _sf:
         _geom_digest = hashlib.sha256(_sf.read()).hexdigest()[:16]
     _cache_key = hashlib.sha256(
@@ -345,9 +348,9 @@ def main(argv=None):
         os.unlink(cache)
     counts, posteriors, stats, rois = cond.reconstruct(
         subset_path, dataset_cfg, decode_id, factor_ids=None, zoom=args.zoom,
-        transcript_cache=cache, pmpoint_bin=args.pmpoint_bin,
+        transcript_cache=cache, punkst=args.punkst, work=args.work,
     )
-    print(f"pmpoint export: {stats['n_rows']} transcripts, {stats['n_in_roi']} inside "
+    print(f"molecule table: {stats['n_rows']} transcripts, {stats['n_in_roi']} inside "
           f"{len(rois)} ROIs, {stats['n_unassigned']} unassigned", file=sys.stderr)
 
     # 4. Compare, group by group

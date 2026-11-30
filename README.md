@@ -5,13 +5,12 @@ cartoagent-lite is a Claude plugin for analysing spatial-omics Datasets deployed
 [CartoScope](https://main.cartoscope.app/summary/) (closed-source; public issue tracker at
 [seqscope/cartoscope-issue-only](https://github.com/seqscope/cartoscope-issue-only)). It needs no install and no
 command line of your own: each skill runs the scripts it needs. It works with the tools of the same family,
-[cartloader](https://github.com/seqscope/cartloader), [punkst](https://github.com/Yichen-Si/punkst) (FICTURE 2) and
-[pmpoint](https://github.com/seqscope/pmpoint), and it is the base that
+[cartloader](https://github.com/seqscope/cartloader), [punkst](https://github.com/Yichen-Si/punkst) (FICTURE 2), and it is the base that
 [cartoagent](https://github.com/seqscope/cartoagent) builds on.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/cartoagent_lite_system_dark.svg">
-  <img alt="System map: FICTURE output flows through punkst and cartloader into a CartoScope deployment backed by CartoStore/S3. Below, a dashed divider separates the headless zone (curl reads, pmpoint CLI, cartoagent_lite/, scripts/) from the irreducible browser zone (freehand drawing, bookmarks, live-session state, persistence writes) served by js/ + skills/." src="docs/diagrams/cartoagent_lite_system.svg">
+  <img alt="System map: FICTURE output flows through punkst and cartloader into a CartoScope deployment backed by CartoStore/S3. Below, a dashed divider separates the headless zone (https reads, punkst, cartoagent_lite/, scripts/) from the irreducible browser zone (freehand drawing, bookmarks, live-session state, persistence writes) served by js/ + skills/." src="docs/diagrams/cartoagent_lite_system.svg">
 </picture>
 
 ## What it can do
@@ -37,7 +36,7 @@ The factor-analysis work the skills support (fit sweeps, factor annotation, vali
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/cartoagent_lite_factor_workflow_dark.svg">
-  <img alt="Workflow: self-adjudicating punkst fit sweeps (local node, SLURM, or any scheduler) choose K; cartloader deploys to CartoScope; Stage 0-7 factor annotation combines headless evidence (pmpoint, pseudobulk, bulk DE) with browser ops via skills/ (ROI, bookmarks, burst draw); curated factors pass causal validation (LOTO + matched null) and ship as a collaborator export with a coordinate-frame manifest." src="docs/diagrams/cartoagent_lite_factor_workflow.svg">
+  <img alt="Workflow: self-adjudicating punkst fit sweeps (local node, SLURM, or any scheduler) choose K; cartloader deploys to CartoScope; Stage 0-7 factor annotation combines headless evidence (punkst, pseudobulk, bulk DE) with browser ops via skills/ (ROI, bookmarks, burst draw); curated factors pass causal validation (LOTO + matched null) and ship as a collaborator export with a coordinate-frame manifest." src="docs/diagrams/cartoagent_lite_factor_workflow.svg">
 </picture>
 
 The spatial annotation loop: factor names label regions, an anatomy gate turns labels the section cannot hold into
@@ -76,22 +75,25 @@ The marketplace is read from GitHub over https. To try a branch before it merges
 | Runs | Skills |
 |---|---|
 | Anywhere: a laptop, a server or a hosted chat box | `find-datasets` (it reads the CartoStore index and the Dataset's `catalog.yaml` over https, with Python alone); `section-identification` (the input is a count raster or a hexagon file; no model fit is needed); `cartoscope-bookmark` to write, check and read Bookmark files (it reads the Dataset's public `catalog.yaml` over https); `marker-dotplot` (it reads a few published tables of the Dataset over https; inside ROIs also the regions' molecules with punkst); `define-regions` and `spatial-maps` (punkst reads the molecules of the Sample or of the box over https: a Linux x86_64 session downloads the checked punkst release by itself, elsewhere punkst must be installed; section *punkst* below) |
-| In a browser on the user's machine with CartoScope open, driven with Playwright or Claude in Chrome (not in a hosted session) | `cartoscope-roi-geojson`, `cartoscope-annotate-roi`, `cartoscope-bookmark` (to upload or download a file, no account), `cartoscope-burst-draw`; `cartoscope-xr-segmentation` needs the browser only to read the parent ROI and to upload the result (the extraction itself runs `pmpoint` headlessly) |
+| In a browser on the user's machine with CartoScope open, driven with Playwright or Claude in Chrome (not in a hosted session) | `cartoscope-roi-geojson`, `cartoscope-annotate-roi`, `cartoscope-bookmark` (to upload or download a file, no account), `cartoscope-burst-draw`; `cartoscope-xr-segmentation` needs the browser only to read the parent ROI and to upload the result (the extraction reads the cell outlines over https with Python) |
 | On a server, with the data as local files | `tissue-domains` (compute nodes, never a login node; SLURM templates in `scripts/tissue_domains/`; a `punkst` binary); the fit harness (`scripts/fit_harness/`); `spatial-annotation` (needs the punkst fits of the slide as local files) |
 
 ## Python packages
 
-The core modules (dataset registry, pmpoint wrappers, CartoScope and ROI tools) use only the Python standard library
+The core modules (dataset registry, CartoScope and ROI tools) use only the Python standard library
 (Python 3.11 or later). The analysis modules (sections, tissue domains, the annotation loop and their figures) need
 numpy, scipy, pandas and matplotlib; the marker dot plot (`dotplot`, with `figstyle` and `tables`) and the region
 detection (`regions`, `region_counts`; `punkst_run` uses the standard library only) and the maps (`maps`) need
-numpy, pandas and matplotlib only:
+numpy, pandas and matplotlib only; the reader of polygon PMTiles (`pmtiles_read`, and so the XR boundary extraction
+`xr_boundaries`) needs numpy only; the per-ROI counts (`roi_annotate`, `conditional`) need numpy and pandas when
+they read the molecules:
 
 ```bash
 pip install -e ".[analysis]"      # from a checkout; or put the checkout on PYTHONPATH
 ```
 
-The `pmpoint` and `punkst` binaries are needed where a skill says so. Tests are plain scripts:
+punkst is the only program outside Python that a script may need (section *punkst*); `tests/test_only_punkst.py`
+fails when a script or a skill starts another one. Tests are plain scripts:
 `python3 tests/test_<name>.py` (exit 0 = pass); a test that needs numpy or scipy prints SKIP without them.
 
 ## The architectural rule
@@ -101,8 +103,8 @@ saving changes. Compute everything else headlessly.**
 
 Preference orders, stop at the first that works (full table: `docs/DESIGN.md` §2):
 
-- **Reads**: local file or cache → published S3/CartoStore object (`curl`) → browser extraction.
-- **Computation**: local library → `pmpoint` against pmtiles → browser only where no headless equivalent exists.
+- **Reads**: local file or cache → published S3/CartoStore object (https) → browser extraction.
+- **Computation**: local library → punkst, or Python, against pmtiles → browser only where no headless equivalent exists.
 - **Writes**: documented API (none today; AppSync is a candidate, see `docs/appsync_graphql.md`) → CartoScope's bulk
   Manage panel (delete, rename) → file-input upload (**one ROI per `uploadRois` call**: batch calls report success
   falsely) → React internals (last resort).
@@ -132,9 +134,9 @@ Each row's full record is in this repository.
 | Path | What |
 |---|---|
 | `skills/` | The skills: thin procedures over `js/` and `cartoagent_lite/`. `section-identification`, `cartoscope-bookmark`, `marker-dotplot`, `define-regions`, `spatial-maps` and `find-datasets` keep their commands in `reference/lite.md`; cartoagent copies these skill folders and adds its own commands page |
-| `cartoagent_lite/` | The Python package: dataset search (`datasets`, over the CartoStore index in `cartostore`, read with `parquet_read`, a small Parquet reader that needs no pyarrow), dataset registry, pmpoint wrappers, headless Conditional, AppSync bookmark read, Bookmark files (`bookmark_file`, with `miniyaml`, a small YAML reader and writer), ROI converters, XR boundary extraction, section identification, the marker dot plot (`dotplot`, with the figure style `figstyle` and the TSV reader `tables`), region detection (`regions`, the counts inside ROIs `region_counts`, and `punkst_run`, which finds or downloads punkst and runs it), factor and gene maps of an ROI or a box (`maps`), punkst readers, the domain kit, peel, thin tier, home check and the `tissue_domains` orchestrator, and the spatial annotation loop (`annotview`, `ksuggest`, `catalog`, `anatomy_gate`, `subfactor`, `factor_catalog`) |
+| `cartoagent_lite/` | The Python package: dataset search (`datasets`, over the CartoStore index in `cartostore`, read with `parquet_read`, a small Parquet reader that needs no pyarrow), dataset registry, per-ROI factor and gene counts (`roi_annotate`), headless Conditional, AppSync bookmark read, Bookmark files (`bookmark_file`, with `miniyaml`, a small YAML reader and writer), ROI converters, XR boundary extraction, section identification, the marker dot plot (`dotplot`, with the figure style `figstyle` and the TSV reader `tables`), region detection (`regions`, the counts inside ROIs `region_counts`, and `punkst_run`, which finds or downloads punkst and runs it), factor and gene maps of an ROI or a box (`maps`), a Python reader of polygon PMTiles (`pmtiles_read`: cell outlines and hexagons, with no outside program), punkst readers, the domain kit, peel, thin tier, home check and the `tissue_domains` orchestrator, and the spatial annotation loop (`annotview`, `ksuggest`, `catalog`, `anatomy_gate`, `subfactor`, `factor_catalog`) |
 | `js/` | CartoScope browser modules injected through Playwright: one fiber walk, one data-grid reader, ROI input and output, UI helpers, multi-step flows, burst draw, and the Bookmark file upload and download scripts |
-| `scripts/` | Runnable drivers: `parity_conditional.py`, `fit_harness/` (punkst sbatch template, renderer, per-dataset configs), `tissue_domains/` (SLURM templates and an example config), factor-vetting scripts, and `equiv_*.py`, the checks of the tissue-domain ports against the original scripts (not distributed) |
+| `scripts/` | Runnable drivers: `parity_conditional.py`, `compare_roi_annotation.py` (today's per-ROI counts against pmpoint's, where a pmpoint is given), `fit_harness/` (punkst sbatch template, renderer, per-dataset configs), `tissue_domains/` (SLURM templates and an example config), factor-vetting scripts, and `equiv_*.py`, the checks of the tissue-domain ports against the original scripts (not distributed) |
 | `runbooks/` | Procedures: punkst deploy, cartloader Docker, multi-species runs, factor annotation stages, SLURM sweeps, collaborator export, per-cell ROI verification, section identification, tissue domains, tree regions, the annotation view, the annotation loop, public dataset downloads |
 | `docs/` | Design rules (`DESIGN.md`), tested builds (`COMPAT.md`), dataset profiles (`profiles.md`), file formats, the AppSync and parity studies, the MOSTA launch record; `docs/diagrams/` holds the README schematics and their generator |
 | `data/examples/` | A Bookmark settings file for a public Dataset, with its ROI, names and colours files (`docs/bookmark_files.md`) |
@@ -155,7 +157,6 @@ Everything runs unconfigured except where a path or a tenant identifier is invol
 | `CARTOAGENT_LITE_CATALOGS` | dataset registry path (also `--catalogs`) | `data/catalogs.json` beside the package |
 | `CARTOAGENT_PUNKST` | the `punkst` program (also `--punkst`); cartoagent reads the same name. The older name `CARTOAGENT_LITE_PUNKST` is still read after it | an earlier download, `PATH`, else a download (section *punkst*) |
 | `CARTOAGENT_LITE_PUNKST_RELEASE` | the web folder of the punkst release to download | the release named in section *punkst* |
-| `CARTOAGENT_LITE_PMPOINT` | `pmpoint` binary (also `--pmpoint-bin`) | `pmpoint` on `PATH` |
 | `CARTOAGENT_LITE_APPSYNC_ENDPOINT` | CartoScope AppSync GraphQL URL | none: `cartoagent_lite.appsync` refuses to run without it |
 | `CARTOAGENT_LITE_COGNITO_IDENTITY_POOL` | Cognito Identity Pool id for the guest read | same |
 | `CARTOAGENT_LITE_CAPTURE_DIR` | folder with the original capture files (not distributed), for `scripts/parity_conditional.py` (also `--capture-dir`) | none: the script names it when missing |
@@ -248,10 +249,48 @@ outline, scale bar and punkst commands, so the same box and scale give the same 
 a whole Sample, cell outlines, hexagons, single molecules, tissue images (DAPI, H&E), panels and turned maps. The
 skill is `spatial-maps`.
 
+## Cell outlines and hexagons
+
+`cartoagent_lite/pmtiles_read.py` reads the polygon files of a deployed Dataset (cell outlines, the hexagons of a
+factor model) with Python and numpy alone, over https, and only the tiles a region needs.
+
+```bash
+python3 cartoagent_lite/pmtiles_read.py show \
+    s3://cartostore/data/batch=2026_05/xenium-geo-public-dataset-collection/xenium-human-kidney-igan-bull2024-20260615-sc/xeniumranger-boundaries.pmtiles
+python3 cartoagent_lite/pmtiles_read.py polygons \
+    s3://cartostore/data/batch=2026_05/xenium-geo-public-dataset-collection/xenium-human-kidney-igan-bull2024-20260615-sc/xeniumranger-boundaries.pmtiles \
+    --box 700,3700,1200,4200 --out cells.tsv
+```
+
+The first prints what the file holds: its zoom levels, its bounds in µm and its attribute names. The second writes
+one row per cell outline that touches the box, with its vertices. The table has the same bytes as the one
+`pmpoint export-polygon --write-vertices` writes (`tests/test_pmtiles_vs_pmpoint.py` compares the two where pmpoint
+is installed). In Python, `cells()` gives one outline per cell and `hexagons()` one row per hexagon.
+`xr_boundaries.py` (skill `cartoscope-xr-segmentation`) reads the cell outlines with it, and `domains.py` (the domain
+partition, `docs/domain_partition.md`) the hexagon table.
+
+## Molecules inside ROIs
+
+`roi_annotate.py` (the factor composition and the gene counts of each ROI) and `conditional.py` (the genes each
+factor accounts for inside an ROI; skill `cartoscope-annotate-roi`) read the molecules of the Dataset's
+`genes_all.pmtiles` around the ROIs with punkst and count them in Python.
+
+punkst writes a label column empty when the file stores that label as numbers and text (the public Xenium Prime
+mouse pup Datasets of `data/catalogs.json` are such files). The scripts see this in the file's own description and
+then read the tiles with `molecule_table()` of `pmtiles_read.py` instead, about 25,000 molecules a second.
+They do the same when punkst's table comes back with few labels and when no punkst can be had, and say which in one
+line.
+
+No script calls pmpoint any more. The old option `--pmpoint-bin` is accepted and ignored with a note, and a molecule
+table kept with `--transcript-cache` by an earlier version is still read. The counts are those of the pmpoint days
+except for molecules within 0.01 µm of an ROI outline: pmpoint wrote every y 0.0093 µm too far south.
+`scripts/compare_roi_annotation.py` prints the differences per ROI where a pmpoint is given.
+
 ## punkst
 
 punkst is the one program outside Python that the scripts may need: it reads the molecules of a Dataset over https
-and draws maps. The skills `define-regions`, `spatial-maps` and `marker-dotplot` (inside ROIs) need it. A script
+and draws maps. The skills `define-regions`, `spatial-maps` and `marker-dotplot` (inside ROIs) need it, and
+`cartoscope-annotate-roi` uses it for its counts inside ROIs. A script
 looks for it in this order (`cartoagent_lite/punkst_run.py`):
 
 1. the option `--punkst PATH`;

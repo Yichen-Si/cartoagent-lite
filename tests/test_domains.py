@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Provenance: authored for cartoagent-lite Workstream A (domain partition).
-#   Import date: 2026-08-11. Transform: author. OFFLINE — synthetic lattices only,
-#   no pmpoint binary, no network. SKIPS (exit 0) when numpy/scipy are absent so
+#   Import date: 2026-08-11. Transform: author. OFFLINE — synthetic lattices and two stored tiles,
+#   no outside program, no network. SKIPS (exit 0) when numpy/scipy are absent so
 #   the stdlib-only test loop stays green; run inside an env with numpy and scipy
 #   to exercise it.
 """cartoagent_lite.domains on synthetic lattices: header validation, majority smoothing,
@@ -31,7 +31,7 @@ if not dm.HAVE_DEPS:
     sys.exit(0)
 
 import numpy as np  # noqa: E402
-from cartoagent_lite.pmpoint import point_in_polygon  # noqa: E402
+from cartoagent_lite.roi_annotate import point_in_polygon  # noqa: E402
 
 
 def grid(nx, ny, pitch=18.0):
@@ -214,7 +214,7 @@ def test_main_catalog_branch():
     (empty class table must not IndexError in the render).
     """
     from cartoagent_lite import catalogs as cat
-    from cartoagent_lite import pmpoint as pm
+    from cartoagent_lite import roi_annotate as pm
     saved_env = os.environ.get(cat.ENV_VAR)
     saved_fetch, saved_export = pm.fetch_alias_ai, dm.run_export_hex
     tmp = tempfile.mkdtemp(prefix="cartoagent_lite_domains_main_")
@@ -291,7 +291,7 @@ def test_export_branch_atomic_stamp():
     table + two-line stamp (catalog_id, export zoom) exist only after
     success, and no *.tmp litter survives."""
     from cartoagent_lite import catalogs as cat
-    from cartoagent_lite import pmpoint as pm
+    from cartoagent_lite import roi_annotate as pm
     saved_env = os.environ.get(cat.ENV_VAR)
     saved_fetch, saved_export = pm.fetch_alias_ai, dm.run_export_hex
     tmp = tempfile.mkdtemp(prefix="cartoagent_lite_domains_export_")
@@ -305,7 +305,7 @@ def test_export_branch_atomic_stamp():
         xy = grid(30, 14)
         left = xy[:, 0] < 15 * 18.0
 
-        def fake_export(s3_base, model_id, out_path, zoom, pmpoint_bin=None):
+        def fake_export(base, model_id, out_path, zoom):
             assert out_path.endswith(".tmp"), \
                 f"export must be handed a temp path, got {out_path}"
             write_hex_tsv(out_path, xy, left)
@@ -332,6 +332,48 @@ def test_export_branch_atomic_stamp():
         else:
             os.environ[cat.ENV_VAR] = saved_env
         shutil.rmtree(tmp)
+
+
+def test_export_from_tiles():
+    """run_export_hex reads the hexagon file in Python and writes the bytes pmpoint wrote for the same two tiles of the
+    public IgAN kidney Dataset (tests/fixtures/tiles); load_hex_table reads its NA cells (posteriors the file leaves
+    out) as 0, and the label is topK."""
+    tiles = os.path.join(FIXTURES, "tiles")
+    tmp = tempfile.mkdtemp(prefix="cartoagent_lite_domains_tiles_")
+    try:
+        shutil.copyfile(os.path.join(tiles, "hexagons.pmtiles"), os.path.join(tmp, "m1.pmtiles"))
+        out = os.path.join(tmp, "hex.tsv")
+        with contextlib.redirect_stderr(io.StringIO()):
+            assert dm.run_export_hex(tmp, "m1", out, 18) == out
+        with open(out, "rb") as a, open(os.path.join(tiles, "hexagons.pmpoint.tsv"), "rb") as b:
+            assert a.read() == b.read(), "hexagon table differs from pmpoint's"
+        with open(out) as fh:
+            assert "\tNA" in fh.read(), "the fixture no longer has NA cells"
+        xy, P, fids, lab = dm.load_hex_table(out)
+        rows = [ln.rstrip("\n").split("\t") for ln in open(out)][1:]
+        assert xy.shape == (len(rows), 2) and P.shape == (len(rows), 48)
+        assert not np.isnan(P).any() and (P >= 0).all()
+        assert fids[lab].tolist() == [int(r[-2]) for r in rows]
+        na = np.array([[v == "NA" for v in r[2:-2]] for r in rows])
+        assert na.any() and (P[na] == 0).all()
+        # an archive that is not there stops with one sentence, and leaves no file
+        bad = os.path.join(tmp, "bad.tsv")
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                dm.run_export_hex(tmp, "no-such-model", bad, 18)
+            raise AssertionError("a missing hexagon file did not stop")
+        except SystemExit as e:
+            assert str(e).startswith("error: ") and "no-such-model.pmtiles" in str(e), e
+        # a zoom the file does not hold
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                dm.run_export_hex(tmp, "m1", bad, 19)
+            raise AssertionError("zoom 19 accepted")
+        except SystemExit as e:
+            assert "zoom 19" in str(e), e
+        assert not os.path.exists(bad), "a stopped export left a file"
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def test_geojson_drops_are_fatal():

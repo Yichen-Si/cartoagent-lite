@@ -33,7 +33,7 @@ PUNKST_DROP = ("punkst export-pmtiles writes a <decode_id>_K1 column empty for e
 
 
 def read_export(path, columns=None):
-    """Read a punkst/pmpoint TSV by header name, normalizing X/Y/feature/Feature -> x/y/gene. columns: normalized
+    """Read a molecule table (punkst's, or one kept from pmpoint) by header name, normalizing X/Y/feature/Feature -> x/y/gene. columns: normalized
     names to keep (missing ones raise RegionsError). Label columns (*_K1..K3) are int16 with -1 where empty."""
     hdr = read_header(path)
     norm = [RENAME.get(c, c) for c in hdr]

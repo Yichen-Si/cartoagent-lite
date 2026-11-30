@@ -591,10 +591,12 @@ def run(binary, args, log=None):
     return res
 
 
-def export_pmtiles_args(src, out_prefix, roi_file=None, box=None):
+def export_pmtiles_args(src, out_prefix, roi_file=None, box=None, zoom=None, coord_digits=None, prob_digits=None):
     """The arguments of `punkst export-pmtiles` (no program name): the whole archive, the molecules inside an ROI
     file (--extract-region-geojson; a file with several ROIs is their union) or inside box = (xmin, ymin, xmax,
-    ymax) µm. punkst writes <out_prefix>.tsv and <out_prefix>.index."""
+    ymax) µm. punkst writes <out_prefix>.tsv and <out_prefix>.index. `zoom` (default: punkst reads the deepest
+    level), `coord_digits` and `prob_digits` (the decimals of x, y and of the posteriors; punkst's own are 2 and
+    4) are added only when given."""
     if roi_file is not None and box is not None:
         raise ValueError("export_pmtiles: give an ROI file or a box, not both")
     args = ["export-pmtiles", "--in", str(src), "--tile-size", TILE_SIZE, "--out", str(out_prefix)]
@@ -602,15 +604,39 @@ def export_pmtiles_args(src, out_prefix, roi_file=None, box=None):
         args += ["--extract-region-geojson", str(roi_file)]
     if box is not None:
         args += ["--xmin", box[0], "--ymin", box[1], "--xmax", box[2], "--ymax", box[3]]
+    if zoom is not None:
+        args += ["--zoom", int(zoom)]
+    if coord_digits is not None:
+        args += ["--coord-digits", int(coord_digits)]
+    if prob_digits is not None:
+        args += ["--prob-digits", int(prob_digits)]
     return args
 
 
-def export_pmtiles(binary, src, out_prefix, roi_file=None, box=None, log=None):
+def export_pmtiles(binary, src, out_prefix, roi_file=None, box=None, log=None, zoom=None, coord_digits=None,
+                   prob_digits=None):
     """`punkst export-pmtiles` of a point PMTiles (`src`: its https://<bucket>.s3.amazonaws.com/... link, an
     s3:// address or a local path) -> out_prefix (<out_prefix>.tsv, .index)."""
     Path(out_prefix).parent.mkdir(parents=True, exist_ok=True)
-    run(binary, export_pmtiles_args(src, out_prefix, roi_file, box), log=log)
+    run(binary, export_pmtiles_args(src, out_prefix, roi_file, box, zoom, coord_digits, prob_digits), log=log)
     return str(out_prefix)
+
+
+_OPTIONS = {}      # {(program path, sub-command): the option names its --help lists}, per process
+
+
+def options(binary, subcommand):
+    """The option names (`--zoom`, ...) that `punkst <subcommand> --help` lists; an empty set when it cannot be
+    asked. A script uses it before it adds an option an older punkst may lack."""
+    key = (str(binary), subcommand)
+    if key not in _OPTIONS:
+        try:
+            r = subprocess.run([str(binary), subcommand, "--help"], capture_output=True, text=True, timeout=60)
+            text = (r.stdout or "") + (r.stderr or "")
+        except (OSError, subprocess.SubprocessError):
+            text = ""
+        _OPTIONS[key] = set(re.findall(r"(?<![\w-])--[a-z][a-z0-9-]*", text))
+    return _OPTIONS[key]
 
 
 def de_chisq_args(counts, out_tsv, min_fc=1.5, max_pval=1e-3, min_count=10, min_gene_total=100, neighbors=0):

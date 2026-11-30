@@ -573,6 +573,14 @@ def check_command_lists():
         "export-pmtiles", "--in", src, "--tile-size", 500, "--out", "out/p", "--extract-region-geojson", "r.geojson"]
     assert pr.export_pmtiles_args(src, "out/p") == ["export-pmtiles", "--in", src, "--tile-size", 500, "--out",
                                                     "out/p"]
+    # zoom and the decimals are added only when asked for (roi_annotate.py asks)
+    assert pr.export_pmtiles_args(src, "out/p", roi_file="r.geojson", zoom=17, coord_digits=3, prob_digits=6) == [
+        "export-pmtiles", "--in", src, "--tile-size", 500, "--out", "out/p", "--extract-region-geojson", "r.geojson",
+        "--zoom", 17, "--coord-digits", 3, "--prob-digits", 6]
+    lists = executable(os.path.join(TMP, "lists", "punkst"),
+                       "#!/bin/sh\necho 'Options:'\necho '  --coord-digits : digits'\necho '  --in [a-b], --zoom [-1]'\n")
+    assert pr.options(lists, "export-pmtiles") == {"--coord-digits", "--in", "--zoom"}, pr.options(lists, "x")
+    assert pr.options(os.path.join(TMP, "nothing"), "export-pmtiles") == set()
     assert pr.de_chisq_args("pb.tsv", "o.tsv", **pr.DECHISQ) == [
         "de-chisq", "--input", "pb.tsv", "--out", "o.tsv", "--min-fc", 1.5, "--max-pval", 1e-3, "--min-count", 10,
         "--min-count-per-feature", 100, "--neighbor-k", 0]

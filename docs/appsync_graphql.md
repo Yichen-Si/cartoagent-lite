@@ -22,7 +22,7 @@ implemented: they require a personal User Pool login token, and promotion-gate i
   (ROI operations, bookmarks)" — observed in the original analysis and never
   followed up.
 - ROI *enrichment/statistics* are computed client-side from pmtiles — there is no server
-  API for those, and none is needed (pmpoint covers them headlessly).
+  API for those, and none is needed (`roi_annotate.py` and `conditional.py` cover them headlessly).
 - Therefore the value of AppSync is **persistence**: if bookmark save/load and ROI/alias
   storage ride GraphQL mutations, every browser *write* in the preference ladder collapses
   to authenticated HTTP, and the Playwright layer shrinks to drawing + live-state reads.

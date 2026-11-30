@@ -769,7 +769,7 @@ def check_regions(cfg):
         tol = cfg["lattice_um"] * cfg["units_per_um"] / 4
         try:
             ii, ok, _ = kdtree_join(hx, hy, rx, ry, tol)
-        except AssertionError as e:
+        except ValueError as e:
             errs.append(f"regions rows {reg['rows']}: {e} (two region rows on one hex row within pitch / 4)")
         else:
             if not ok.all():

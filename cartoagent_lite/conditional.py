@@ -4,14 +4,16 @@
 #   data only by driving the browser (Compare > Conditional, as in the cartoscope-annotate-roi
 #   skill). The reconstruction rule
 #   was validated against that browser output — see docs/conditional_parity.md.
-#   Reuses cartoagent_lite.pmpoint helpers (load_roi_geojson, point_in_polygon,
-#   run_pmpoint_export, require_base) rather than re-implementing them.
+#   Reuses cartoagent_lite.roi_annotate helpers (load_roi_geojson, point_in_polygon,
+#   export_molecules) rather than re-implementing them.
+#   2026-11-30: the molecules are read with punkst (roi_annotate.export_molecules); pmpoint is no longer called.
 """Headless reconstruction of CartoScope's Compare > Conditional grid.
 
 CartoScope's Conditional view answers: *within ROI1, which genes does factor F
 account for, and how many transcripts each?* It is computed in-browser from the
-pmtiles data, so it has no server API — but the inputs are all present in a
-`pmpoint export`: every transcript row carries, per decode layer, the top-1
+pmtiles data, so it has no server API — but the inputs are all present in the
+molecule table of genes_all.pmtiles (read with punkst, `roi_annotate.export_molecules`):
+every transcript row carries, per decode layer, the top-1
 factor id (`{decode_id}_K1`) and its posterior (`{decode_id}_P1`).
 
 Reconstruction rule (validated, see docs/conditional_parity.md):
@@ -23,20 +25,20 @@ i.e. a hard argmax attribution, NOT a posterior-weighted split. The posterior su
 over the same transcripts is computed alongside so callers (and the parity study)
 can see both.
 
-Differences from `cartoagent_lite.pmpoint.assign_transcripts_to_rois`, deliberate:
+Differences from `cartoagent_lite.roi_annotate.assign_transcripts_to_rois`, deliberate:
 
   * ROI membership is evaluated **independently per ROI** (no first-match `break`).
     The browser computes each ROI's grid on its own, so a transcript inside two
-    overlapping ROIs is counted by both. `pmpoint.assign_transcripts_to_rois`
+    overlapping ROIs is counted by both. `roi_annotate.assign_transcripts_to_rois`
     stops at the first containing ROI, which is right for a partition of cells
     but would under-count an overlapping ROI here.
-  * The pmpoint filter geometry is one small bbox **per ROI** (see
+  * The region that is read is one small bbox **per ROI** (see
     `roi_filter_geojson`), not one bbox around all of them — Conditional cases are
     usually a handful of scattered single-cell ROIs, and one enclosing bbox would
     export the whole tissue between them.
 
 Usage:
-  python3 -m cartoagent_lite.conditional \\
+  python3 cartoagent_lite/conditional.py \\
     --roi-geojson rois.geojson \\
     --dataset <catalog-name> \\
     --factor-model <model-id> \\
@@ -57,17 +59,20 @@ if __package__ in (None, ""):  # direct script invocation: put repo root on sys.
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from cartoagent_lite.catalogs import load_catalogs
-from cartoagent_lite.pmpoint import (
+from cartoagent_lite.roi_annotate import (
+    NO_LABEL,
+    ExportError,
+    export_molecules,
     load_roi_geojson,
     point_in_polygon,
-    require_base,
-    run_pmpoint_export,
+    region_boxes,
+    table_columns,
 )
 
 # Margin (dataset coordinate units — 1 unit = 1 µm for the registry's catalogs)
-# added around each ROI bbox before handing the geometry to pmpoint. pmpoint does
-# its own polygon filtering; exporting a slightly larger box than the ROI keeps
-# ROI membership decided by *this* module's ray casting instead of pmpoint's
+# added around each ROI bbox before the molecules of that box are read. The reader
+# does its own filtering; reading a slightly larger box than the ROI keeps
+# ROI membership decided by *this* module's ray casting instead of the reader's
 # boundary convention.
 # Not a dataset gate (generalizable-gates sweep 2026-10-27, docs/profiles.md): the margin only pads the export box past the
 # ROI, so it removes no in-ROI transcript; membership is decided afterwards by this module's ray casting. On a dataset whose
@@ -75,12 +80,12 @@ from cartoagent_lite.pmpoint import (
 DEFAULT_MARGIN = 2.0
 
 
-# ── geometry handed to pmpoint ───────────────────────────────────────────────
+# ── the region that is read ──────────────────────────────────────────────────
 
 def roi_filter_geojson(rois, margin=DEFAULT_MARGIN):
     """One bbox Feature per ROI — the smallest geometry that still covers them all.
 
-    pmpoint accepts a FeatureCollection and unions the features, so N scattered
+    The reader takes the union of the boxes, so N scattered
     single-cell ROIs cost N tiny boxes instead of one tissue-spanning bbox.
     """
     if not rois:
@@ -107,15 +112,16 @@ def roi_filter_geojson(rois, margin=DEFAULT_MARGIN):
 # ── core attribution ─────────────────────────────────────────────────────────
 
 def attribute_conditional(transcript_tsv, rois, decode_id, factor_ids=None):
-    """Per-ROI, per-factor, per-gene transcript attribution from a pmpoint export.
+    """Per-ROI, per-factor, per-gene transcript attribution from a molecule table.
 
     Parameters
     ----------
     transcript_tsv : str
-        `pmpoint export` output (plain or .gz). Needs X, Y, gene and the
-        `{decode_id}_K1` / `{decode_id}_P1` columns.
+        The molecule table of `roi_annotate.export_molecules` (plain or .gz). Needs x, y, gene
+        (also read as `#x`, `X`, `Y`) and the `{decode_id}_K1` / `{decode_id}_P1` columns.
+        A molecule has no label when its K1 is empty, `-1` or `NA`. An empty file is no molecule.
     rois : list
-        ROI dicts from `cartoagent_lite.pmpoint.load_roi_geojson`.
+        ROI dicts from `cartoagent_lite.roi_annotate.load_roi_geojson`.
     decode_id : str
         Decode layer id, e.g. the `decode_id` of a registry factor model.
     factor_ids : iterable of int or None
@@ -155,16 +161,18 @@ def attribute_conditional(transcript_tsv, rois, decode_id, factor_ids=None):
     with opener(transcript_tsv, "rt") as f:
         header = f.readline().rstrip("\n").split("\t")
         k1_col, p1_col = f"{decode_id}_K1", f"{decode_id}_P1"
-        for col in ("X", "Y", "gene", k1_col, p1_col):
-            if col not in header:
-                present = [c for c in header if c.endswith("_K1")]
-                raise ValueError(
-                    f"transcript export {transcript_tsv} has no column '{col}'. "
-                    f"Decode layers present: {sorted(present) or 'none'}"
-                )
-        x_idx, y_idx = header.index("X"), header.index("Y")
-        gene_idx = header.index("gene")
-        k1_idx, p1_idx = header.index(k1_col), header.index(p1_col)
+        if header in ([], [""]):          # no molecule in the region: an empty table
+            x_idx = y_idx = gene_idx = k1_idx = p1_idx = 0
+        else:
+            x_idx, y_idx, gene_idx = table_columns(header, f"transcript export {transcript_tsv}")
+            for col in (k1_col, p1_col):
+                if col not in header:
+                    present = [c for c in header if c.endswith("_K1")]
+                    raise ValueError(
+                        f"transcript export {transcript_tsv} has no column '{col}'. "
+                        f"Decode layers present: {sorted(present) or 'none'}"
+                    )
+            k1_idx, p1_idx = header.index(k1_col), header.index(p1_col)
 
         for line in f:
             n_rows += 1
@@ -180,7 +188,7 @@ def attribute_conditional(transcript_tsv, rois, decode_id, factor_ids=None):
                 # Independent membership: no break — overlapping ROIs both count.
                 hit = True
                 k1_val, p1_val = parts[k1_idx], parts[p1_idx]
-                if k1_val == "NA" or p1_val == "NA":
+                if k1_val in NO_LABEL or p1_val in ("", "NA"):
                     continue
                 fid = int(k1_val)
                 if wanted is not None and fid not in wanted:
@@ -190,7 +198,7 @@ def attribute_conditional(transcript_tsv, rois, decode_id, factor_ids=None):
                 posteriors[title][fid][parts[gene_idx]] += float(p1_val)
             if hit:
                 n_in_roi += 1
-                if parts[k1_idx] == "NA" or parts[p1_idx] == "NA":
+                if parts[k1_idx] in NO_LABEL or parts[p1_idx] in ("", "NA"):
                     n_unassigned += 1
 
     plain_counts = {r: {f: dict(g) for f, g in fs.items()} for r, fs in counts.items()}
@@ -271,9 +279,11 @@ def check_cache_meta(cache_path, expected):
 # ── end-to-end ───────────────────────────────────────────────────────────────
 
 def reconstruct(roi_geojson, dataset_cfg, decode_id, factor_ids=None, zoom=None,
-                transcript_cache=None, pmpoint_bin=None, margin=DEFAULT_MARGIN,
-                roi_filter=None):
-    """ROI GeoJSON -> (counts, posteriors, stats, rois), running pmpoint as needed.
+                transcript_cache=None, margin=DEFAULT_MARGIN,
+                roi_filter=None, punkst=None, work="work"):
+    """ROI GeoJSON -> (counts, posteriors, stats, rois), reading the molecules as needed
+    (roi_annotate.export_molecules: punkst, found with `punkst` and `work` as
+    cartoagent_lite.punkst_run says, or Python where punkst gives no labels).
 
     `transcript_cache` reuses/keeps an export; without it the export is ephemeral
     and deleted afterwards (a transcript dump can be GBs). A kept export gets a
@@ -308,32 +318,31 @@ def reconstruct(roi_geojson, dataset_cfg, decode_id, factor_ids=None, zoom=None,
     }
 
     ephemeral = None
-    region_path = None
     try:
         if transcript_cache and os.path.exists(transcript_cache):
             check_cache_meta(transcript_cache, cache_meta)
             print(f"Using cached transcripts: {transcript_cache}", file=sys.stderr)
             transcript_path = transcript_cache
         else:
-            with tempfile.NamedTemporaryFile(
-                mode="w", suffix=".geojson", delete=False,
-            ) as tmp:
-                json.dump(region_geojson, tmp)
-                region_path = tmp.name
             transcript_path = transcript_cache
             if not transcript_path:
                 # NamedTemporaryFile, not mktemp: mktemp hands back a name and lets
-                # anything else claim it before pmpoint writes. Closed immediately —
-                # pmpoint wants a path to create, not an open handle.
+                # anything else claim it before the table is written. Closed immediately —
+                # the reader wants a path to create, not an open handle.
                 with tempfile.NamedTemporaryFile(
                     suffix=".tsv.gz", delete=False,
                 ) as tmp:
                     transcript_path = tmp.name
                 ephemeral = transcript_path
-            run_pmpoint_export(
-                require_base(dataset_cfg, "s3_base", "pmpoint transcript export"),
-                region_path, transcript_path, zoom, pmpoint_bin=pmpoint_bin,
-            )
+            try:
+                export_molecules(
+                    dataset_cfg, region_boxes(region_geojson), transcript_path, zoom=zoom,
+                    decode_ids=[decode_id], punkst=punkst, work=work,
+                )
+            except ExportError as e:
+                if transcript_cache and os.path.exists(transcript_cache):
+                    os.unlink(transcript_cache)       # never leave a part-written table to be reused
+                raise SystemExit(f"error: {e}")
             if transcript_cache:
                 with open(transcript_cache + ".meta.json", "w") as fh:
                     json.dump(cache_meta, fh)
@@ -343,8 +352,6 @@ def reconstruct(roi_geojson, dataset_cfg, decode_id, factor_ids=None, zoom=None,
         )
         return counts, posteriors, stats, rois
     finally:
-        if region_path and os.path.exists(region_path):
-            os.unlink(region_path)
         if ephemeral and os.path.exists(ephemeral):
             os.unlink(ephemeral)
 
@@ -378,17 +385,22 @@ def main(argv=None):
     parser.add_argument("--catalogs", default=None,
                         help="Path to catalogs.json (default: CARTOAGENT_LITE_CATALOGS env, "
                              "then repo data/catalogs.json)")
+    parser.add_argument("--punkst", default=None, metavar="PATH",
+                        help="the punkst program (default: $CARTOAGENT_PUNKST, an earlier download in the "
+                             "working folder, PATH, else the release build is downloaded)")
+    parser.add_argument("--work", default="work", metavar="DIR",
+                        help="the working folder, where a downloaded punkst is kept (default: work)")
     parser.add_argument("--pmpoint-bin", default=None,
-                        help="pmpoint binary (default: CARTOAGENT_LITE_PMPOINT env, then PATH)")
+                        help="no longer used and ignored: the molecules are read with punkst")
     parser.add_argument("--zoom", type=int, default=None,
                         help="Override the catalog's zoom level")
     parser.add_argument("--transcript-cache", default=None,
-                        help="Cache path for the pmpoint export (reused across runs; "
+                        help="Cache path for the molecule table (reused across runs; "
                              "without it the export is deleted afterwards). A "
                              ".meta.json sidecar binds it to this request; reuse "
                              "under different ROIs/zoom/margin is refused")
     parser.add_argument("--margin", type=float, default=DEFAULT_MARGIN,
-                        help=f"Margin around each ROI bbox sent to pmpoint "
+                        help=f"Margin around each ROI bbox that is read "
                              f"(dataset coordinate units, 1 unit = 1 µm; "
                              f"default: {DEFAULT_MARGIN})")
     parser.add_argument("--min-count", type=int, default=1,
@@ -409,12 +421,14 @@ def main(argv=None):
             f"Available: {', '.join(dataset_cfg['decode_ids'])}"
         )
     decode_id = dataset_cfg["decode_ids"][args.factor_model]["decode_id"]
+    if args.pmpoint_bin:
+        print("Note: --pmpoint-bin is no longer used; the molecules are read with punkst.", file=sys.stderr)
 
     counts, posteriors, stats, rois = reconstruct(
         args.roi_geojson, dataset_cfg, decode_id,
         factor_ids=args.factor, zoom=args.zoom,
-        transcript_cache=args.transcript_cache, pmpoint_bin=args.pmpoint_bin,
-        margin=args.margin, roi_filter=args.roi,
+        transcript_cache=args.transcript_cache,
+        margin=args.margin, roi_filter=args.roi, punkst=args.punkst, work=args.work,
     )
     print(
         f"{stats['n_in_roi']}/{stats['n_rows']} exported transcripts fell in "

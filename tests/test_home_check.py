@@ -285,7 +285,7 @@ def test_pipeline():
         with contextlib.redirect_stdout(io.StringIO()):
             hc.census_mass(f"{d}/hex.txt", f"{d}/theta_bad.tsv", f"{d}/model.tsv", f"{d}/features.tsv", beds, profile=PROFILE)
         raise SystemExit("left-over theta rows were accepted")
-    except AssertionError as e:
+    except ValueError as e:                     # punkst_io.co_ordered refuses with a ValueError
         assert "co-ordered" in str(e), e
 
 

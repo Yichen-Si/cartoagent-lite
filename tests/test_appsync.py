@@ -74,7 +74,7 @@ def check_bookmark_to_geojson():
     assert fc["type"] == "FeatureCollection"
     # Non-ROI assets (bg / factor / metadata) must not become features.
     assert len(fc["features"]) == 2, len(fc["features"])
-    # `title` is the key every consumer reads (pmpoint.py, parity_conditional.py)
+    # `title` is the key every consumer reads (roi_annotate.py, parity_conditional.py)
     # and the one the browser producer emits; `name` is the kept-alive alias.
     assert [f["properties"]["title"] for f in fc["features"]] == ["ROI311", "ROI312"]
     assert [f["properties"]["name"] for f in fc["features"]] == ["ROI311", "ROI312"]
@@ -108,7 +108,7 @@ def check_bookmark_to_geojson_tolerates_bad_assets():
 def check_untitled_roi_gets_a_name_not_none():
     """A null/absent asset title must never be emitted as ``title: None``.
 
-    pmpoint.load_roi_geojson falls back on the ABSENCE of the key
+    roi_annotate.load_roi_geojson falls back on the ABSENCE of the key
     (``props.get("title", props.get("id", f"ROI_untitled_{len(rois)}"))``), so a title that
     is present and null defeats the fallback and buckets every untitled ROI
     together. Name them here — but NOT with the ROI<n> convention: that is

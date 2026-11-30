@@ -31,7 +31,7 @@ units and 2 decimals on lattices of 12-36 raw units (pup 18 um x 1, VisiumHD 12 
 min(0.01, pitch / 1000) and coord_decimals(pitch) (2 while pitch >= 1 raw unit, more below) keep those values exactly on any lattice
 of >= 10 (>= 1) raw units and shrink with the lattice below it (an 18 um pitch in metres is 1.8e-5: a fixed 0.01 matches dozens of
 rows). The joins refuse an ambiguous match (a row within tol of two candidate rows; two kit rows on one rounded key with different
-domains) instead of taking the first.
+domains) instead of taking the first. Every refusal of this module is a ValueError with one sentence.
 
 These are the readers the pipeline runs: kit, peel, thin_tier, home_check and tissue_domains read results / model files and
 join rows through this module (scripts/equiv_punkst_io.py is therefore a gate on production code). Two narrow hex-file
@@ -100,8 +100,8 @@ def read_labels(path, k, box=None):
     ks, xs, ys, lab = [], [], [], []
     with open(path) as fh:
         hdr = fh.readline().rstrip("\n").split("\t")
-        assert len(hdr) == 3 + k and hdr[3:] == [str(i) for i in range(k)], \
-            f"{path}: not a K={k} model ({len(hdr) - 3} topics)"
+        if not (len(hdr) == 3 + k and hdr[3:] == [str(i) for i in range(k)]):
+            raise ValueError(f"{path}: not a K={k} model ({len(hdr) - 3} topics)")
         for line in fh:
             p = line.rstrip("\n").split("\t")
             hx, hy = float(p[1]), float(p[2])
@@ -135,12 +135,19 @@ def read_hex_index(path):
     return ks, np.array(xs), np.array(ys), np.array(tot, np.int64)
 
 
+def _tokens(s):
+    """'g c\tg c ...' -> (n, 2) int64 [gene index, count]; a token that is not an integer refuses (ValueError)."""
+    if not s:
+        return np.zeros((0, 2), np.int64)
+    return np.array(s.split(), dtype=np.int64).reshape(-1, 2)
+
+
 def co_ordered(hex_path, results_path, max_rows=0, tol=JOIN_TOL):
     """Yield (i, tokens (n, 2) int64 [gene index, count], theta) per hex-file row, theta = the co-ordered results row's K
     posterior STRINGS or None when the fit dropped the row. Two-pointer: a results row belongs to the current hex row when
     both coordinates agree within tol raw units (join_tol(pitch); 0.01 = the census of record). A results row that also lies
-    within tol of the next hex row is ambiguous and refused (ValueError). A full pass (max_rows 0) asserts no results row is
-    left over."""
+    within tol of the next hex row is ambiguous and refused (ValueError). A full pass (max_rows 0) refuses results rows left
+    over at the end (ValueError)."""
     with open(results_path) as theta_f:
         K = len(theta_f.readline().rstrip("\n").split("\t")) - 3
         tcur = theta_f.readline()
@@ -154,8 +161,7 @@ def co_ordered(hex_path, results_path, max_rows=0, tol=JOIN_TOL):
                 if last is not None and abs(last[0] - hx) <= tol and abs(last[1] - hy) <= tol:
                     raise ValueError(f"hex rows {i - 1} and {i} both lie within {tol} raw units of results row ({last[0]}, "
                                      f"{last[1]}): ambiguous co-ordered match (tolerance too coarse for this lattice)")
-                tk = np.fromstring(hf[5], dtype=np.int64, sep=" ").reshape(-1, 2) \
-                    if len(hf) > 5 and hf[5] else np.zeros((0, 2), np.int64)
+                tk = _tokens(hf[5] if len(hf) > 5 else "")
                 th = None; last = None
                 if tcur:
                     tf = tcur.split("\t", 3)
@@ -164,7 +170,9 @@ def co_ordered(hex_path, results_path, max_rows=0, tol=JOIN_TOL):
                         th = tcur.rstrip("\n").split("\t")[3:3 + K]
                         tcur = theta_f.readline(); last = (tx, ty)
                 yield i, tk, th
-        assert not tcur, "theta rows left over: the two files are not co-ordered"
+        if tcur:
+            raise ValueError(f"{results_path}: results rows left over after the hex file ended: the two files are not "
+                             "co-ordered")
 
 
 def to_master(keys, x, y, mkeys, mx, my, tol=JOIN_TOL):
@@ -211,14 +219,17 @@ def kit_key_join(xy, kx, ky, kdom, missing=-2, decimals=2):
             raise ValueError(f"kit rows at {k} (rounded to {decimals} decimals) carry domains {key[k]} and {int(d)}: ambiguous "
                              f"key join (too few decimals for this lattice)")
         key[k] = int(d)
-    return np.array([key.get((round(float(x), decimals), round(float(y), decimals)), missing) for x, y in xy])
+    return np.array([key.get((round(float(x), decimals), round(float(y), decimals)), missing) for x, y in xy],
+                    dtype=np.int64)
 
 
 def kdtree_join(hx, hy, px, py, tol):
-    """Nearest hex row (hx, hy) of every row (px, py) within `tol` raw units -> (ii, ok, dd); asserts no hex row is claimed
-    twice. The census of record used tol = its config pitch / 4 (pup 4.5, VisiumHD 3.0, E18.5 4.5 raw units)."""
+    """Nearest hex row (hx, hy) of every row (px, py) within `tol` raw units -> (ii, ok, dd); refuses (ValueError) when two
+    rows claim one hex row. The census of record used tol = its config pitch / 4 (pup 4.5, VisiumHD 3.0, E18.5 4.5 raw
+    units)."""
     from scipy.spatial import cKDTree
-    dd, ii = cKDTree(np.column_stack([hx, hy])).query(np.column_stack([px, py]).astype(np.float64))
+    dd, ii = cKDTree(np.column_stack([hx, hy]).astype(np.float64)).query(np.column_stack([px, py]).astype(np.float64))
     ok = dd <= tol
-    assert len(np.unique(ii[ok])) == int(ok.sum()), "two rows claim one hexagon"
+    if len(np.unique(ii[ok])) != int(ok.sum()):
+        raise ValueError(f"two rows claim one hexagon within {tol}: tolerance too coarse or duplicate rows")
     return ii, ok, dd

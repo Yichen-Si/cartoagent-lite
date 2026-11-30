@@ -12,7 +12,7 @@ review ran on it before any code landed.
 - cartloader / punkst: build a CartoScope deployment from FICTURE output (Docker or CLI)
 - CartoStore/S3: read published artifacts headlessly (aliases, factor summaries, pseudobulk,
   bulk DE, pmtiles)
-- pmpoint: per-ROI factor & gene composition, cell-boundary extraction — the headless
+- punkst and Python tile reads (pmpoint until 2026-11-30): per-ROI factor & gene composition, cell-boundary extraction — the headless
   equivalent of CartoScope's Factor View
 - CartoScope browser: ROI GeoJSON round-trip, bulk upload/delete/rename, alias round-trip,
   burst-draw with affine correction, MUI-grid data extraction
@@ -32,7 +32,7 @@ floors; measure-don't-predict) apply to both.
 
 The browser boundary rule (README) exists because the original analysis converged on it
 empirically: every computation the browser UI performs has either a headless equivalent
-(Factor View ≡ pmpoint over pmtiles) or is reconstructible from pmtiles columns
+(Factor View ≡ the molecules of the pmtiles, counted per ROI) or is reconstructible from pmtiles columns
 (per-transcript `{decode}_K1/_P1` already carry factor attribution — Compare>Conditional is
 reconstructible headlessly, an un-taken shortcut the extraction should take).
 
@@ -41,8 +41,8 @@ one linear ladder cannot rank them (review finding, 2026-08-10). Per-class prefe
 orders, stop at the first that works:
 
 - **Artifact reads**: existing local artifact/cache → published S3/CartoStore object
-  (`curl`) → supported query API (only once mapped AND approved, §6) → browser extraction.
-- **Computation**: local library → `pmpoint` CLI → browser only where no headless parity
+  (https) → supported query API (only once mapped AND approved, §6) → browser extraction.
+- **Computation**: local library → punkst, or Python, over the pmtiles → browser only where no headless parity
   exists yet (today: FC/p-value columns of the enrichment grids).
 - **Persistence (writes)**: supported/documented API (none today; AppSync is a *candidate*,
   not a rung, until `docs/appsync_graphql.md` §Promotion gate passes) → production bulk UI
@@ -61,9 +61,9 @@ Current operations and their elimination paths:
 | Operation | Class | Path |
 |---|---|---|
 | Alias / factor-summary / pseudobulk / bulk-DE read | read | published S3 object — done, headless |
-| Per-ROI factor & gene composition | compute | pmpoint — done, headless |
-| XR cell boundaries | compute | pmpoint export-polygon — done, headless |
-| Compare>Conditional | compute | **pmpoint K1/P1 reconstruction — validated headless 2026-08-10** (`cartoagent_lite/conditional.py`; 99.809 % of browser-reported gene rows exact, `docs/conditional_parity.md`). The browser is no longer required |
+| Per-ROI factor & gene composition | compute | `cartoagent_lite/roi_annotate.py` (molecules read with punkst, or in Python where punkst gives no labels; pmpoint until 2026-11-30) — done, headless |
+| XR cell boundaries | compute | `cartoagent_lite/pmtiles_read.py` (Python; pmpoint export-polygon until 2026-11-30, same table) — done, headless |
+| Compare>Conditional | compute | **K1/P1 reconstruction — validated headless 2026-08-10 with pmpoint's table; the molecules are read with punkst since 2026-11-30** (`cartoagent_lite/conditional.py`; 99.809 % of browser-reported gene rows exact, `docs/conditional_parity.md`). The browser is no longer required |
 | ROI enrichment FC/p columns | compute | browser grids (apiRef) — no headless parity yet |
 | ROI geometry read (live, un-bookmarked) | read | fiber DFS — stays browser by nature |
 | ROI export/download (bookmarked) | read | fiber DFS today → sandbox Export (untested format) |
@@ -88,7 +88,7 @@ cartoagent-lite/
 ├── cartoagent_lite/                      # Python package, core stdlib-only (numpy/scipy optional), no install required
 │   ├── __init__.py
 │   ├── catalogs.py                # loads data/catalogs.json; the ONLY dataset registry
-│   ├── pmpoint.py                 # pmpoint CLI wrappers: roi_factors, roi_genes, export_polygon
+│   ├── roi_annotate.py            # per-ROI factor and gene counts (molecules read with punkst)
 │   ├── conditional.py             # headless Compare>Conditional (K1 argmax reconstruction)
 │   ├── appsync.py                 # bookmark id → ROI GeoJSON, guest SigV4 read (NOT promoted)
 │   ├── roi_convert.py             # polygon TSV/GeoJSON → CartoScope-native ROI JSON
@@ -130,7 +130,7 @@ Design choices, deliberate:
 - **stdlib-only Python core, no packaging ceremony.** The analysis modules need numpy/scipy: `domains`
   behind a `HAVE_DEPS` guard (its test skips without them), `thin_tier` unconditionally (no test yet).
   The scripts run with `python3 x.py`
-  and shell out to `curl`/`pmpoint`; keep that. `cartoagent_lite/` is importable by path
+  and start no program but punkst (`tests/test_only_punkst.py`); keep that. `cartoagent_lite/` is importable by path
   (`sys.path` or `PYTHONPATH`), or installed from the checkout with `pip install -e .`
   (`pyproject.toml`; `.[analysis]` adds numpy, scipy, pandas and matplotlib).
 - **Registry = one resolved source of truth per invocation, not one universal file.**
@@ -290,7 +290,7 @@ grep -rnE "^ *ZOOM *= *[0-9]" cartoagent_lite/                                # 
 
 - `test_catalogs.py` — schema required-fields check, duplicate-ID rejection, resolution
   precedence (arg > env > default), loading from a cwd outside the repo.
-- `test_pmpoint_argv.py` — exact `pmpoint` argv construction for export / export-polygon
+- `test_roi_annotate.py` — where the molecules come from (punkst, or Python), the table forms, the ROI reader
   (no binary needed: build-and-compare), nonzero-exit propagation.
 - `test_roi_convert.py` — tiny fixture polygon → CartoScope-native JSON round-trip:
   field set, MultiPolygon nesting depth, coordinate passthrough precision; plus the
@@ -302,7 +302,7 @@ grep -rnE "^ *ZOOM *= *[0-9]" cartoagent_lite/                                # 
   live parity is a Phase-2 gate, not claimed in Phase 1.
 
 Python import smoke, exact: `python3 -c "import sys; sys.path.insert(0,'.');
-import cartoagent_lite.catalogs, cartoagent_lite.pmpoint, cartoagent_lite.roi_convert, cartoagent_lite.xr_boundaries"`
+import cartoagent_lite.catalogs, cartoagent_lite.roi_annotate, cartoagent_lite.roi_convert, cartoagent_lite.xr_boundaries"`
 + `--help` exit-0 for each CLI.
 
 **C. Reproduce-before-write (operational, every phase):** a script that

@@ -244,7 +244,7 @@ def bookmark_to_geojson(bookmark):
     (measured: 582/582 MultiPolygon), so this is a pass-through plus naming — it
     deliberately does not re-derive geometry.
 
-    ``title`` is the key every consumer reads (`cartoagent_lite/pmpoint.py`,
+    ``title`` is the key every consumer reads (`cartoagent_lite/roi_annotate.py`,
     `scripts/parity_conditional.py`) and the one the browser producer
     (`js/cartoscope_roi_io.js`) emits; ``name`` is kept as a duplicate alias so
     anything already reading it keeps working. An asset with no title gets
@@ -253,7 +253,7 @@ def bookmark_to_geojson(bookmark):
     ``ROI311`` is recorded in docs/appsync_findings.md), and since consumers
     key on title (`cartoagent_lite/conditional.py` buckets counts per title), a
     fallback that lands on an existing ``ROI<n>`` silently merges two ROIs
-    into one bucket. (`pmpoint.load_roi_geojson` carries the same
+    into one bucket. (`roi_annotate.load_roi_geojson` carries the same
     out-of-namespace fallback for its other producers; it cannot fire for
     this path anyway — the key is present and null.)
 
@@ -274,7 +274,7 @@ def bookmark_to_geojson(bookmark):
             continue
         props = dict(feat.get("properties") or {})
         # A null/absent asset title must not emit `title: None`: that key is
-        # PRESENT, so pmpoint.load_roi_geojson's key-absence fallback never fires
+        # PRESENT, so roi_annotate.load_roi_geojson's key-absence fallback never fires
         # and every untitled ROI collapses into one bucket downstream. Name them
         # here instead, uniquely — and NOT as `ROI<n>`, which is CartoScope's
         # own auto-name and can collide with a real asset (see docstring).
@@ -316,7 +316,7 @@ def main():
     kept = len(fc["features"])
     # Fewer features than roi assets is lost geometry, not a smaller bookmark, and
     # 581-of-582 is the same silent failure as 0-of-582: exit 0 would let a caller
-    # pipe a truncated ROI set into pmpoint and call it a run. Counts go to stdout
+    # pipe a truncated ROI set into roi_annotate and call it a run. Counts go to stdout
     # in both output modes, and nothing is written on this path.
     if kept < n_roi:
         print(f"cartoagent_lite.appsync: kept {kept}/{n_roi} roi asset(s) of bookmark "

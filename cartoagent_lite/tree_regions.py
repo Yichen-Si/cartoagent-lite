@@ -238,7 +238,7 @@ def load_seeds(results, models, hx, hy, tol, *, k, missing_max, log=None):
             raise ValueError(f"{rpath}: not a K={k} fit (factor columns {fid[:6].tolist()}..., {R.shape[1]} in all)")
         try:
             ii, ok, _ = kdtree_join(hx, hy, xy[:, 0], xy[:, 1], tol)
-        except AssertionError as e:                  # two result rows within tol of one hex row
+        except ValueError as e:                      # two result rows within tol of one hex row
             raise ValueError(f"{rpath}: {e} (two result rows within {tol} raw units of one hex row: another lattice?)") from e
         off = int((~ok).sum())
         if off > missing_max * len(ok):

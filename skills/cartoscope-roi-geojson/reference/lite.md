@@ -77,8 +77,8 @@ One CartoScope ROI object per file, never an array. These write them:
 
 - `python3 "$LITE/cartoagent_lite/regions.py" detect ...`: regions found by detection (skill `define-regions`);
 - `python3 "$LITE/cartoagent_lite/percell_rois.py" build ...`: one ROI per selected cell, with a review sheet;
-- `python3 "$LITE/cartoagent_lite/roi_convert.py" --tsv ... --outdir ...`: polygons of a `pmpoint export-polygon`
-  table.
+- `python3 "$LITE/cartoagent_lite/roi_convert.py" --tsv ... --outdir ...`: polygons of a polygon table
+  (`pmtiles_read.py polygons`).
 
 For the one-ROI-per-call route, stage the objects as a window variable from Python, then load the file with
 `addScriptTag({ path })`:

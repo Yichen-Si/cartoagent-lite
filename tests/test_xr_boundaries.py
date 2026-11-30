@@ -206,6 +206,68 @@ def check_malformed_vertices_raise(cells):
         os.unlink(path)
 
 
+def check_export_from_tiles(cells):
+    """export_boundaries reads the cell file in Python and writes the bytes pmpoint wrote for the same region of two
+    stored tiles of the public IgAN kidney Dataset (tests/fixtures/tiles); main() runs end to end on them with no
+    pmpoint, notes an ignored --pmpoint-bin, and an empty region gives an empty FeatureCollection."""
+    import contextlib
+    import io
+    import json
+    import shutil
+    import tempfile
+    tiles = os.path.join(FIXTURES, "tiles")
+    roi = os.path.join(tiles, "roi.geojson")
+    tmp = tempfile.mkdtemp(prefix="xr_tiles_test_")
+    saved_argv = sys.argv
+    try:
+        shutil.copyfile(os.path.join(tiles, "cells.pmtiles"), os.path.join(tmp, xr.BOUNDARIES_FILE))
+        out = os.path.join(tmp, "cells.tsv")
+        with contextlib.redirect_stderr(io.StringIO()):
+            res = xr.export_boundaries(tmp, roi, out, 18)
+        with open(out, "rb") as a, open(os.path.join(tiles, "cells.pmpoint.roi.vertices.tsv"), "rb") as b:
+            assert a.read() == b.read(), "cell table differs from pmpoint's"
+        with contextlib.redirect_stderr(io.StringIO()):
+            parsed = xr.parse_boundaries_tsv(out)
+        assert res["rows"] > len(parsed) > 0, (res, len(parsed))   # cells in both tiles: one row per tile
+        assert all(c["vertices"][0] == c["vertices"][-1] for c in parsed)
+
+        catalogs = os.path.join(tmp, "catalogs.json")
+        with open(catalogs, "w") as fh:
+            json.dump({"tiles": {"catalog_id": "cat-tiles", "s3_base": tmp, "zoom": 18,
+                                 "coordinate_frame": "test", "decode_ids": {}}}, fh)
+        fc_path = os.path.join(tmp, "out.geojson")
+        err = io.StringIO()
+        sys.argv = ["xr_boundaries.py", "--region-geojson", roi, "--dataset", "tiles", "--catalogs", catalogs,
+                    "--output", fc_path, "--pmpoint-bin", "/no/such/pmpoint"]
+        with contextlib.redirect_stderr(err):
+            xr.main()
+        assert "--pmpoint-bin is no longer used" in err.getvalue(), err.getvalue()
+        fc = json.load(open(fc_path))
+        assert sorted(f["properties"]["cell_id"] for f in fc["features"]) == sorted(c["cell_id"] for c in parsed)
+        assert not [n for n in os.listdir(tmp) if ".part" in n], os.listdir(tmp)
+
+        # a box with no cell: the table is empty (no header) and the result an empty FeatureCollection
+        empty = os.path.join(tmp, "empty.geojson")
+        sys.argv = ["xr_boundaries.py", "--bbox", "100,100,120,120", "--dataset", "tiles", "--catalogs", catalogs,
+                    "--output", empty]
+        with contextlib.redirect_stderr(io.StringIO()):
+            xr.main()
+        assert json.load(open(empty)) == {"type": "FeatureCollection", "features": []}
+
+        # a Dataset without the cell file: one sentence, no traceback
+        os.unlink(os.path.join(tmp, xr.BOUNDARIES_FILE))
+        sys.argv[sys.argv.index("--bbox") + 1] = "1400,450,1700,600"
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                xr.main()
+            raise AssertionError("a missing cell file did not stop")
+        except SystemExit as e:
+            assert str(e).startswith("error: ") and xr.BOUNDARIES_FILE in str(e), e
+    finally:
+        sys.argv = saved_argv
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main():
     cells = parse_cells()
     checks = [
@@ -224,6 +286,7 @@ def main():
         check_feature_collection_output,
         check_cartoscope_roi_output,
         check_write_empty_result,
+        check_export_from_tiles,
     ]
     for fn in checks:
         fn(cells)

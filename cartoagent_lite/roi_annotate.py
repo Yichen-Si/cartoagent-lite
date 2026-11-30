@@ -1,20 +1,20 @@
 # Provenance: extracted 2026-08-10 from earlier analysis code by the same author (not distributed).
 #   Transform: adapt (transform-minimal).
-#   Changes vs the original: DATASETS/ZOOM/PMPOINT_BIN module globals replaced by the
-#   cartoagent_lite.catalogs registry; pmpoint binary resolved --pmpoint-bin arg >
-#   CARTOAGENT_LITE_PMPOINT env > "pmpoint" on PATH; zoom is per-call (catalog value
-#   with --zoom override); pmpoint argv built in build_export_argv /
-#   build_export_polygon_argv so tests can assert without the binary; CLI
-#   --dataset choices= replaced by post-parse validation (registry is resolved
-#   at runtime); docstring/help genericized. Core logic (geometry, ROI
-#   assignment, alias handling, output formatting) unchanged.
+#   Changes vs the original: DATASETS/ZOOM module globals replaced by the
+#   cartoagent_lite.catalogs registry; zoom is per-call (catalog value
+#   with --zoom override); CLI --dataset choices= replaced by post-parse
+#   validation (registry is resolved at runtime); docstring/help genericized.
+#   Core logic (geometry, ROI assignment, alias handling, output formatting) unchanged.
+#   2026-11-30: renamed from pmpoint.py. The molecules are read with punkst (cartoagent_lite.punkst_run), or
+#   with cartoagent_lite.pmtiles_read where punkst gives no labels; pmpoint is no longer called, and the alias
+#   table is fetched with urllib, not curl. See PROVENANCE.tsv.
 """
-pmpoint-based ROI annotation: per-ROI LDA factor composition + gene counts.
+roi_annotate — per-ROI factor composition and gene counts of a deployed Dataset.
 
-Each transcript row in a pmpoint export carries the LDA factor assignment
-(K1 column) and posterior probability (P1 column) for every factor model
-published for that catalog. This pipeline counts factor assignments per ROI
-directly — identical results to CartoScope's Factor View, computed headlessly.
+Each molecule of a Dataset's genes_all.pmtiles carries, for every factor model
+published for that catalog, the factor it is assigned to (K1 column) and the
+posterior probability (P1 column). This script counts factor assignments per ROI
+directly — the numbers of CartoScope's Factor View, computed headlessly.
 
 Datasets and factor models come from the catalogs registry
 (cartoagent_lite.catalogs): explicit --catalogs path > CARTOAGENT_LITE_CATALOGS env >
@@ -23,21 +23,22 @@ repo-default data/catalogs.json.
 Workflow:
   1. Export ROI GeoJSON from CartoScope (cartoscope-roi-geojson skill) or
      build the polygons headlessly
-  2. Run pmpoint to extract raw transcripts within the ROI bounding box
-  3. Assign transcripts to ROIs via point-in-polygon
-  4. Count LDA factor assignments per ROI (from K1 column)
+  2. Read the molecules within the ROI bounding box (export_molecules: punkst,
+     found as cartoagent_lite.punkst_run says; Python where punkst gives no labels)
+  3. Assign molecules to ROIs via point-in-polygon
+  4. Count factor assignments per ROI (from the K1 column)
   5. Output factor composition + gene enrichment per ROI
 
 Usage:
   # Single factor model:
-  python3 -m cartoagent_lite.pmpoint \\
+  python3 cartoagent_lite/roi_annotate.py \\
     --roi-geojson rois.geojson \\
     --dataset <catalog-name> \\
     --factor-model <model-id> \\
     --output annotations.tsv
 
   # Compare two factorizations on the same ROIs:
-  python3 -m cartoagent_lite.pmpoint \\
+  python3 cartoagent_lite/roi_annotate.py \\
     --roi-geojson rois.geojson \\
     --dataset <catalog-name> \\
     --factor-model <model-id-1> <model-id-2> \\
@@ -48,7 +49,7 @@ import argparse
 import gzip
 import json
 import os
-import subprocess
+import shutil
 import sys
 import tempfile
 from collections import Counter, defaultdict
@@ -57,29 +58,6 @@ if __package__ in (None, ""):  # direct script invocation: put repo root on sys.
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from cartoagent_lite.catalogs import load_catalogs
-
-# ── pmpoint binary resolution ────────────────────────────────────────────────
-
-PMPOINT_ENV_VAR = "CARTOAGENT_LITE_PMPOINT"
-
-
-def resolve_pmpoint_bin(pmpoint_bin=None):
-    """Resolve the pmpoint binary: explicit arg > CARTOAGENT_LITE_PMPOINT env > 'pmpoint' on PATH."""
-    if pmpoint_bin:
-        return pmpoint_bin
-    return os.environ.get(PMPOINT_ENV_VAR) or "pmpoint"
-
-
-def run_pmpoint(cmd):
-    """subprocess.run for every pmpoint call, so a missing binary names the fix instead of surfacing as a
-    bare FileNotFoundError traceback."""
-    try:
-        return subprocess.run(cmd, capture_output=True, text=True)
-    except OSError:   # missing, a directory, or not executable
-        raise SystemExit(f"pmpoint binary not found or not executable: {cmd[0]!r}. Install pmpoint "
-                         f"(github.com/seqscope/pmpoint) and put it on PATH, or point "
-                         f"{PMPOINT_ENV_VAR} / --pmpoint-bin at it.")
-
 
 # ── Geometry helpers ─────────────────────────────────────────────────────────
 
@@ -105,7 +83,7 @@ def polygon_centroid(coords):
     A closed ring repeats its first vertex last, and that duplicate is included
     here, so it carries double weight. Kept exactly as-is on purpose: the
     15-unit threshold in xr_boundaries.filter_cells_exclude_existing compares
-    these ROI centroids against pmpoint's own (true) cell centroids, and that
+    these ROI centroids against the cell table's own (true) cell centroids, and that
     threshold was calibrated against this implementation (92.9% match rate,
     centroid-distance median 1.76). Changing the formula re-opens the
     calibration.
@@ -276,9 +254,10 @@ def alias_cache_dir(dataset_cfg):
     return os.path.join(root, "aliases", dataset_cfg.get("catalog_id") or "unknown")
 
 
-def fetch_alias_ai(dataset_cfg, model_id, cache_dir=None, extra_dirs=()):
-    """Find alias file locally or download it. `cache_dir` defaults to alias_cache_dir(dataset_cfg);
-    `extra_dirs` are searched first."""
+def fetch_alias_ai(dataset_cfg, model_id, cache_dir=None, extra_dirs=(), fetcher=None):
+    """Find alias file locally or download it (over https with urllib, so HTTPS_PROXY and the system certificates
+    apply). `cache_dir` defaults to alias_cache_dir(dataset_cfg); `extra_dirs` are searched first;
+    `fetcher(url) -> bytes` replaces the network read (tests)."""
     cache_dir = cache_dir or alias_cache_dir(dataset_cfg)
     # First check local files (multiple naming conventions)
     search_dirs = [*extra_dirs, cache_dir, "data", f"data/{model_id.split('-')[0]}"]
@@ -295,6 +274,9 @@ def fetch_alias_ai(dataset_cfg, model_id, cache_dir=None, extra_dirs=()):
         )
         return None
     os.makedirs(cache_dir, exist_ok=True)
+    if fetcher is None:
+        from cartoagent_lite import bookmark_file
+        fetcher = bookmark_file.http_fetcher()
     tried = []
     for pattern in ALIAS_OBJECTS:
         name = pattern.format(model=model_id)
@@ -305,8 +287,13 @@ def fetch_alias_ai(dataset_cfg, model_id, cache_dir=None, extra_dirs=()):
         # concurrent download of the same model ever leaves a partial file in the cache
         fd, part = tempfile.mkstemp(dir=cache_dir, prefix=name + ".", suffix=".part")
         os.close(fd)
-        result = subprocess.run(["curl", "-sf", url, "-o", part], capture_output=True, text=True)
-        if result.returncode == 0 and os.path.getsize(part) > 0:
+        try:
+            data = fetcher(url)
+        except (RuntimeError, ValueError):   # bookmark_file.FetchError (not there, no answer); not a web link
+            data = b""
+        if data:
+            with open(part, "wb") as fh:
+                fh.write(data)
             os.replace(part, local_path)
             return local_path
         os.remove(part)
@@ -315,88 +302,164 @@ def fetch_alias_ai(dataset_cfg, model_id, cache_dir=None, extra_dirs=()):
     return None
 
 
-def require_base(dataset_cfg, key, purpose):
-    """Return dataset_cfg[key] or exit with a clear message naming the operation.
+# ── Reading the molecules ────────────────────────────────────────────────────
 
-    The registry schema requires s3_base OR http_base; individual operations
-    need a specific one (pmpoint reads the s3:// form; alias download uses
-    http). A missing base must name the operation, not raise KeyError.
-    """
-    base = dataset_cfg.get(key)
+GENES_ALL_FILE = "genes_all.pmtiles"
+COORD_DIGITS = 3     # decimals of x and y asked of punkst (its own choice is 2; a tile unit at zoom 18 is 0.037 µm)
+PROB_DIGITS = 6      # decimals of the posteriors asked of punkst (its own choice is 4)
+NO_LABEL = ("", "NA", "-1")   # a molecule without a label: punkst writes -1 or nothing, older tables NA
+X_NAMES, Y_NAMES, GENE_NAMES = ("X", "x", "#x"), ("Y", "y"), ("gene", "feature", "Feature")
+
+
+class ExportError(RuntimeError):
+    """A stop with one sentence for the user (the molecules could not be read or written)."""
+
+
+def _say(msg):
+    print(msg, file=sys.stderr)
+
+
+def molecules_source(dataset_cfg):
+    """The link of the Dataset's genes_all.pmtiles: under its http_base, else its s3_base (read over https without
+    an account)."""
+    base = dataset_cfg.get("http_base") or dataset_cfg.get("s3_base")
     if not base:
-        raise SystemExit(
-            f"Catalog '{dataset_cfg.get('catalog_id', '?')}' has no {key}, "
-            f"which is required for {purpose}."
-        )
-    return base
+        raise SystemExit(f"Catalog '{dataset_cfg.get('catalog_id', '?')}' has no http_base or s3_base, "
+                         "so its molecules cannot be read.")
+    return f"{base.rstrip('/')}/{GENES_ALL_FILE}"
 
 
-# ── pmpoint execution ────────────────────────────────────────────────────────
-
-def build_export_argv(s3_base, region_geojson_path, output_tsv_path, zoom,
-                      pmpoint_bin=None):
-    """Build the exact `pmpoint export` argv (transcript extraction).
-
-    Kept as a pure function so tests can assert the command without the binary.
-    """
-    return [
-        resolve_pmpoint_bin(pmpoint_bin), "export",
-        "--in", f"{s3_base}/genes_all.pmtiles",
-        "--polygon", region_geojson_path,
-        "--zoom", str(zoom),
-        "--out-tsv", output_tsv_path,
-    ]
+def region_boxes(region_geojson):
+    """[(xmin, ymin, xmax, ymax)] of a FeatureCollection of polygons: one bounding box per feature."""
+    boxes = []
+    for feat in region_geojson["features"]:
+        ring = feat["geometry"]["coordinates"][0]
+        xs, ys = [p[0] for p in ring], [p[1] for p in ring]
+        boxes.append((min(xs), min(ys), max(xs), max(ys)))
+    return boxes
 
 
-def build_export_polygon_argv(s3_base, region_geojson_path, output_tsv_path, zoom,
-                              pmpoint_bin=None):
-    """Build the exact `pmpoint export-polygon` argv (cell-boundary extraction).
-
-    Kept as a pure function so tests can assert the command without the binary.
-    """
-    return [
-        resolve_pmpoint_bin(pmpoint_bin), "export-polygon",
-        "--in", f"{s3_base}/xeniumranger-boundaries.pmtiles",
-        "--polygon", region_geojson_path,
-        "--zoom", str(zoom),
-        "--out-tsv", output_tsv_path,
-        "--write-vertices",
-    ]
+def table_columns(header, path="the molecule table"):
+    """(index of x, of y, of the gene) in the header of a molecule table. punkst writes `#x y gene`, the Python
+    reader `x y gene`, a table kept from an earlier version `X Y gene`: all three are read."""
+    out = []
+    for names in (X_NAMES, Y_NAMES, GENE_NAMES):
+        hit = [header.index(n) for n in names if n in header]
+        if not hit:
+            raise ValueError(f"{path} has no column {names[0]} (its header starts: {', '.join(header[:6])}).")
+        out.append(hit[0])
+    return tuple(out)
 
 
-def run_pmpoint_export(s3_base, region_geojson_path, output_tsv_path, zoom,
-                       pmpoint_bin=None):
-    """Extract pixel-level transcripts via pmpoint."""
-    cmd = build_export_argv(
-        s3_base, region_geojson_path, output_tsv_path, zoom, pmpoint_bin=pmpoint_bin,
-    )
-    print(f"Running: {' '.join(cmd)}", file=sys.stderr)
-    result = run_pmpoint(cmd)
-    if result.returncode != 0:
-        print(f"pmpoint error: {result.stderr}", file=sys.stderr)
-        raise RuntimeError("pmpoint export failed")
-    # Extract count from stderr
-    for line in result.stderr.split("\n"):
-        if "Finished writing" in line and "total" in line:
-            print(f"  {line.strip()}", file=sys.stderr)
-    return output_tsv_path
+def label_counts(table_path, decode_ids):
+    """(molecules, {decode id: molecules with a label}) of a molecule table, for the decode ids whose `_K1` column
+    the table has. An empty file is (0, {})."""
+    opener = gzip.open if str(table_path).endswith(".gz") else open
+    with opener(table_path, "rt") as f:
+        header = f.readline().rstrip("\n").split("\t")
+        cols = {d: header.index(f"{d}_K1") for d in decode_ids if f"{d}_K1" in header}
+        n, lab = 0, {d: 0 for d in cols}
+        for line in f:
+            n += 1
+            parts = line.rstrip("\n").split("\t")
+            for d, i in cols.items():
+                if parts[i] not in NO_LABEL:
+                    lab[d] += 1
+    return n, lab
 
 
-def run_pmpoint_export_polygon(s3_base, region_geojson_path, output_tsv_path, zoom,
-                               pmpoint_bin=None):
-    """Extract cell segmentation boundaries via pmpoint."""
-    cmd = build_export_polygon_argv(
-        s3_base, region_geojson_path, output_tsv_path, zoom, pmpoint_bin=pmpoint_bin,
-    )
-    print(f"Running: {' '.join(cmd)}", file=sys.stderr)
-    result = run_pmpoint(cmd)
-    if result.returncode != 0:
-        print(f"pmpoint error: {result.stderr}", file=sys.stderr)
-        raise RuntimeError("pmpoint export-polygon failed")
-    for line in result.stderr.split("\n"):
-        if "Finished writing" in line:
-            print(f"  {line.strip()}", file=sys.stderr)
-    return output_tsv_path
+def _punkst_table(binary, source, boxes, out_path, zoom, decode_ids, say):
+    """Run `punkst export-pmtiles` for the boxes and move its table to out_path. Returns the number of molecules,
+    or a sentence (str) that says why punkst's table cannot be used."""
+    from cartoagent_lite import punkst_run as pr
+    from cartoagent_lite import region_counts as rc
+    have = pr.options(binary, "export-pmtiles")
+    if zoom is not None and "--zoom" not in have:
+        return "this punkst cannot read a chosen zoom level"
+    tmp = tempfile.mkdtemp(prefix="cartoagent_lite_molecules_")
+    try:
+        region = os.path.join(tmp, "region.geojson")
+        with open(region, "w") as fh:
+            json.dump({"type": "FeatureCollection", "features": [
+                {"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [[
+                    [x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]}} for x0, y0, x1, y1 in boxes]}, fh)
+        prefix = os.path.join(tmp, "molecules")
+        pr.export_pmtiles(binary, source, prefix, roi_file=region, zoom=zoom,
+                          coord_digits=COORD_DIGITS if "--coord-digits" in have else None,
+                          prob_digits=PROB_DIGITS if "--prob-digits" in have else None)
+        table = prefix + ".tsv"
+        n, lab = label_counts(table, decode_ids)
+        _, low, _ = rc.label_check({d: (float(k), float(n)) for d, k in lab.items()})
+        if low:
+            return ("punkst gave a label to only " + ", ".join(f"{v:.1%} ({d})" for d, v in low.items())
+                    + " of the molecules")
+        opener = gzip.open if str(out_path).endswith(".gz") else open
+        with open(table, "rb") as src, opener(out_path, "wb") as dst:
+            shutil.copyfileobj(src, dst, 1 << 20)
+        return n
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def export_molecules(dataset_cfg, boxes, out_path, zoom=None, decode_ids=(), punkst=None, work="work", say=_say):
+    """Write the molecules of the Dataset's genes_all.pmtiles inside `boxes` ([(xmin, ymin, xmax, ymax)] in µm) to
+    out_path (a name ending in .gz is written with gzip): x, y, gene and, per factor model, its `_K1` and `_P1`
+    columns. Returns {"reader": "punkst" or "python", "rows": molecules written}.
+
+    The table comes from `punkst export-pmtiles` (punkst is found as cartoagent_lite.punkst_run says: `punkst`,
+    $CARTOAGENT_PUNKST, an earlier download in <work>/punkst, PATH, a download of the release build). The tiles
+    are read in Python instead (cartoagent_lite.pmtiles_read.molecule_table, slower) in three cases, each said in
+    one line: the file stores the labels of a model in `decode_ids` as numbers and text, which punkst writes as an
+    empty column; punkst's table came back with few labels; no punkst can be had on this machine.
+
+    zoom: the level to read (None: the deepest). A read that fails is an ExportError with one sentence."""
+    try:
+        from cartoagent_lite import pmtiles_read
+        from cartoagent_lite import punkst_run as pr
+        from cartoagent_lite import region_counts  # noqa: F401  (the label check; needs numpy and pandas)
+    except ImportError as e:
+        raise ExportError(f"Reading the molecules needs the Python packages numpy and pandas ({e}).") from None
+    source = molecules_source(dataset_cfg)
+    try:
+        archive = pmtiles_read.open_archive(source)
+        fields = archive.fields()
+        level = archive.zoom(zoom)
+    except pmtiles_read.TilesError as e:
+        raise ExportError(str(e)) from None
+    ask_zoom = None if level == archive.max_zoom else level
+    mixed = [d for d in decode_ids if fields.get(f"{d}_K1") not in (None, "Number")]
+    why = None
+    if mixed:
+        why = (f"the file stores the labels of {', '.join(mixed)} as numbers and text, which punkst writes as an "
+               "empty column")
+    else:
+        try:
+            binary = pr.find(punkst, work)
+        except pr.PunkstError as e:
+            raise ExportError(str(e)) from None
+        try:
+            binary = pr.require(binary or pr.ensure(work, punkst, note=say), ("export-pmtiles",))
+        except pr.PunkstError as e:
+            why = str(e).rstrip(".")
+        else:
+            say(f"Reading the molecules of {source} with punkst ({binary})")
+            try:
+                got = _punkst_table(binary, source, boxes, out_path, ask_zoom, list(decode_ids), say)
+            except pr.PunkstError as e:
+                raise ExportError(str(e)) from None
+            except OSError as e:
+                raise ExportError(f"{out_path} could not be written ({e.strerror or e}).") from None
+            if not isinstance(got, str):
+                say(f"  {got} molecules")
+                return {"reader": "punkst", "rows": got}
+            why = got
+    say(f"Reading the tiles of {source} in Python, which is slower: {why}.")
+    try:
+        res = pmtiles_read.molecule_table(archive, out_path, boxes=boxes, zoom=level)
+    except pmtiles_read.TilesError as e:
+        raise ExportError(str(e)) from None
+    say(f"  {res['rows']} molecules from {res['tiles']} tiles at zoom {res['zoom']}")
+    return {"reader": "python", "rows": res["rows"]}
 
 
 # ── Core: transcript → ROI assignment ────────────────────────────────────────
@@ -404,12 +467,12 @@ def run_pmpoint_export_polygon(s3_base, region_geojson_path, output_tsv_path, zo
 def assign_transcripts_to_rois(transcript_tsv, rois, factor_models):
     """Assign each transcript to its containing ROI.
 
-    Uses the LDA factor assignment columns directly from pmpoint output.
+    Uses the factor assignment columns of the molecule table directly.
     Supports multiple factor models simultaneously.
 
     Parameters
     ----------
-    transcript_tsv : path to pmpoint export output
+    transcript_tsv : path to the molecule table (export_molecules)
     rois : list of ROI dicts from load_roi_geojson
     factor_models : list of dicts with 'model_id' and 'decode_id' keys
 
@@ -446,15 +509,16 @@ def assign_transcripts_to_rois(transcript_tsv, rois, factor_models):
     opener = gzip.open if transcript_tsv.endswith(".gz") else open
     with opener(transcript_tsv, "rt") as f:
         header = f.readline().strip().split("\t")
-        x_idx = header.index("X")
-        y_idx = header.index("Y")
-        gene_idx = header.index("gene")
+        empty = header in ([], [""])      # no molecule in the region: an empty table, every count 0
+        x_idx, y_idx, gene_idx = (0, 0, 0) if empty else table_columns(header, transcript_tsv)
 
         # Resolve column indices for each factor model
         model_cols = {}
         for fm in factor_models:
             k1_col = f"{fm['decode_id']}_K1"
             p1_col = f"{fm['decode_id']}_P1"
+            if empty:
+                continue
             if k1_col not in header or p1_col not in header:
                 # Continuing here yielded an all-NA / 0.0 composition at exit 0
                 # for a model the user explicitly asked for — an analytical
@@ -464,7 +528,7 @@ def assign_transcripts_to_rois(transcript_tsv, rois, factor_models):
                     f"Model '{fm['model_id']}': columns {k1_col}/{p1_col} are not in "
                     f"the transcript header, so its composition would be empty. "
                     f"Decode layers present: {', '.join(present) if present else 'none'}. "
-                    "Request one of those models, or re-export transcripts from a "
+                    "Request one of those models, or read the molecules of a "
                     "pmtiles build that carries this one."
                 )
             model_cols[fm["model_id"]] = (header.index(k1_col), header.index(p1_col))
@@ -488,7 +552,7 @@ def assign_transcripts_to_rois(transcript_tsv, rois, factor_models):
                     for mid, (k1_idx, p1_idx) in model_cols.items():
                         k1_val = parts[k1_idx]
                         p1_val = parts[p1_idx]
-                        if k1_val != "NA" and p1_val != "NA":
+                        if k1_val not in NO_LABEL and p1_val not in ("", "NA"):
                             fid = int(k1_val)
                             results[mid]["roi_factors"][title][fid] += 1
                             results[mid]["roi_factor_posterior"][title][fid] += float(p1_val)
@@ -590,7 +654,7 @@ def main():
         epilog = None
 
     parser = argparse.ArgumentParser(
-        description="pmpoint-based ROI annotation: per-ROI factor composition + gene enrichment",
+        description="ROI annotation: per-ROI factor composition + gene enrichment",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=epilog,
     )
@@ -615,8 +679,17 @@ def main():
         help="Path to catalogs.json (default: CARTOAGENT_LITE_CATALOGS env, then repo data/catalogs.json)",
     )
     parser.add_argument(
+        "--punkst", default=None, metavar="PATH",
+        help="the punkst program (default: $CARTOAGENT_PUNKST, an earlier download in the working folder, "
+             "PATH, else the release build is downloaded)",
+    )
+    parser.add_argument(
+        "--work", default="work", metavar="DIR",
+        help="the working folder, where a downloaded punkst is kept (default: work)",
+    )
+    parser.add_argument(
         "--pmpoint-bin", default=None,
-        help="pmpoint binary (default: CARTOAGENT_LITE_PMPOINT env, then 'pmpoint' on PATH)",
+        help="no longer used and ignored: the molecules are read with punkst",
     )
     parser.add_argument(
         "--zoom", type=int, default=None,
@@ -653,6 +726,8 @@ def main():
         )
     dataset_cfg = catalogs[args.dataset]
     zoom = args.zoom if args.zoom is not None else dataset_cfg["zoom"]
+    if args.pmpoint_bin:
+        print("Note: --pmpoint-bin is no longer used; the molecules are read with punkst.", file=sys.stderr)
 
     # Validate factor models
     factor_models = []
@@ -670,9 +745,6 @@ def main():
 
     # 2. Extract transcripts
     region_geojson = create_region_polygon(rois, margin=args.margin)
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".geojson", delete=False) as tmp:
-        json.dump(region_geojson, tmp)
-        region_path = tmp.name
 
     ephemeral_transcript = None
     try:
@@ -687,11 +759,16 @@ def main():
                     transcript_path = tmp.name
                 ephemeral_transcript = transcript_path
             print(f"Extracting transcripts from {args.dataset} dataset...", file=sys.stderr)
-            run_pmpoint_export(
-                require_base(dataset_cfg, "s3_base", "pmpoint transcript export"),
-                region_path, transcript_path,
-                zoom, pmpoint_bin=args.pmpoint_bin,
-            )
+            try:
+                export_molecules(
+                    dataset_cfg, region_boxes(region_geojson), transcript_path, zoom=zoom,
+                    decode_ids=[fm["decode_id"] for fm in factor_models],
+                    punkst=args.punkst, work=args.work,
+                )
+            except ExportError as e:
+                if args.transcript_cache and os.path.exists(args.transcript_cache):
+                    os.unlink(args.transcript_cache)      # never leave a part-written table to be reused
+                raise SystemExit(f"error: {e}")
 
         # 3. Assign transcripts to ROIs
         print(
@@ -721,7 +798,6 @@ def main():
         print("Done!", file=sys.stderr)
 
     finally:
-        os.unlink(region_path)
         # A transcript dump can be GBs; never leak the ephemeral one (explicit
         # --transcript-cache paths are the user's to keep).
         if ephemeral_transcript and os.path.exists(ephemeral_transcript):

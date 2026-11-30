@@ -334,7 +334,7 @@ def _stream(hex_path, theta_path, K, chunk, stats, tol=JOIN_TOL):
             th_rows, hl_l, tok_l = [], [], []
     if th_rows:
         yield emit()
-    stats.update(n_rows=n_rows, n_nomatch=n_nomatch, nomatch_mol=nomatch_mol, leftover=False)   # co_ordered asserts none is left
+    stats.update(n_rows=n_rows, n_nomatch=n_nomatch, nomatch_mol=nomatch_mol, leftover=False)   # co_ordered refuses a left-over row
 
 
 def check_factor_columns(model_cols, theta_path=None, n_census=None):

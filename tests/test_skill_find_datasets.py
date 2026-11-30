@@ -117,7 +117,7 @@ def check_lite_md():
         assert script in lite
         with open(os.path.join(LITE, script), encoding="utf-8") as f:
             assert "resolve_for_script" in f.read(), f"{script} is said to take an id"
-    for script in ("pmpoint.py", "conditional.py", "domains.py"):
+    for script in ("roi_annotate.py", "conditional.py", "domains.py"):
         assert script in lite and os.path.isfile(os.path.join(LITE, script))
     assert os.path.isfile(os.path.join(REPO_ROOT, "data", "catalogs.json"))
 

@@ -34,16 +34,22 @@ guards, selectors, retry logic, timings) live in `js/` — never inline them her
 
 | Want | Use | Why |
 |---|---|---|
-| Per-ROI factor composition + top genes, for geometry you can export | `python3 "${CLAUDE_PLUGIN_ROOT}"/cartoagent_lite/pmpoint.py --roi-geojson … --dataset … --factor-model … --output …` | Headless, no session, no timing. Emits `roi, total_transcripts, n_unique_genes, top_factor*, factor_composition, top_genes` |
+| Per-ROI factor composition + top genes, for geometry you can export | `python3 "${CLAUDE_PLUGIN_ROOT}"/cartoagent_lite/roi_annotate.py --roi-geojson … --dataset … --factor-model … --output …` | Headless, no session, no timing. Emits `roi, total_transcripts, n_unique_genes, top_factor*, factor_composition, top_genes` |
 | ROI geometry to feed it | `skills/cartoscope-roi-geojson`, Get ROIs out (download), or `cartoagent_lite/xr_boundaries.py` | One browser call, then everything else offline |
 | **Compare > Conditional** per-factor gene attribution, for exportable geometry | `python3 "${CLAUDE_PLUGIN_ROOT}"/cartoagent_lite/conditional.py --roi-geojson … --dataset … --factor-model … --factor … --output …` | Headless parity reached (hard argmax over `{decode}_K1`; see `docs/conditional_parity.md`) — no session state, no SGE dance, no retry logic |
 | Enrichment **FC / p-value** columns | this skill | No headless parity yet (DESIGN §2) |
 | Freshly drawn, un-exported polygons | this skill | Interactive geometry is browser-bound |
 
-So: export the geometry once, run `cartoagent_lite/pmpoint.py` for composition and
+So: export the geometry once, run `cartoagent_lite/roi_annotate.py` for composition and
 `cartoagent_lite/conditional.py` for per-factor attribution, and come back here only for
 the two columns they cannot give you — or when the polygons only exist in the
 live session.
+
+Both scripts read the molecules with punkst. They find it in this order: `--punkst PATH`, the variable
+`CARTOAGENT_PUNKST`, an earlier download in the working folder (`--work`, default `work`), `PATH`; otherwise they
+download the release build for this machine. Where punkst gives no labels for a Dataset, or cannot be had, they
+read the tiles in Python, which is slower, and say so in one line. They need numpy and pandas. The old option
+`--pmpoint-bin` is accepted and ignored with a note.
 
 ## Session setup
 
@@ -146,7 +152,7 @@ prior alias proposals is **project data**. This skill deliberately ships no
 factor dictionary. In the user's project, do that step against its own
 reference tables (factor-info TSV, alias TSV, provisional-alias log) with its own
 script, and feed the join the `factorView` rows from above. Fetch published
-aliases from S3 (`cartoagent_lite/pmpoint.py` does this) rather than freezing a dict.
+aliases from S3 (`cartoagent_lite/roi_annotate.py` does this) rather than freezing a dict.
 
 ## Compare > Conditional — per-factor transcript attribution
 

@@ -1,7 +1,7 @@
 # Provenance: extracted 2026-08-10 from earlier analysis code by the same author (not distributed).
 #   Transform: adapt (transform-minimal).
 #   Changes vs the original: imports repointed to
-#   cartoagent_lite.pmpoint + cartoagent_lite.catalogs (registry); CLI gains --catalogs /
+#   cartoagent_lite.roi_annotate (pmpoint.py until 2026-11-30) + cartoagent_lite.catalogs (registry); CLI gains --catalogs /
 #   --zoom / --pmpoint-bin; --dataset choices= replaced by post-parse
 #   validation; zoom now flows from the catalog (with --zoom override) into
 #   run_pmpoint_export_polygon and cell_to_cartoscope_roi (the original pinned 18
@@ -9,23 +9,28 @@
 #   dedup-by-largest preserved exactly; the --within-roi / --exclude-rois
 #   filters keep the original's geometry math but fail loud where the original
 #   silently no-op'd the filter (see the fix rows in PROVENANCE.tsv).
+#   2026-11-30: the cell outlines are read with cartoagent_lite.pmtiles_read (Python) instead of
+#   `pmpoint export-polygon`; the table has the same bytes, so the ROI files are the same. --pmpoint-bin is
+#   still accepted and ignored with a note.
 """
 Extract Xenium Ranger cell segmentation boundaries and convert to CartoScope ROIs.
 
-Uses pmpoint export-polygon to extract pre-segmented cell boundaries from S3-stored
-pmtiles, then converts them into CartoScope-uploadable GeoJSON ROI files.
+Reads the pre-segmented cell boundaries of a deployed Dataset from its pmtiles file over https
+(cartoagent_lite.pmtiles_read, Python and numpy; no outside program), then converts them into
+CartoScope-uploadable GeoJSON ROI files.
 
 Supports spatial filtering:
   --within-roi : keep only XR cells whose centroid falls inside a named parent ROI
   --exclude-rois : remove XR cells that overlap with already-drawn manual ROIs
 
-Factor annotation is handled separately by cartoagent_lite.pmpoint — this module
+Factor annotation is handled separately by cartoagent_lite.roi_annotate — this module
 focuses solely on boundary extraction, spatial filtering, and GeoJSON
 conversion.
 
 Workflow:
   1. Specify a region (GeoJSON polygon or bounding box coordinates)
-  2. pmpoint export-polygon extracts all XR cell boundaries in that region
+  2. pmtiles_read.polygon_table writes all XR cell boundaries in that region as a table
+     (the same table `pmpoint export-polygon --write-vertices` writes)
   3. Filter: keep cells within parent ROI, exclude cells overlapping existing ROIs
   4. Output: individual .geojson files for CartoScope upload, or a FeatureCollection
 
@@ -70,26 +75,62 @@ if __package__ in (None, ""):  # direct script invocation: put repo root on sys.
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from cartoagent_lite.catalogs import load_catalogs
-from cartoagent_lite.pmpoint import (
+from cartoagent_lite.roi_annotate import (
     load_roi_geojson,
     point_in_polygon,
     polygon_area,
-    require_base,
-    run_pmpoint_export_polygon,
 )
+
+
+# ── Boundary export ─────────────────────────────────────────────────────────
+
+class ExportError(RuntimeError):
+    """A stop with one sentence for the user (the boundary file could not be read or written)."""
+
+
+BOUNDARIES_FILE = "xeniumranger-boundaries.pmtiles"
+
+
+def dataset_base(dataset_cfg):
+    """Where the Dataset's files are: its http_base, else its s3_base (read over https without an account)."""
+    base = dataset_cfg.get("http_base") or dataset_cfg.get("s3_base")
+    if not base:
+        raise SystemExit(f"Catalog '{dataset_cfg.get('catalog_id', '?')}' has no http_base or s3_base, "
+                         "so its cell outlines cannot be read.")
+    return base.rstrip("/")
+
+
+def export_boundaries(base, region_geojson_path, output_tsv_path, zoom):
+    """Write the cell outlines of `{base}/xeniumranger-boundaries.pmtiles` inside the region file as a table:
+    X, Y, Vertices, cell_id, topK, one row per stored outline (the bytes `pmpoint export-polygon --polygon REGION
+    --zoom Z --write-vertices` writes). A name ending in .gz is written with gzip. Returns the counts of
+    pmtiles_read.polygon_table; a read that fails is an ExportError with one sentence."""
+    from cartoagent_lite import pmtiles_read   # numpy is needed only here
+    try:
+        res = pmtiles_read.polygon_table(f"{base}/{BOUNDARIES_FILE}", output_tsv_path,
+                                         roi_file=region_geojson_path, zoom=zoom, vertices=True)
+    except pmtiles_read.TilesError as e:
+        raise ExportError(str(e)) from None
+    print(f"  {res['rows']} outlines from {res['tiles']} tiles at zoom {res['zoom']} "
+          f"({res['bytes_read']} bytes read in {res['requests']} request(s))", file=sys.stderr)
+    return res
 
 
 # ── Boundary parsing ────────────────────────────────────────────────────────
 
 def parse_boundaries_tsv(tsv_path):
-    """Parse pmpoint export-polygon output into cell boundary records.
+    """Parse the boundary table (export_boundaries, or `pmpoint export-polygon --write-vertices`) into cell
+    boundary records. An empty file (nothing in the region) gives no cells.
 
     Returns list of dicts: {cell_id, centroid_x, centroid_y, vertices, topK, area}
     """
     cells = []
     opener = gzip.open if tsv_path.endswith(".gz") else open
     with opener(tsv_path, "rt") as f:
-        header = f.readline().strip().split("\t")
+        first = f.readline()
+        if not first.strip():
+            return cells
+        header = first.strip().split("\t")
         x_idx = header.index("X")
         y_idx = header.index("Y")
         cell_id_idx = header.index("cell_id")
@@ -136,7 +177,7 @@ def parse_boundaries_tsv(tsv_path):
         )
 
     # Deduplicate: keep largest polygon per cell_id
-    # (pmpoint sometimes emits multiple boundary fragments for the same cell)
+    # (a cell that reaches into several tiles has one row per tile)
     n_before = len(cells)
     best = {}
     for cell in cells:
@@ -412,7 +453,7 @@ def main():
     )
     parser.add_argument(
         "--pmpoint-bin", default=None,
-        help="pmpoint binary (default: CARTOAGENT_LITE_PMPOINT env, then 'pmpoint' on PATH)",
+        help="no longer used: the outlines are read in Python (accepted for one release, then removed)",
     )
 
     # Output (one required)
@@ -469,7 +510,9 @@ def main():
         )
     dataset_cfg = catalogs[args.dataset]
     zoom = args.zoom if args.zoom is not None else dataset_cfg["zoom"]
-    # Read the profile value before any extraction (a missing one refuses now, not after the pmpoint export). Only the
+    if args.pmpoint_bin:
+        print("Note: --pmpoint-bin is no longer used; the cell outlines are read in Python.", file=sys.stderr)
+    # Read the profile value before any extraction (a missing one refuses now, not after the export). Only the
     # overlap filter needs it: a run without --exclude-rois needs no profile.
     dist = None
     if args.exclude_rois:
@@ -510,13 +553,15 @@ def main():
                 boundary_path = tmp.name
                 tmp_files.append(boundary_path)
             print(f"Extracting XR boundaries from {args.dataset} dataset...", file=sys.stderr)
-            run_pmpoint_export_polygon(
-                require_base(
-                    dataset_cfg, "s3_base", "XR boundary export (pmpoint export-polygon)",
-                ),
-                region_path, boundary_path,
-                zoom, pmpoint_bin=args.pmpoint_bin,
-            )
+            part = boundary_path + ".part" + (".gz" if boundary_path.endswith(".gz") else "")
+            try:
+                export_boundaries(dataset_base(dataset_cfg), region_path, part, zoom)
+                os.replace(part, boundary_path)
+            except ExportError as e:
+                raise SystemExit(f"error: {e}") from None
+            finally:
+                if os.path.exists(part):
+                    os.unlink(part)
 
         # 3. Parse boundaries
         print("Parsing cell boundaries...", file=sys.stderr)

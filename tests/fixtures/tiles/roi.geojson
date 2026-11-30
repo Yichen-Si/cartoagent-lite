@@ -1,0 +1,4 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","properties":{"title":"across the tile edge"},"geometry":{"type":"Polygon","coordinates":[[[1450,480],[1620,470],[1600,590],[1500,600],[1450,480]]]}},
+{"type":"Feature","properties":{"title":"two small parts"},"geometry":{"type":"MultiPolygon","coordinates":[[[[1385,465],[1415,465],[1415,505],[1385,505],[1385,465]]],[[[1650,560],[1675,560],[1662,600],[1650,560]]]]}}
+]}

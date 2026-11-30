@@ -7,9 +7,9 @@ reading inside a cell sits on the per-molecule decode; neither substitutes for t
 | level | object | CartoScope | headless source | licenses |
 |---|---|---|---|---|
 | 1 · model | gene × factor posterior counts (a column sums to the factor's PostUMI) and the alias file | Factors panel, Overview | Factors ▸ Export ▸ Model / Summary; Overview ▸ Alias ▸ Export | naming, gene modules, factor–factor cosine (`thin_tier.load_betas`) |
-| 2 · hexagon layer | one posterior vector per hexagon (the `lda4hex` projection at the fit's pitch, 18 µm on the pup) | **HEX_COARSE** (`{model}.pmtiles`) | `pmpoint export-polygon --in {model}.pmtiles` → X, Y, topK, topP + the full posterior columns → `cartoagent_lite.domains.load_hex_table` (the domain kit's and the thin tier's input) | every tissue-level claim: domains, thin units, beds, coherence, presence sweeps |
-| 3 · pixel decode | one label per molecule (`{model}-p{pitch}-a{anchor}_K1` on `genes_all.pmtiles`) | **RAW_PIXEL / RASTER** | pmpoint export of `genes_all.pmtiles` with the `_K1` column (the analysis side's decode export) | reading which program a cell's molecules carry; never a tissue-level object |
-| 4 · gene layers | molecules of one gene | gene search | pmpoint export by gene | marker checks, stains-by-transcript |
+| 2 · hexagon layer | one posterior vector per hexagon (the `lda4hex` projection at the fit's pitch, 18 µm on the pup) | **HEX_COARSE** (`{model}.pmtiles`) | `pmtiles_read.py polygons {model}.pmtiles` (the table `pmpoint export-polygon` wrote) → X, Y, topK, topP + the full posterior columns → `cartoagent_lite.domains.load_hex_table` (the domain kit's and the thin tier's input) | every tissue-level claim: domains, thin units, beds, coherence, presence sweeps |
+| 3 · pixel decode | one label per molecule (`{model}-p{pitch}-a{anchor}_K1` on `genes_all.pmtiles`) | **RAW_PIXEL / RASTER** | the molecule table of `genes_all.pmtiles` with the `_K1` column (`roi_annotate.export_molecules`: punkst, or Python) | reading which program a cell's molecules carry; never a tissue-level object |
+| 4 · gene layers | molecules of one gene | gene search | the molecule table, one gene's rows | marker checks, stains-by-transcript |
 | 5 · segmentation | Xenium Ranger cell outlines | XR cell layer | `cartoagent_lite.xr_boundaries` | the per-cell verification loop (`percell_rois`) |
 
 **Why the split is not optional.** Two decodes of the identical model agree on 67–71 % of growth-plate molecules but on

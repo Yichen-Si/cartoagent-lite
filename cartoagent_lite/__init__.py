@@ -9,7 +9,7 @@ Modules:
   catalogs      — dataset catalog registry loader (the ONLY dataset registry)
   profiles      — declared dataset profiles: every dataset-specific gate value with its provenance; ProfileRequired
                   refusal and the UNMEASURED sentinel (docs/profiles.md)
-  pmpoint       — pmpoint CLI wrappers + per-ROI factor/gene annotation
+  roi_annotate  — per-ROI factor/gene annotation (molecules read with punkst)
   conditional   — headless Compare>Conditional: per-gene factor attribution in an ROI
   roi_convert   — polygon TSV -> CartoScope-native ROI JSON files
   bookmark_file — CartoScope Bookmark files: write one from a settings file, check one against the analysis, read one back,

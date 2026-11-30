@@ -23,7 +23,7 @@ choose params → run cartoagent_lite.domains → inspect metrics + local PNG
 | Decision | Resolution |
 |---|---|
 | Dep policy | `cartoagent_lite/domains.py` is the ONLY cartoagent_lite module allowed numpy/scipy (guarded import; clear SystemExit naming a working env). Everything else stays stdlib. |
-| Input | Per-hexagon factor layer `{model}.pmtiles` via `pmpoint export-polygon`: X, Y + full posterior columns + topK/topP. Ships with every CartoStore catalog — no punkst scratch outputs. |
+| Input | Per-hexagon factor layer `{model}.pmtiles`, read over https with `cartoagent_lite/pmtiles_read.py` (Python and numpy, no outside program; until 2026-11-30 with `pmpoint export-polygon`, which writes the same bytes): X, Y + full posterior columns + topK/topP. Ships with every CartoStore catalog — no punkst scratch outputs. A posterior the file leaves out (it is small) is `NA` in the table and read as 0. |
 | Granularity dial | The catalog's own models (e.g. t18-f48/f96/f192). Prior art's K=24/48 were dedicated punkst re-fits (scratch-only) — a general catalog substitutes its coarse models. |
 | Selection | Sweep model × smoothing × min-hex as the user directs; metrics (fragment fraction, boundary density, n_domains, coverage) are an ADVISOR; the user confirms visually. No auto-picker. |
 | Structure | Two-level: UPGMA tissue classes over member domains; both uploaded. |
@@ -74,6 +74,13 @@ Known deviations from the original analysis (import record: PROVENANCE.tsv):
     printed `hex_pitch`. As shipped the connected-components link radius is
     1.6 × the INFERRED pitch = 21.4 µm = 1.19 TRUE lattice pitches — 19%
     clearance over a single hop, and unguarded.
+  - Cause, found 2026-11-30 with `cartoagent_lite/pmtiles_read.py`: the table has
+    one row per stored piece of a hexagon. The hexagon file cuts a hexagon at the
+    tile edge (plus 3 µm) and keeps each piece in its own tile, and a row's X, Y is
+    the centre of its piece. The pup t18-f48 file holds 553,080 hexagons in 745,745
+    pieces (35% more rows than hexagons, not ~20%). `pmtiles_read.hexagons()` gives
+    one row per hexagon, with its true centre. The partition still reads one row per
+    piece, so its results stay what they were.
 
 ## Running
 

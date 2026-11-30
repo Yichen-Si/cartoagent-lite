@@ -1,6 +1,6 @@
 {
   "name": "cartoagent-lite",
-  "description": "Agentic operations for the carto family (CartLoader, CartoScope, punkst, pmpoint): headless-first CartoScope ROI, bookmark, burst-draw and XR-segmentation skills, section identification and the tissue-domain pipeline over the cartoagent_lite/ library and js/ browser modules.",
+  "description": "Agentic operations for the carto family (CartLoader, CartoScope, punkst): headless-first CartoScope ROI, bookmark, burst-draw and XR-segmentation skills, section identification and the tissue-domain pipeline over the cartoagent_lite/ library and js/ browser modules.",
   "author": {
     "name": "ChangHee Lee"
   },

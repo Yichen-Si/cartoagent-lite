@@ -105,7 +105,7 @@ measures the distance from the ROI ring to the transcript that flipped:
 Max 0.0063 units against bbox diagonals of 13.7 / 15.1 / 16.6 units for those three ROIs
 — **0.038–0.046 % of the ROI's own size**. The flips are a point-in-polygon *boundary
 convention* difference (CartoScope's in-browser test vs the ray casting in
-`cartoagent_lite.pmpoint.point_in_polygon`), not a different attribution rule: the direction is
+`cartoagent_lite.roi_annotate.point_in_polygon`), not a different attribution rule: the direction is
 not systematic (3 transcripts the browser includes and we exclude; the same ROI1103 group
 also has a recon-only `Raf1` 0.004364 *inside* the ring that the browser did not count),
 and every disagreement is ±1 transcript.
@@ -151,23 +151,21 @@ transcript, including the two largest groups in the study (389 and 345 transcrip
 ```bash
 cd cartoagent-lite    # your checkout
 
-# offline behaviour fixtures (no pmpoint, no network)
+# offline behaviour fixtures (no outside program, no network)
 python3 tests/test_conditional.py
 
-# the parity study (runs pmpoint against public S3; ~3 s, ~264 KB export)
+# the parity study (reads the molecules from public S3; the 2026-08-10 run used pmpoint: ~3 s, ~264 KB export)
 python3 scripts/parity_conditional.py \
     --capture-dir <capture-dir> \
-    --dataset t18 --factor-model t18-f192 \
-    --pmpoint-bin pmpoint
+    --dataset t18 --factor-model t18-f192
 #   -> local/parity/{parity_results,parity_mismatches,parity_empty_case}.tsv
-#   add --refresh to re-run the pmpoint export instead of reusing the cache
+#   add --refresh to read the molecules again instead of reusing the kept table
 
 # one ROI pair through the shipped CLI (44/113 present, 191 empty)
-python3 -m cartoagent_lite.conditional \
+python3 cartoagent_lite/conditional.py \
     --roi-geojson local/parity/parity_rois.geojson --roi ROI1103 ROI1104 \
     --dataset t18 --factor-model t18-f192 --factor 44 113 191 \
-    --min-count 0 --output local/parity/cli_demo.tsv \
-    --pmpoint-bin pmpoint
+    --min-count 0 --output local/parity/cli_demo.tsv
 #   -> ROI1103 F44 = 293, F113 = 74; ROI1104 F44 = 389, F113 = 244; F191 = empty rows
 ```
 
@@ -184,7 +182,7 @@ Outputs land in `local/` (gitignored). Numbers above are from the 2026-08-10 run
 - **Retires**: driving the browser for per-factor gene attribution. The
   `annotate-roi` Phase-5 pipeline (pre-load both ROIs → Compare → Conditional → per-factor
   dropdown → apiRef read → empty-grid retry, ~2 s per factor, plus the "grid never
-  populates, reload the page" failure mode) is replaced by one pmpoint export plus local
+  populates, reload the page" failure mode) is replaced by one read of the molecules plus local
   counting, for every factor at once. DESIGN §2's table row for Compare>Conditional can
   move from "grid extraction is the interim" to headless.
 - **Does not retire**: the Conditional grid's `foldEnrichment` / `pValue` columns and the
@@ -193,3 +191,29 @@ Outputs land in `local/` (gitignored). Numbers above are from the 2026-08-10 run
 - **Not covered**: `roi2Count` (the reference-ROI column) was never captured in the batch
   TSVs, so it has no ground truth here. It is the same computation on the second ROI —
   reconstructing it needs no new rule, only a second ROI in the same call.
+
+## 7. Since 2026-11-30 the molecules are read with punkst
+
+Sections 1 to 6 are the record of the 2026-08-10 study, whose molecule table came from `pmpoint export`.
+`conditional.py` and `roi_annotate.py` no longer call pmpoint. They read the molecules with punkst, and with the
+Python reader (`pmtiles_read.molecule_table`) where punkst writes the label column empty, which is the case for the
+`t18`, `t12` and `merged` Datasets of `data/catalogs.json` (their label is stored as numbers and text).
+
+The counting rule did not change. The coordinates did, a little: pmpoint wrote every y 0.0093 µm too far south, and
+today's tables hold the true y with three decimals. A molecule that close to an ROI outline can change side.
+
+Measured on 2026-11-30 with `scripts/compare_roi_annotation.py`, pmpoint's table against today's, five ROIs per
+Dataset (inside one tile, over a tile corner, with one side on a tile edge, the size of one cell, and 320 µm wide):
+
+| Dataset, model | Read with | Molecules in the five ROIs (pmpoint / today) | Molecules inside in one table only | Their largest distance from the outline | Largest difference of one conditional count | Largest change of a factor's share |
+|---|---|---|---|---|---|---|
+| public mouse pup `t18`, `t18-f48` | Python | 208,534 / 208,536 | 40 | 0.0096 µm | 1 | 0.03 % |
+| public mouse pup `t18`, `t18-f96` | Python | 208,534 / 208,536 | 40 | 0.0096 µm | 1 | 0.03 % |
+| public IgAN kidney, `t12-f48` | punkst | 58,236 / 58,239 | 7 | 0.0095 µm | 1 | 0.03 % |
+
+Every molecule that is inside an ROI in one table only lies within 0.01 µm of its outline; no other count differs,
+and the top factor of every ROI is the same. The largest difference of a gene count is 2 (IgAN, the widest ROI).
+
+Not measured: the browser parity of sections 1 to 4 with today's tables (the capture files are not distributed).
+The four disagreements of section 3 are molecules 0.001 to 0.006 µm from an outline, which is less than pmpoint's
+y offset, so the true y may remove them or move them; that is a guess until the study is run again.

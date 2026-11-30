@@ -3,5 +3,7 @@ __pycache__/
 *.pyc
 local/
 *.pmtiles
+# two tiles of a public Dataset, kept as test fixtures
+!tests/fixtures/tiles/*.pmtiles
 *.tsv.gz
 .claude/worktrees/

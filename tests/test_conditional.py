@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Provenance: authored for cartoagent-lite Phase-2 (DESIGN.md §8B + §9 Phase-2 gate).
 #   Import date: 2026-08-10. Transform: author. OFFLINE — synthetic fixtures only,
-#   no pmpoint binary, no network. The live browser-parity evidence for the
+#   no outside program, no network. The live browser-parity evidence for the
 #   attribution rule lives in docs/conditional_parity.md.
 """Gate B: cartoagent_lite.conditional attribution behaviour on a synthetic fixture.
 
@@ -25,7 +25,7 @@ REPO_ROOT = os.path.dirname(TESTS_DIR)
 sys.path.insert(0, REPO_ROOT)
 
 from cartoagent_lite import conditional as cond  # noqa: E402
-from cartoagent_lite.pmpoint import load_roi_geojson  # noqa: E402
+from cartoagent_lite.roi_annotate import load_roi_geojson  # noqa: E402
 
 ROIS_GEOJSON = os.path.join(TESTS_DIR, "fixtures", "conditional_rois.geojson")
 TRANSCRIPTS = os.path.join(TESTS_DIR, "fixtures", "conditional_transcripts.tsv")
@@ -104,7 +104,7 @@ def check_boundary_membership():
     assert counts["B"][3]["Sox9"] == 1, counts["B"][3]
 
     # Spp1 at (10,5) sits exactly on A's right edge x=10, which is interior to B.
-    # Ray casting (cartoagent_lite.pmpoint.point_in_polygon) excludes the on-edge point
+    # Ray casting (cartoagent_lite.roi_annotate.point_in_polygon) excludes the on-edge point
     # from A and includes it in B. Pinned so a membership-rule change is loud.
     assert "Spp1" not in counts["A"].get(7, {}), counts["A"].get(7)
     assert counts["B"][7] == {"Spp1": 1}, counts["B"].get(7)
@@ -178,7 +178,7 @@ def check_rows_and_tsv(tmpdir):
 
 
 def check_filter_geojson():
-    """pmpoint filter geometry = one small bbox per ROI, margin applied."""
+    """The region that is read = one small bbox per ROI, margin applied."""
     rois = load_rois()
     fc = cond.roi_filter_geojson(rois, margin=2.0)
     assert fc["type"] == "FeatureCollection"
@@ -194,7 +194,7 @@ def check_filter_geojson():
     # C is far away: it stays its own small box, never merged into one huge bbox.
     cxs = [p[0] for p in fc["features"][2]["geometry"]["coordinates"][0]]
     assert (min(cxs), max(cxs)) == (98.0, 112.0), fc["features"][2]
-    json.dumps(fc)  # must be JSON-serialisable for the pmpoint --polygon file
+    json.dumps(fc)  # must be JSON-serialisable: its hash binds a kept table to the request
 
     try:
         cond.roi_filter_geojson([])
