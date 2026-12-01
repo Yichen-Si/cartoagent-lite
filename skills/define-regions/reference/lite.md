@@ -35,9 +35,8 @@ The script looks for punkst in this order:
 6. when the release has no build for this machine, it stops with one sentence: install punkst and set
    `CARTOAGENT_PUNKST` to it.
 
-The release of today has builds for Linux x86_64 with glibc 2.28 or newer only, so on a Mac or on Windows punkst
-must be installed. For now that release is punkst v0.1.3-https1, punkst v0.1.3 with a fix for reading files over
-https behind a proxy, until the punkst authors publish one with that fix; `CARTOAGENT_LITE_PUNKST_RELEASE` set to
+The release of today, punkst v0.1.4, has builds for Linux x86_64 (glibc 2.17 or newer) and for macOS (arm64 and
+x86_64); on Windows punkst must be installed. `CARTOAGENT_LITE_PUNKST_RELEASE` set to
 the download address of another release's files uses that one instead. A punkst that lacks a sub-command the
 script needs is refused with one sentence ("too old").
 

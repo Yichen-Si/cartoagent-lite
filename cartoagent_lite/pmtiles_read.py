@@ -4,7 +4,8 @@
 #   (pmpoint_origin, pmpoint_step, load_roi, _roi_box, _inside, polygon_table), which repeats the arithmetic and the
 #   rules of `pmpoint export-polygon` (github.com/seqscope/pmpoint, Apache-2.0: cmd_export_polygon_pmtiles.cpp,
 #   mvt_polygons.cpp, pmt_utils.cpp, polygon.h) so that the table has the same bytes. See PROVENANCE.tsv.
-"""pmtiles_read — read the polygon PMTiles of a deployed Dataset (cell outlines, hexagons) with Python alone.
+"""pmtiles_read — read the polygon PMTiles of a deployed Dataset (cell outlines, hexagons) and a box of its image
+PMTiles (DAPI, H&E) with Python alone.
 
     python3 pmtiles_read.py show ADDRESS [--json]
     python3 pmtiles_read.py polygons ADDRESS --out FILE.tsv
@@ -31,6 +32,7 @@ In Python:
     polygon_table(ADDRESS, "cells.tsv", roi_file="region.geojson")
     for cell in cells(ADDRESS, box=...): ...               # one outline per cell id
     hx = hexagons(ADDRESS, box=...)                        # one row per hexagon: centre, topK, topP, posteriors
+    rgba, facts = image(ADDRESS, box, scale)               # an image archive (DAPI, H&E): the box as an array
 
 Exit 0 done, 2 a stop with one sentence after 'error: '.
 """
@@ -768,6 +770,82 @@ def hexagons(archive, box=None, zoom=None, pieces=False):
     if pieces:
         out["pieces"] = drawn
     return out
+
+
+# ---------------------------------------------------------------- image tiles
+
+def _need_images(archive):
+    if archive.tile_type == "mvt":
+        raise TilesError(f"{archive.address} holds polygons or points, not an image.")
+
+
+def image_zoom(archive, scale, tile_px):
+    """The zoom level an image of `scale` µm per pixel is read from: the coarsest level whose own pixels are at
+    least as fine, else the deepest level."""
+    for z in range(archive.min_zoom, archive.max_zoom + 1):
+        if 2 * R / 2 ** z / tile_px <= float(scale) * (1 + 1e-9):
+            return z
+    return archive.max_zoom
+
+
+def image(archive, box, scale, smooth=True, zoom=None):
+    """The picture of a box of an image archive (DAPI, H&E, a ready factor picture) as an array.
+
+    box: (xmin, ymin, xmax, ymax) in µm; scale: µm per pixel of the array. Returns (rgba, facts): rgba is uint8 of
+    shape (H, W, 4) with W = (xmax - xmin) / scale, H likewise, and ROW 0 AT ymin (y runs down the array, the
+    orientation of cartoagent_lite.maps; the tiles themselves run north to south). The alpha of the tiles is
+    kept; a tile the archive does not hold stays see-through (alpha 0). The tiles of one zoom level are read
+    (image_zoom, or `zoom`), joined, and resampled once: smooth=True for a photograph, smooth=False (the nearest
+    stored pixel) for a picture whose colours are labels. facts: zoom, tiles, tile_px, um_per_px (of the stored
+    pixels), modes (the tiles' own colour forms, 'RGBA' or 'RGB' ...) and has_alpha (some tile carries
+    transparency). Needs Pillow (it comes with matplotlib)."""
+    try:
+        from PIL import Image
+    except ImportError:
+        raise TilesError("Reading an image needs the Python package Pillow; install it with: python3 -m pip "
+                         "install pillow") from None
+    import io
+    archive = open_archive(archive)
+    _need_images(archive)
+    xmin, ymin, xmax, ymax = _check_box(box)
+    if not float(scale) > 0:
+        raise TilesError("The scale of an image is micrometres per pixel, a number above 0.")
+    width, height = int(round((xmax - xmin) / scale)), int(round((ymax - ymin) / scale))
+    if width < 1 or height < 1:
+        raise TilesError("The box is smaller than one pixel at this scale.")
+    name = str(archive.address).rsplit("/", 1)[-1]
+
+    def decode(data):
+        try:
+            return Image.open(io.BytesIO(data))
+        except Exception:     # noqa: BLE001 - any tile Pillow cannot open
+            raise TilesError(f"{name} holds a tile that is not a readable image.") from None
+
+    probe = archive.tiles(archive.max_zoom, (xmin, ymin, xmax, ymax))
+    if not len(probe):
+        raise TilesError(f"No tile of {name} covers this box.")
+    tile_px = decode(archive.read(probe[:1])[0]).size[0]
+    z = archive.zoom(zoom) if zoom is not None else image_zoom(archive, scale, tile_px)
+    rows = probe if z == archive.max_zoom else archive.tiles(z, (xmin, ymin, xmax, ymax))
+    x0, y0, x1, y1 = tile_range(z, (xmin, ymin, xmax, ymax))
+    canvas = np.zeros(((y1 - y0 + 1) * tile_px, (x1 - x0 + 1) * tile_px, 4), dtype=np.uint8)
+    modes = set()
+    for (tx, ty, _, _), data in zip(np.asarray(rows).tolist(), archive.read(rows)):
+        im = decode(data)
+        modes.add(im.mode)
+        t = np.asarray(im.convert("RGBA"))
+        if t.shape[:2] != (tile_px, tile_px):
+            raise TilesError(f"{name} holds tiles of different sizes, which is not read.")
+        canvas[(ty - y0) * tile_px:(ty - y0 + 1) * tile_px, (tx - x0) * tile_px:(tx - x0 + 1) * tile_px] = t
+    west, north, size = tile_origin(z, x0, y0)
+    k = tile_px / size
+    cut = ((xmin - west) * k, (north - ymax) * k, (xmax - west) * k, (north - ymin) * k)
+    out = Image.fromarray(canvas, "RGBA").resize((width, height), Image.LANCZOS if smooth else Image.NEAREST,
+                                                 box=cut)
+    facts = {"zoom": int(z), "tiles": int(len(rows)), "tile_px": int(tile_px), "um_per_px": size / tile_px,
+             "modes": sorted(modes),
+             "has_alpha": any(m in ("RGBA", "LA", "PA") or m.endswith("A") for m in modes)}
+    return np.asarray(out)[::-1].copy(), facts
 
 
 # ---------------------------------------------------------------- the table pmpoint writes

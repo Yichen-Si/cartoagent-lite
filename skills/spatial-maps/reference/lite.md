@@ -5,8 +5,9 @@ matplotlib (when one is missing it stops and says so; install them with
 `python3 -m pip install numpy pandas matplotlib`) and the program punkst, which reads the molecules and draws
 them (below). It writes plain files into one results folder and keeps no record of how a result was made.
 
-The script draws two kinds of map today: the factor map of one model, and a map of up to 4 genes, each for an ROI
-or a box. What it does not draw yet is listed under *Not drawn yet*.
+`maps.py` draws two kinds of map: the factor map of one model, and a map of up to 4 genes, each for an ROI or a
+box. `overlay.py` stacks several layers in one picture: images (DAPI, H&E), factors, genes, cell boundaries and ROI
+outlines (section 4). What is not drawn yet is listed under *Not drawn yet*.
 
 ## Where the script is
 
@@ -38,9 +39,9 @@ The script looks for punkst in this order:
 6. when the release has no build for this machine, it stops with one sentence: install punkst and set
    `CARTOAGENT_PUNKST` to it.
 
-The release of today has builds for Linux x86_64 with glibc 2.28 or newer only, so on a Mac or on Windows punkst
-must be installed. For now that release is punkst v0.1.3-https1, punkst v0.1.3 with a fix for reading files over
-https behind a proxy; `CARTOAGENT_LITE_PUNKST_RELEASE` set to the download address of another release's files uses
+The release of today, punkst v0.1.4, has builds for Linux x86_64 (glibc 2.17 or newer) and for macOS (arm64 and
+x86_64); on Windows punkst must be installed. `CARTOAGENT_LITE_PUNKST_RELEASE` set to the download address of
+another release's files uses
 that one instead. A punkst that lacks a sub-command the script needs is refused with one sentence ("too old").
 
 punkst reads the Dataset over https with the session's own settings: the certificate bundle in `SSL_CERT_FILE` (or
@@ -79,7 +80,67 @@ python3 "$LITE/cartoagent_lite/maps.py" genes --dataset s3://<bucket>/<path>/cat
 Each gene has one colour (a fixed colour-blind-safe list, or `--colors`); `--density-background` draws every
 molecule of the box in grey under them.
 
+## 4 · Several layers in one picture
+
+```bash
+python3 "$LITE/cartoagent_lite/overlay.py" --dataset s3://<bucket>/<path>/catalog.yaml --box <X0,Y0,X1,Y1> \
+    --layer dapi --layer factors:<model> --name <name> --out-dir results/maps --work work
+```
+
+`--layer` is given once per layer, the bottom layer first. The same command with other layers:
+
+| Wanted | Layers |
+|---|---|
+| DAPI with factors | `--layer dapi --layer factors:<model>` |
+| DAPI with a few factors in focus | `--layer dapi --layer factors:<model>,only=<K>+<K>` |
+| DAPI with transcripts | `--layer dapi --layer genes:<GENE1>+<GENE2>` |
+| DAPI with cell boundaries | `--layer dapi --layer cells` |
+| cell boundaries with factors | `--layer factors:<model> --layer cells` |
+| cell boundaries with transcripts | `--layer cells --layer genes:<GENE1>+<GENE2>` |
+| three layers | `--layer dapi --layer cells --layer genes:<GENE1>+<GENE2>` |
+| H&E with cell boundaries | `--layer hne --layer cells` |
+
+A layer is a word, then settings after commas (no spaces). Quote a layer that holds `#` or `&`.
+
+| Layer | What is drawn | Settings |
+|---|---|---|
+| an image name of the Catalog (`dapi`, `hne`, ...) | the image in the colours of its tiles; a stain is see-through, H&E is solid and must come first | `opacity=`, `brightness=`, `contrast=`, `hue=` (degrees) |
+| `factors:<model>` | the factors, drawn by punkst from the molecules | `only=<K>+<K>` (these keep their colours, all others get one muted colour), `colors=` (of the factors of `only=`, in order), `mute=`, `opacity=`, `pixel=` (µm of one factor pixel), `source=ready` (the Catalog's ready-made factor picture) |
+| `genes:<GENE1>+<GENE2>` | one dot per pixel that holds the gene, drawn from punkst's picture of each gene; any number of genes | `colors=`, `size=` (µm across), `opacity=` |
+| `cells` | cell boundaries (`cells:<entry>` takes those of one entry of the Catalog) | `color=`, `width=` (pixels), `opacity=` |
+| `roi` | the outlines of the ROI file (`roi:<file>.geojson` of another file); added on top when an ROI file is given | `color=`, `width=`, `opacity=` |
+
+A colour is a name (`white`, `yellow`) or a hex code; several are joined by `+`.
+
+- **Auto mode** (`--auto on`, the default) chooses every value that was not set: opacity, line colour and width,
+  dot size, the brightness of a dim stain, gene colours, and another colour for a factor whose colour is too close
+  to a stain. `--auto off` uses fixed values, keeps the Catalog's colours and only writes a clash into the caption
+  file. A setting given in a layer always wins.
+- **Scale.** One pixel grid for the stack: the finest of 0.25, 0.5, 1, 2 ... µm per pixel that keeps the longer
+  side at most 1600 pixels. punkst draws the factors at the Sample's own scale (1 µm for a typical Xenium Sample),
+  and finer when the region is small. A pixel with molecules of two factors shows a mix of their colours.
+- **punkst** is needed only for `factors` and `genes`. Images, cell boundaries and `source=ready` are read in
+  Python, so a stack of those runs where punkst cannot be had.
+- Where the molecules of the box carry no factor label, the Catalog's ready-made factor picture is used and the
+  caption file says so.
+
+Files written in `--out-dir`:
+
+| File | What |
+|---|---|
+| `<name>.overlay.figure.png` | the picture with its legend and a scale bar; no caption text. The picture to show |
+| `<name>.overlay.caption.md` | the caption: the layers bottom to top, the scale, and what could mislead. Read it and give it with the figure |
+| `<name>.overlay.png` | the stack alone, one pixel per grid cell, no marks |
+| `<png>.json` | where it sits (as for a map) and every value that was chosen for each layer |
+| `<name>.overlay.legend.tsv` | one row per legend entry: `image layer mark key name color` |
+
+After drawing, open the figure, read the caption file, change one setting, and draw again.
+
 ## Options
+
+These are the options of `maps.py`. `overlay.py` takes `--dataset`, `--roi`, `--box`, `--pad`, `--scale`,
+`--scalebar`, `--no-scalebar`, `--name`, `--out-dir`, `--work`, `--punkst` and `--catalog-dir` with the same
+meaning, and `--layer` and `--auto` (section 4).
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -133,6 +194,10 @@ The pixel grid, the outline, the scale bar and the punkst commands are the ones 
 Exit 2 and one sentence after `error: `:
 
 - **"Give the region to draw: --roi ... or --box ..."**: this script does not draw a whole Sample.
+- **"... is a solid picture (its tiles have no transparency), so it can only be the first --layer."**: list H&E
+  first.
+- **"This Dataset has no image '...'; its images are: ..."**, **"This Dataset has no cell boundaries ..."**: say
+  so to the user and offer the layers the Dataset has.
 - **"... genes were given; a gene map shows at most 4 ..."**: draw several maps.
 - **"Gene ... is not on the panel of this Dataset (did you mean ...?)"**: check the name with the user.
 - **"Reading the molecules of a Dataset needs punkst, and none was found; ..."**: the sentence says why and what
@@ -150,9 +215,10 @@ These need the installed `cartoagent` command today. They are planned for this s
 1. a whole Sample, the most frequent label of each pixel, and a map cut out by a polygon;
 2. a map turned to match CartoScope (y up) or by an angle;
 3. single molecules as points;
-4. images of the tissue (DAPI, H&E);
-5. several maps as one panel;
-6. hexagons, cell outlines and cell clusters.
+4. several maps as one panel;
+5. hexagons, and cells filled by cluster.
+
+Images of the tissue (DAPI, H&E) and cell boundaries are drawn as layers of one picture (section 4).
 
 The live map with pan and zoom is for JupyterLab and stays with the installed command. One Sample per Catalog.
 For an expansion assay the scale bar is in the Catalog's units, not corrected for the expansion.

@@ -40,11 +40,11 @@ V3 = "processor\t: 0\nflags\t\t: fpu sse sse2 avx avx2 bmi1 bmi2 f16c fma movbe 
 V4 = V3.replace("abm", "abm avx512f avx512bw avx512cd avx512dq avx512vl")
 PLAIN = "processor\t: 0\nflags\t\t: fpu sse sse2 avx lzcnt\n"
 NO_LZCNT = "flags\t\t: avx avx2 bmi1 bmi2 f16c fma movbe avx512f avx512bw avx512cd avx512dq avx512vl\n"
-# the interim release: punkst v0.1.3 with the https fix, built from a fork (see RELEASE_URL)
-FORK = "https://github.com/hyunminkang/punkst/releases/download/v0.1.3-https1"
-FORK_PLAIN = "punkst-0.1.3-https1-linux-x86_64-glibc2.28.tar.gz"
-FORK_V3 = "punkst-0.1.3-https1-linux-x86_64-v3-glibc2.28.tar.gz"
-FORK_V4 = "punkst-0.1.3-https1-linux-x86_64-v4-glibc2.28.tar.gz"
+# the release lite downloads from (see RELEASE_URL); the name FORK is from the time it was a fork's interim release
+FORK = "https://github.com/Yichen-Si/punkst/releases/download/v0.1.4"
+FORK_PLAIN = "punkst-0.1.4-linux-x86_64-glibc2.28.tar.gz"
+FORK_V3 = "punkst-0.1.4-linux-x86_64-v3-glibc2.28.tar.gz"
+FORK_V4 = "punkst-0.1.4-linux-x86_64-v4-glibc2.28.tar.gz"
 ENV_KEYS = (pr.ENV, pr.OLD_ENV, pr.RELEASE_ENV, "SSL_CERT_FILE", "CURL_CA_BUNDLE", "http_proxy", "https_proxy", "HTTP_PROXY",
             "HTTPS_PROXY", "no_proxy", "NO_PROXY", "all_proxy", "ALL_PROXY")
 
@@ -141,9 +141,9 @@ def check_release_folder():
     assert pr.RELEASE_ENV == "CARTOAGENT_LITE_PUNKST_RELEASE"
     assert pr.release_url({}) == FORK
     assert pr.release_url({pr.RELEASE_ENV: ""}) == FORK, "an empty value is no override"
-    up = "https://github.com/Yichen-Si/punkst/releases/download/v0.1.4"
+    up = "https://github.com/Yichen-Si/punkst/releases/download/v0.1.5"
     assert pr.release_url({pr.RELEASE_ENV: up + "/"}) == up
-    assert pr.release_tag(FORK) == "v0.1.3-https1" and pr.release_tag(up) == "v0.1.4"
+    assert pr.release_tag(FORK) == "v0.1.4" and pr.release_tag(up) == "v0.1.5"
 
 
 def check_pick_asset():
@@ -152,9 +152,9 @@ def check_pick_asset():
     assert pr.pick_asset(fork, "x86_64-v3", "2.28", "t") == FORK_V3
     assert pr.pick_asset(fork, "x86_64-v4", "2.39", "t") == FORK_V4
     # too old a glibc: one sentence naming both versions, no download
-    msg = raises(lambda: pr.pick_asset(fork, "x86_64-v3", (2, 17), "v0.1.3-https1"), "needs glibc 2.28 or newer")
+    msg = raises(lambda: pr.pick_asset(fork, "x86_64-v3", (2, 17), "v0.1.4"), "needs glibc 2.28 or newer")
     assert msg == ("Reading the molecules of a Dataset needs punkst, and none was found; the punkst release "
-                   "v0.1.3-https1 needs glibc 2.28 or newer, and this machine has glibc 2.17. Install punkst built for "
+                   "v0.1.4 needs glibc 2.28 or newer, and this machine has glibc 2.17. Install punkst built for "
                    "this machine and set CARTOAGENT_PUNKST to it, or run this in a session with a newer "
                    "Linux."), msg
     # a release with builds for two glibc versions (as upstream v0.1.3 has): the newest one this machine runs
@@ -183,7 +183,7 @@ def check_glibc():
     return f"  ok: glibc (this machine: {'none' if have is None else '.'.join(map(str, have))})"
 
 
-def tarball(top="punkst-0.1.3-https1-linux-x86_64-glibc2.28", extra=None, lib=True, dirs=False):
+def tarball(top="punkst-0.1.4-linux-x86_64-glibc2.28", extra=None, lib=True, dirs=False):
     """A made-up release tarball: <top>/bin/punkst, <top>/bin/env-check, <top>/lib/libz.so.1 (lib=False: none),
     <top>/README.md; top '' puts them at the root. dirs=True adds folder entries, as tar -czf writes them."""
     pre = f"{top}/" if top else ""
@@ -231,7 +231,7 @@ def opener_for(files, seen, urls=None):
 
 def check_download_and_checksum():
     data_plain = tarball()
-    data_v3 = tarball("punkst-0.1.3-https1-linux-x86_64-v3-glibc2.28")
+    data_v3 = tarball("punkst-0.1.4-linux-x86_64-v3-glibc2.28")
     sums = sums_of({FORK_PLAIN: data_plain, FORK_V3: data_v3})
     files = {pr.SUMS: sums, FORK_PLAIN: data_plain, FORK_V3: data_v3}
     notes = []
@@ -246,10 +246,10 @@ def check_download_and_checksum():
         assert os.path.isfile(os.path.join(work, "punkst", "lib", "libz.so.1"))
         assert os.path.isfile(os.path.join(work, "punkst", "bin", "env-check"))
         assert urls == [f"{FORK}/{pr.SUMS}", f"{FORK}/{FORK_PLAIN}"], urls
-        assert any("v0.1.3-https1" in n and "github.com" in n for n in notes), notes
+        assert any("v0.1.4" in n and "github.com" in n for n in notes), notes
         assert any("matches" in n for n in notes), notes
         rel = open(os.path.join(work, "punkst", pr.RELEASE_FILE)).read()
-        assert "release\tv0.1.3-https1\n" in rel and f"file\t{FORK_PLAIN}\n" in rel, rel
+        assert "release\tv0.1.4\n" in rel and f"file\t{FORK_PLAIN}\n" in rel, rel
     # $CARTOAGENT_LITE_PUNKST_RELEASE: the files come from that folder
     other = "https://example.org/releases/v9"
     with environ(**{pr.RELEASE_ENV: other + "/"}):
@@ -272,7 +272,7 @@ def check_download_and_checksum():
                                          runner=ok, url=FORK), "glibc version could not be read")
     finally:
         pr.glibc_version = saved
-    assert seen == [] and "v0.1.3-https1" in msg, (seen, msg)
+    assert seen == [] and "v0.1.4" in msg, (seen, msg)
     # a tarball that does not match SHA256SUMS is refused and not unpacked
     work = os.path.join(TMP, "dl2")
     bad = (f"{'0' * 64}  {FORK_PLAIN}\n").encode()
@@ -323,7 +323,7 @@ def check_unpack_layouts():
     assert not os.path.exists(os.path.join(TMP, "up", "nobin", "punkst.unpacking"))
     two = tarball(extra=[("second/bin/punkst", b"x", 0o755)])
     raises(lambda: pr.unpack(two, os.path.join(TMP, "up", "two", "punkst")), "holds no bin/punkst")
-    evil = tarball(extra=[("punkst-0.1.3-https1-linux-x86_64-glibc2.28/../../evil", b"x", 0o644)])
+    evil = tarball(extra=[("punkst-0.1.4-linux-x86_64-glibc2.28/../../evil", b"x", 0o644)])
     raises(lambda: pr.unpack(evil, os.path.join(TMP, "up", "evil", "punkst")), "not a plain file")
     assert not os.path.exists(os.path.join(TMP, "evil"))
     buf = io.BytesIO()
@@ -348,7 +348,7 @@ def check_stops():
             msg = raises(lambda: pr.download(work, opener=opener_for(linux_only, seen), note=lambda m: None,
                                              system="Darwin", machine="arm64"), "has no build")
             assert msg == ("Reading the molecules of a Dataset needs punkst, and none was found; the punkst release "
-                           "v0.1.3-https1 has no build for macOS arm64. Install punkst and set CARTOAGENT_PUNKST to "
+                           "v0.1.4 has no build for macOS arm64. Install punkst and set CARTOAGENT_PUNKST to "
                            "it."), msg
             assert seen == [pr.SUMS] and not os.path.exists(os.path.join(work, "punkst")), seen
             msg = raises(lambda: pr.download(work, opener=opener_for(linux_only, []), note=lambda m: None,

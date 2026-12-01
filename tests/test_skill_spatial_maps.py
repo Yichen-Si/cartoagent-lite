@@ -3,8 +3,8 @@
 #   Transform: author. Offline (the --help checks need numpy, pandas and matplotlib).
 """The spatial-maps skill: SKILL.md names no command of either tool, says which commands page to follow, where it
 runs and what can be drawn with and without the installed command, and cites only files that exist;
-reference/lite.md names only options that cartoagent_lite/maps.py (or, for the factor table, regions.py) has, the
-commands in its code blocks parse, it states the order in which punkst is looked for and lists what is not drawn
+reference/lite.md names only options that cartoagent_lite/maps.py and overlay.py (or, for the factor table,
+regions.py) have, the commands in its code blocks parse, every layer setting it names is one overlay.py takes, it states the order in which punkst is looked for and lists what is not drawn
 yet; the skill stays generic; cartoagent's own page is not in lite.
 
 Run: python3 tests/test_skill_spatial_maps.py
@@ -67,12 +67,24 @@ def check_skill_md():
     table = [ln for ln in text.splitlines() if ln.startswith("| ") and ln.count("|") == 4]
     yes = [ln for ln in table if re.search(r"\|\s*yes\s*\|\s*yes\s*\|$", ln)]
     not_yet = [ln for ln in table if re.search(r"\|\s*not yet\s*\|", ln)]
-    assert len(yes) == 4 and len(not_yet) >= 6, (len(yes), len(not_yet))
-    for kind in ("whole Sample", "DAPI", "hexagons", "panel", "molecules as points"):
+    assert len(yes) == 6 and len(not_yet) >= 5, (len(yes), len(not_yet))
+    for kind in ("whole Sample", "hexagons", "panel", "molecules as points"):
         assert any(kind in ln for ln in not_yet), f"{kind} is not drawn by the scripts yet: the table must say so"
+    for kind in ("DAPI, H&E", "several layers in one picture"):
+        assert any(kind in ln for ln in yes), f"{kind} is drawn by the scripts: the table must say so"
     for words in ("Do not draw the missing kind with code of your own.", "Never describe a map you did not see.",
                   "draft names", "transcript density, not a stain", "at most 4 genes"):
         assert words in text, words
+    # several layers in one picture: the six stacks bottom to top, auto by default, and what to do after drawing
+    part = text.split("## 6 · Several layers in one picture", 1)[1].split("\n## ", 1)[0]
+    stacks = re.findall(r"^\| [^|]+ \| (`[^|]+`) \|$", part, re.M)
+    assert stacks[:6] == ["`dapi`, `factors:<model>`", "`dapi`, `genes:<GENE1>+<GENE2>`", "`dapi`, `cells`",
+                          "`factors:<model>`, `cells`", "`cells`, `genes:<GENE1>+<GENE2>`",
+                          "`dapi`, `cells`, `genes:<GENE1>+<GENE2>`"], stacks
+    for words in ("bottom to top", "Auto mode is on by default", "never the stain's", "Everything the user named is drawn",
+                  "no caption text", "open the figure, read the caption file, change one setting, draw again",
+                  "it can only be the first layer"):
+        assert words in " ".join(part.split()), words
 
 
 def check_generic():
@@ -88,6 +100,7 @@ def check_options():
     fac = options("maps.py", "factors")
     gen = options("maps.py", "genes")
     det = options("regions.py", "detect")
+    ovl = options("overlay.py")
     lite = read("reference", "lite.md")
     calls = [line for line in code_blocks(lite) if re.search(r"python3?\s+\S*\.py", line)]
     assert sum("maps.py\" factors" in c for c in calls) >= 2 and sum("maps.py\" genes" in c for c in calls) >= 1
@@ -96,14 +109,25 @@ def check_options():
         for cmd in block.replace("\\\n", " ").splitlines():
             if not re.search(r"python3?\s+\S*\.py", cmd):
                 continue
-            have = det if "regions.py" in cmd else gen if " genes " in cmd else fac
+            have = det if "regions.py" in cmd else ovl if "overlay.py" in cmd else gen if " genes " in cmd else fac
             bad = sorted(set(OPT.findall(cmd.split("#")[0])) - have)
             assert not bad, f"no option {bad}: {cmd.strip()}"
-    bad = sorted(set(OPT.findall(lite)) - fac - gen - det)
+    assert any("overlay.py" in c and c.count("--layer") == 2 for c in calls), "one command that stacks two layers"
+    bad = sorted(set(OPT.findall(lite)) - fac - gen - det - ovl)
     assert not bad, f"reference/lite.md names options that no script has: {bad}"
-    # every option of the script is in the options table (the punkst and catalog-dir lines are prose)
-    missing = sorted((fac | gen) - set(OPT.findall(lite)) - {"--help"})
+    # every option of the scripts is in the options table (the punkst and catalog-dir lines are prose)
+    missing = sorted((fac | gen | ovl) - set(OPT.findall(lite)) - {"--help"})
     assert not missing, f"reference/lite.md does not explain {missing}"
+    # every layer setting the page names is one overlay.py takes, and every one it takes is named
+    sys.path.insert(0, REPO_ROOT)
+    from cartoagent_lite import overlay
+    part = lite.split("## 4 · Several layers in one picture", 1)[1].split("\n## ", 1)[0]
+    named = set(re.findall(r"`([a-z]+)=", part))
+    takes = {s for v in overlay.SETTINGS.values() for s in v}
+    assert named == takes, (sorted(named - takes), sorted(takes - named))
+    for row in re.findall(r"^\| [^|]+ \| (`--layer [^|]+`) \|$", part, re.M):
+        for layer in re.findall(r"--layer (\S+?)`?(?= |$)", row.strip("`")):
+            overlay.parse_layer(layer.replace("<K>", "1"))
 
 
 def check_punkst_order_and_limits():
@@ -115,8 +139,9 @@ def check_punkst_order_and_limits():
     assert "CARTOAGENT_LITE_PUNKST`" not in lite, "the older name is still read but no longer advertised"
     assert "## Not drawn yet" in lite
     tail = lite.split("## Not drawn yet", 1)[1]
-    for kind in ("whole Sample", "y up", "molecules", "DAPI", "panel", "hexagons"):
+    for kind in ("whole Sample", "y up", "molecules", "panel", "hexagons"):
         assert kind in tail, kind
+    assert "Images of the tissue (DAPI, H&E) and cell boundaries are drawn as layers of one picture" in tail
 
 
 CHECKS = [check_files, check_skill_md, check_generic, check_options, check_punkst_order_and_limits]

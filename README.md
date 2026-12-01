@@ -26,7 +26,7 @@ One line per skill (the skill folders are in `skills/`):
 | `cartoscope-annotate-roi` | Reads an ROI's factor composition and gene enrichment from a live CartoScope session (one ROI or a batch). |
 | `find-datasets` | Finds a Dataset in CartoStore by words, tissue, platform, organism or disease, opens one by id, address or CartoScope link, and lists its Samples, its models with family, K and layers, and whether given genes are on the panel. Shared with cartoagent. |
 | `define-regions` | Finds compact structures or hot spots where chosen factors dominate (immune infiltrates, follicles, glomeruli), writes them as CartoScope ROI files with a table and a review figure, and the settings of a Bookmark file to explore them. |
-| `spatial-maps` | Draws a pixel map of the factors of one model, or of up to 4 genes, for an ROI or a box of a deployed Dataset, with the ROI outline, a scale bar and a legend. Shared with cartoagent, which draws more kinds of map. |
+| `spatial-maps` | Draws a pixel map of the factors of one model, or of up to 4 genes, for an ROI or a box of a deployed Dataset, with the ROI outline, a scale bar and a legend; and stacks several layers in one picture (DAPI or H&E, factors, genes, cell boundaries, ROI outlines). Shared with cartoagent, which draws more kinds of map. |
 | `marker-dotplot` | Draws the marker-gene dot plot of one model of a deployed Dataset (labels in rows, genes in columns), for the whole Sample from the small tables the Dataset publishes or inside ROIs from the molecules punkst reads, with its table and caption. |
 | `cartoscope-bookmark` | Keeps a CartoScope view as a Bookmark file: writes one from a settings file with no browser, checks one against the analysis, reads one back into ROI files and settings, and uploads or downloads it in CartoScope with no account. |
 | `cartoscope-burst-draw` | Turns each polygon you draw in CartoScope into a named, numbered ROI, checks the positions with reference ROIs and corrects a drift afterwards. Shared with cartoagent. |
@@ -134,7 +134,7 @@ Each row's full record is in this repository.
 | Path | What |
 |---|---|
 | `skills/` | The skills: thin procedures over `js/` and `cartoagent_lite/`. `section-identification`, `cartoscope-bookmark`, `marker-dotplot`, `define-regions`, `spatial-maps` and `find-datasets` keep their commands in `reference/lite.md`; cartoagent copies these skill folders and adds its own commands page |
-| `cartoagent_lite/` | The Python package: dataset search (`datasets`, over the CartoStore index in `cartostore`, read with `parquet_read`, a small Parquet reader that needs no pyarrow), dataset registry, per-ROI factor and gene counts (`roi_annotate`), headless Conditional, AppSync bookmark read, Bookmark files (`bookmark_file`, with `miniyaml`, a small YAML reader and writer), ROI converters, XR boundary extraction, section identification, the marker dot plot (`dotplot`, with the figure style `figstyle` and the TSV reader `tables`), region detection (`regions`, the counts inside ROIs `region_counts`, and `punkst_run`, which finds or downloads punkst and runs it), factor and gene maps of an ROI or a box (`maps`), a Python reader of polygon PMTiles (`pmtiles_read`: cell outlines and hexagons, with no outside program), punkst readers, the domain kit, peel, thin tier, home check and the `tissue_domains` orchestrator, and the spatial annotation loop (`annotview`, `ksuggest`, `catalog`, `anatomy_gate`, `subfactor`, `factor_catalog`) |
+| `cartoagent_lite/` | The Python package: dataset search (`datasets`, over the CartoStore index in `cartostore`, read with `parquet_read`, a small Parquet reader that needs no pyarrow), dataset registry, per-ROI factor and gene counts (`roi_annotate`), headless Conditional, AppSync bookmark read, Bookmark files (`bookmark_file`, with `miniyaml`, a small YAML reader and writer), ROI converters, XR boundary extraction, section identification, the marker dot plot (`dotplot`, with the figure style `figstyle` and the TSV reader `tables`), region detection (`regions`, the counts inside ROIs `region_counts`, and `punkst_run`, which finds or downloads punkst and runs it), factor and gene maps of an ROI or a box (`maps`), several layers in one picture (`overlay`), a Python reader of polygon and image PMTiles (`pmtiles_read`: cell outlines, hexagons and a box of a DAPI or H&E image, with no outside program), punkst readers, the domain kit, peel, thin tier, home check and the `tissue_domains` orchestrator, and the spatial annotation loop (`annotview`, `ksuggest`, `catalog`, `anatomy_gate`, `subfactor`, `factor_catalog`) |
 | `js/` | CartoScope browser modules injected through Playwright: one fiber walk, one data-grid reader, ROI input and output, UI helpers, multi-step flows, burst draw, and the Bookmark file upload and download scripts |
 | `scripts/` | Runnable drivers: `parity_conditional.py`, `compare_roi_annotation.py` (today's per-ROI counts against pmpoint's, where a pmpoint is given), `fit_harness/` (punkst sbatch template, renderer, per-dataset configs), `tissue_domains/` (SLURM templates and an example config), factor-vetting scripts, and `equiv_*.py`, the checks of the tissue-domain ports against the original scripts (not distributed) |
 | `runbooks/` | Procedures: punkst deploy, cartloader Docker, multi-species runs, factor annotation stages, SLURM sweeps, collaborator export, per-cell ROI verification, section identification, tissue domains, tree regions, the annotation view, the annotation loop, public dataset downloads |
@@ -246,8 +246,22 @@ The first shows where factor 13 of the 48-factor model is in a 200 µm box, ever
 second draws two genes over every molecule in grey, one map per region of the ROI file. Results go to
 `results/maps/`, working files to `work/`. cartoagent's `draw factors` and `draw genes` use the same pixel grid,
 outline, scale bar and punkst commands, so the same box and scale give the same image in both. Not drawn here yet:
-a whole Sample, cell outlines, hexagons, single molecules, tissue images (DAPI, H&E), panels and turned maps. The
-skill is `spatial-maps`.
+a whole Sample, hexagons, single molecules, panels and turned maps. The skill is `spatial-maps`.
+
+`cartoagent_lite/overlay.py` stacks several layers in one picture: an image of the tissue (DAPI, H&E), factors,
+genes, cell boundaries and ROI outlines. `--layer` is given once per layer, the bottom layer first.
+
+```bash
+python3 cartoagent_lite/overlay.py \
+    --dataset s3://cartostore/data/batch=2026_05/xenium-geo-public-dataset-collection/xenium-human-kidney-igan-bull2024-20260615-sc/catalog.yaml \
+    --box 900,4000,1100,4200 --layer dapi --layer cells --layer genes:PTPRC+CD3E --name dapi-cells-genes
+```
+
+This draws the DAPI image, the cell boundaries over it and two genes as dots on top. Images keep the colours of
+their tiles; punkst draws the factors and the genes; cell boundaries are read in Python. Auto mode (the default)
+chooses opacity, line and dot styles and gene colours, and changes a factor colour that is too close to a stain.
+It writes the stack (`<name>.overlay.png`, with `<png>.json`), a figure with the legend and a scale bar, a legend
+table, and the caption as a separate Markdown file (`<name>.overlay.caption.md`).
 
 ## Cell outlines and hexagons
 
@@ -303,11 +317,10 @@ looks for it in this order (`cartoagent_lite/punkst_run.py`):
 6. when the release has no build for this machine, the script stops with one sentence: install punkst and set
    `CARTOAGENT_PUNKST` to it.
 
-For now the download is
-[punkst v0.1.3-https1](https://github.com/hyunminkang/punkst/releases/tag/v0.1.3-https1): punkst v0.1.3 with a fix
-for reading files over https behind a proxy (it uses the certificate bundle named by `SSL_CERT_FILE` or
-`CURL_CA_BUNDLE`, and says why a read failed), until the punkst authors publish a release with that fix. It has
-builds for Linux x86_64 with glibc 2.28 or newer only, so on a Mac or on Windows punkst must be installed. A
+The download is [punkst v0.1.4](https://github.com/Yichen-Si/punkst/releases/tag/v0.1.4), the first release
+that reads files over https behind a proxy (it uses the certificate bundle named by `SSL_CERT_FILE` or
+`CURL_CA_BUNDLE`, and says why a read failed). It has builds for Linux x86_64 (glibc 2.17 or newer) and for
+macOS (arm64 and x86_64); on Windows punkst must be installed. A
 release that adds files named `punkst-<version>-macos-arm64.tar.gz` or `punkst-<version>-windows-x86_64.zip` is
 used with no change of the code. To use another release, set `CARTOAGENT_LITE_PUNKST_RELEASE` to the web folder of
 its files (the release's download address, such as

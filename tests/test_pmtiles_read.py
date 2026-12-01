@@ -6,7 +6,7 @@
 """The reader of polygon PMTiles: tile numbers both ways, directories (run lengths, leaf directories, a missing
 tile), range reads (neighbours share a request, a server that ignores ranges, retries), the vector tile decoder
 (holes, several parts, attribute types), the table in pmpoint's form (its region rule, row order, y values, the empty
-file), cells and hexagons, the script, and one sentence for every stop.
+file), cells and hexagons, a box of an image archive as an array, the script, and one sentence for every stop.
 
 Run: python3 tests/test_pmtiles_read.py
 """
@@ -724,10 +724,39 @@ def check_script():
         assert len(r.stderr.strip().splitlines()) == 1, r.stderr
 
 
+def check_image():
+    """A box of an image archive as an array: which tiles, joined, cut, row 0 at ymin, alpha kept."""
+    rows = [[(10 * r + c, 100, 200, 255) for c in range(4)] for r in range(4)]     # red = 10 * row + column
+    rows[0][0] = (255, 0, 0, 128)                                                   # the north-west pixel, half see-through
+    path = toy_archive("img.pmtiles", tiles={(Z, X0, Y0): toy.png_tile(rows)}, tile_type=2, metadata={})
+    west, north, size = T.tile_origin(Z, X0, Y0)
+    px = size / 4
+    a, facts = T.image(path, (west, north - size, west + 2 * size, north), px, smooth=False)
+    assert a.shape == (4, 8, 4) and a.dtype == np.uint8, a.shape
+    assert facts["zoom"] == Z and facts["tiles"] == 1 and facts["tile_px"] == 4 and facts["has_alpha"] is True
+    assert abs(facts["um_per_px"] - px) < 1e-9 and facts["modes"] == ["RGBA"], facts
+    assert a[3, 0].tolist() == [255, 0, 0, 128], "the north-west pixel is in the LAST row: row 0 is ymin"
+    assert a[0, :4, 0].tolist() == [30, 31, 32, 33] and a[2, :4, 0].tolist() == [10, 11, 12, 13]
+    assert (a[:, 4:, 3] == 0).all() and (a[:3, :4, 3] == 255).all(), "a tile the archive lacks stays see-through"
+    # a part of the tile, enlarged: each stored pixel becomes 2 x 2
+    b, _ = T.image(path, (west + px, north - 3 * px, west + 3 * px, north - px), px / 2, smooth=False)
+    assert b.shape == (4, 4, 4) and b[:, :, 0].tolist() == [[21, 21, 22, 22]] * 2 + [[11, 11, 12, 12]] * 2, b[:, :, 0]
+    c, _ = T.image(path, (west, north - size, west + size, north), px)
+    assert c.shape == (4, 4, 4) and c[0, 1, 0] == 31, "smooth resampling at the stored size keeps the pixels"
+    raises(lambda: T.image(path, (west - 9 * size, north, west - 8 * size, north + size), px),
+           "No tile of img.pmtiles covers this box.")
+    raises(lambda: T.image(path, (west, north - size, west + size, north), 0), "micrometres per pixel")
+    raises(lambda: T.image(toy_archive("vec.pmtiles"), (west, north - size, west + size, north), px),
+           "holds polygons or points, not an image.")
+    bad = toy_archive("badimg.pmtiles", tiles={(Z, X0, Y0): b"not a png"}, tile_type=2, metadata={})
+    raises(lambda: T.image(bad, (west, north - size, west + size, north), px), "is not a readable image.")
+    assert T.image_zoom(T.open_archive(path), 1.0, 4) == Z
+
+
 def main():
     try:
         for check in (check_tile_numbers, check_directory, check_archive, check_stops, check_network, check_decoder,
-                      check_table, check_fixtures, check_molecules, check_script):
+                      check_table, check_fixtures, check_molecules, check_image, check_script):
             check()
             print(f"  ok {check.__name__}")
     finally:

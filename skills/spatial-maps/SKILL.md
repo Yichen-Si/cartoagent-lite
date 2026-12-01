@@ -34,13 +34,14 @@ a field of a few hundred micrometres takes seconds.
 | a few chosen factors, the others in one muted colour | yes | yes |
 | up to 4 genes, one colour each | yes | yes |
 | ROI outline, scale bar, legend table, the map with its legend as one picture | yes | yes |
+| an image of the tissue (DAPI, H&E) and cell boundaries, as layers of one picture | yes | yes |
+| several layers in one picture: image, factors, genes, cell boundaries, ROI outline | yes | yes |
 | a whole Sample | not yet | yes |
 | the most frequent label of each pixel, a region cut out by a polygon | not yet | yes |
 | a map turned to match CartoScope (y up) or by an angle | not yet | yes |
 | single molecules as points | not yet | yes |
-| an image of the tissue (DAPI, H&E) | not yet | yes |
 | several maps as one panel with shared legends | not yet | yes |
-| hexagons, cell outlines and cell clusters | not yet | yes |
+| hexagons, cells filled by cluster | not yet | yes |
 | a live map with pan and zoom | no | yes, in JupyterLab |
 
 When the user asks for a map of a "not yet" row and only the scripts are there, say so in one sentence and offer
@@ -53,6 +54,7 @@ what can be drawn (a factor or gene map of the same region). Do not draw the mis
 | "show me this region", "what is here" | the factor map of one model |
 | "where is this factor / cell type" | that factor in its colour, every other factor in one muted dark colour |
 | "where is this gene", "draw these genes" | a gene map, with every molecule in grey under it so the tissue shows |
+| "over DAPI", "on the H&E", "with the cell boundaries", two things in one picture | several layers in one picture (section 6) |
 | a structure they name but no region | first find or define the region: skill `define-regions` |
 | "which Dataset", "which model" | skill `find-datasets` |
 
@@ -101,13 +103,57 @@ Open every image and look at it. Check: the structure is in the frame and the ou
 colours can be told apart and match the legend; the map is dense enough to read (else change the scale); black
 areas are understood. Never describe a map you did not see.
 
+## 6 · Several layers in one picture
+
+One picture can stack layers on one pixel grid. The layers are listed bottom to top, and they are drawn in exactly
+that order. The six usual stacks:
+
+| Wanted | Layers, bottom to top |
+|---|---|
+| DAPI with factors | `dapi`, `factors:<model>` |
+| DAPI with transcripts | `dapi`, `genes:<GENE1>+<GENE2>` |
+| DAPI with cell boundaries | `dapi`, `cells` |
+| cell boundaries with factors | `factors:<model>`, `cells` |
+| cell boundaries with transcripts | `cells`, `genes:<GENE1>+<GENE2>` |
+| three layers | `dapi`, `cells`, `genes:<GENE1>+<GENE2>` |
+
+- A layer is an image by its name in the Catalog (`dapi`, `hne`, another stain), `factors:<model>`,
+  `genes:<GENE1>+<GENE2>`, `cells` (cell boundaries) or `roi` (the outline of the ROI file).
+- An image keeps the colours of its tiles. A stain such as DAPI is see-through and may sit anywhere in the list.
+  H&E is solid: it can only be the first layer.
+- To put a few factors in focus, name them in the factor layer (`only=<K>+<K>`): they keep their colours and all
+  others get one muted colour.
+- Auto mode is on by default. It chooses what was not set: opacity, line and dot styles, the brightness of a dim
+  stain, gene colours, and another colour for a factor whose colour is too close to a stain (never the stain's
+  colour). The legend shows the colours used. With auto off the colours are the user's, and a clash is only
+  written in the caption file.
+- Everything the user named is drawn, however crowded: any number of genes, every layer. Do not leave out or
+  reorder what was named; ask when a choice is the user's (which factors, which genes).
+- The figure holds the picture, its legend and a scale bar, and no caption text. The caption is a separate
+  Markdown file beside it: the layers bottom to top, the scale, and what could mislead (a colour that was changed
+  or that clashes, molecules without factor labels, the Catalog's ready-made factor picture used, a crowded layer).
+
+After drawing: open the figure, read the caption file, change one setting, draw again.
+
+| Seen in the figure or the caption | Change |
+|---|---|
+| the image is hidden under the factor map | name a few factors (`only=`), or lower the factor layer's `opacity=` |
+| the nuclei are faint | raise the image's `brightness=` |
+| a gene's dots run together | a smaller `size=`, or a smaller box |
+| the cell boundaries read as a mesh | a smaller box |
+| two colours are close (the caption says which) | set `colors=` or `color=` on that layer |
+| the caption says molecules carry no factor label | `source=ready` on the factor layer |
+
+Give the caption file's text with the figure when you show it; do not write the caption into the image.
+
 ## Report back
 
 - each image with its path and one line on what it shows;
 - the Dataset, the model, the region (the ROI file or the box) and the micrometres per pixel;
 - which factors or genes were drawn and in which colours, and whether the names are drafts;
 - the scale-bar length;
-- for a gene map with the grey background: that the grey is transcript density, not a stain.
+- for a gene map with the grey background: that the grey is transcript density, not a stain;
+- for several layers in one picture: the layers bottom to top and the notes of the caption file.
 
 To find or define the region first, use the skill `define-regions`; for the marker genes of the factors on the
 map, the skill `marker-dotplot`; to explore the region in CartoScope, the skill `cartoscope-bookmark`.

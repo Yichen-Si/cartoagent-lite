@@ -16,9 +16,9 @@ Where the program comes from (`find`, in this order):
 When none is there, `download` fetches the release's SHA256SUMS, picks the build it lists for this machine (system
 and CPU from `machine_key`, on Linux also the CPU tier and glibc; `pick_asset`), fetches it, checks it against
 SHA256SUMS, unpacks it into <work>/punkst/, runs it once and writes <work>/punkst/RELEASE.txt. A release that lists
-no build for this machine stops the script with one sentence (PunkstError). The release of today has Linux x86_64
-builds only; a release that gains macOS or Windows files (punkst-<version>-macos-arm64.tar.gz,
-punkst-<version>-windows-x86_64.zip) needs no change here.
+no build for this machine stops the script with one sentence (PunkstError). The release of today (v0.1.4) has
+builds for Linux x86_64 and for macOS (arm64 and x86_64); a release that gains Windows files
+(punkst-<version>-windows-x86_64.zip) needs no change here.
 
 ALLOW_DOWNLOAD: cartoagent sets it to False when it imports this module (cartoagent/lite.py), so no cartoagent
 command ever downloads punkst, also when it calls a function of this package.
@@ -47,14 +47,14 @@ import zipfile
 from pathlib import Path
 
 # The punkst release downloaded when no punkst is found: the web folder that holds its files.
-# INTERIM: punkst v0.1.3 rebuilt from a fork with the https fix (punkst reads SSL_CERT_FILE / CURL_CA_BUNDLE and
-# says why a remote read failed), until the punkst authors publish a release with that fix
-# (https://github.com/Yichen-Si/punkst/releases). Switching back is a change of this one line, and
-# $CARTOAGENT_LITE_PUNKST_RELEASE (RELEASE_ENV) overrides it without a code change. The version and the oldest
+# punkst v0.1.4 (https://github.com/Yichen-Si/punkst/releases) is the first release with the https fix (punkst reads
+# SSL_CERT_FILE / CURL_CA_BUNDLE and says why a remote read failed) and with macOS builds. A newer release is a
+# change of this one line, and $CARTOAGENT_LITE_PUNKST_RELEASE (RELEASE_ENV) overrides it without a code change.
+# The version and the oldest
 # glibc of each build come from the file names in the release's SHA256SUMS
 # (punkst-<version>-linux-<tier>-glibc<min>.tar.gz, as punkst's script/package_linux_release.sh names them), so
 # they need no setting of their own.
-RELEASE_URL = "https://github.com/hyunminkang/punkst/releases/download/v0.1.3-https1"
+RELEASE_URL = "https://github.com/Yichen-Si/punkst/releases/download/v0.1.4"
 RELEASE_ENV = "CARTOAGENT_LITE_PUNKST_RELEASE"
 SUMS = "SHA256SUMS"
 RELEASE_FILE = "RELEASE.txt"       # <work>/punkst/RELEASE.txt: which release, file and sha256 a download was
@@ -206,7 +206,7 @@ def release_url(env=None):
 
 
 def release_tag(url=None):
-    """The last part of the release folder (its tag, such as v0.1.3-https1), for messages."""
+    """The last part of the release folder (its tag, such as v0.1.4), for messages."""
     return (url or release_url()).rsplit("/", 1)[-1]
 
 
