@@ -119,6 +119,10 @@ that order. The six usual stacks:
 
 - A layer is an image by its name in the Catalog (`dapi`, `hne`, another stain), `factors:<model>`,
   `genes:<GENE1>+<GENE2>`, `cells` (cell boundaries) or `roi` (the outline of the ROI file).
+- Also: `hexagons:<model>` (the model's hexagons, each filled with the colour of its top factor; no punkst) and
+  `cells,fill=cluster` (cells filled with the colour of their cluster). Both take `only=` like the factor layer.
+- The view of a Bookmark (a Bookmark file or its settings file) can be drawn as one still picture: its layers,
+  colours, ROIs and area. The reference page gives the command.
 - An image keeps the colours of its tiles. A stain such as DAPI is see-through and may sit anywhere in the list.
   H&E is solid: it can only be the first layer.
 - To put a few factors in focus, name them in the factor layer (`only=<K>+<K>`): they keep their colours and all

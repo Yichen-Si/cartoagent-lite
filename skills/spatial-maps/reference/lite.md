@@ -99,15 +99,21 @@ python3 "$LITE/cartoagent_lite/overlay.py" --dataset s3://<bucket>/<path>/catalo
 | cell boundaries with transcripts | `--layer cells --layer genes:<GENE1>+<GENE2>` |
 | three layers | `--layer dapi --layer cells --layer genes:<GENE1>+<GENE2>` |
 | H&E with cell boundaries | `--layer hne --layer cells` |
+| DAPI with hexagons | `--layer dapi --layer hexagons:<model>` |
+| a few factors as hexagons, with cell boundaries | `--layer hexagons:<model>,only=<K>+<K> --layer cells` |
+| cells filled by cluster | `--layer cells,fill=cluster` |
+| cells filled by cluster, DAPI and transcripts | `--layer cells,fill=cluster --layer dapi --layer genes:<GENE1>+<GENE2>` |
 
 A layer is a word, then settings after commas (no spaces). Quote a layer that holds `#` or `&`.
 
 | Layer | What is drawn | Settings |
 |---|---|---|
-| an image name of the Catalog (`dapi`, `hne`, ...) | the image in the colours of its tiles; a stain is see-through, H&E is solid and must come first | `opacity=`, `brightness=`, `contrast=`, `hue=` (degrees) |
-| `factors:<model>` | the factors, drawn by punkst from the molecules | `only=<K>+<K>` (these keep their colours, all others get one muted colour), `colors=` (of the factors of `only=`, in order), `mute=`, `opacity=`, `pixel=` (µm of one factor pixel), `source=ready` (the Catalog's ready-made factor picture) |
+| an image name of the Catalog (`dapi`, `hne`, ...) | the image in the colours of its tiles; a stain is see-through, H&E is solid and must come first | `opacity=`, `brightness=`, `contrast=`, `hue=` (degrees), `variant=dark` or `light` (an image with two forms) |
+| `factors:<model>` | the factors, drawn by punkst from the molecules | `only=<K>+<K>` (these keep their colours, all others get one muted colour), `colors=` (of the factors of `only=`, in order), `mute=`, `opacity=`, `pixel=` (µm of one factor pixel), `source=ready` (the Catalog's ready-made factor picture), `hide=<K>+<K>` (not drawn) |
+| `hexagons:<model>` | the model's hexagons, each filled with the colour of its top factor; read in Python | `only=`, `colors=`, `mute=`, `opacity=`, `hide=` as for factors; `edge=on` or a colour draws a thin edge |
 | `genes:<GENE1>+<GENE2>` | one dot per pixel that holds the gene, drawn from punkst's picture of each gene; any number of genes | `colors=`, `size=` (µm across), `opacity=` |
 | `cells` | cell boundaries (`cells:<entry>` takes those of one entry of the Catalog) | `color=`, `width=` (pixels), `opacity=` |
+| `cells,fill=cluster` | each cell filled with the colour of its cluster (the Catalog's cluster of each cell and its colour table) | `fill=cluster`, `only=<K>+<K>` (cluster numbers; all others get one muted colour), `colors=`, `mute=`, `opacity=`, `outline=on` or a colour (the boundaries on top), `width=` |
 | `roi` | the outlines of the ROI file (`roi:<file>.geojson` of another file); added on top when an ROI file is given | `color=`, `width=`, `opacity=` |
 
 A colour is a name (`white`, `yellow`) or a hex code; several are joined by `+`.
@@ -119,10 +125,31 @@ A colour is a name (`white`, `yellow`) or a hex code; several are joined by `+`.
 - **Scale.** One pixel grid for the stack: the finest of 0.25, 0.5, 1, 2 ... µm per pixel that keeps the longer
   side at most 1600 pixels. punkst draws the factors at the Sample's own scale (1 µm for a typical Xenium Sample),
   and finer when the region is small. A pixel with molecules of two factors shows a mix of their colours.
-- **punkst** is needed only for `factors` and `genes`. Images, cell boundaries and `source=ready` are read in
+- **punkst** is needed only for `factors` and `genes`. Images, hexagons, cells and `source=ready` are read in
   Python, so a stack of those runs where punkst cannot be had.
 - Where the molecules of the box carry no factor label, the Catalog's ready-made factor picture is used and the
   caption file says so.
+
+**The view of a Bookmark.** `--from` takes a Bookmark file (the JSON that CartoScope downloads or that
+`bookmark_file.py write` makes) or a Bookmark settings file (YAML), and draws what CartoScope would show:
+
+```bash
+python3 "$LITE/cartoagent_lite/overlay.py" --from <name>.bookmark.json --name <name> --out-dir results/maps --work work
+```
+
+- The Dataset, the layers in CartoScope's order (bottom first, ROIs on top), their opacity, the factor names and
+  colours, hidden factors, gene colours and the ROIs come from the file. A factor layer in HEX mode is drawn as
+  hexagons, in a cell mode as filled cells or boundaries, otherwise by punkst from the molecules.
+- The area is the view. A Bookmark holds a centre and a zoom, not the size of the window, so `--width` and `--height` give it
+  (default 1600 by 1000 screen pixels). One screen pixel is 2π·6378137 / (512·2^zoom) µm. A settings file with a
+  fitted view is fitted to that window.
+- The picture has y up, as CartoScope shows it (other overlay pictures have y down).
+- `--layer` adds layers on top; `--box` draws another area with the same layers.
+- The caption file names the window that was taken and lists what the Bookmark holds and the picture does not
+  show: rotation, flip, a gene group, a layer that is switched off.
+- A wide view (more than 2 µm per screen pixel) uses the Catalog's ready-made factor picture and leaves gene
+  layers out, since their molecules would be read for the whole area; the caption file says so. A smaller
+  `--box` or `--layer genes:<gene>` draws the gene.
 
 Files written in `--out-dir`:
 
@@ -140,7 +167,7 @@ After drawing, open the figure, read the caption file, change one setting, and d
 
 These are the options of `maps.py`. `overlay.py` takes `--dataset`, `--roi`, `--box`, `--pad`, `--scale`,
 `--scalebar`, `--no-scalebar`, `--name`, `--out-dir`, `--work`, `--punkst` and `--catalog-dir` with the same
-meaning, and `--layer` and `--auto` (section 4).
+meaning, and `--layer`, `--auto`, `--from`, `--width` and `--height` (section 4).
 
 | Option | Default | Meaning |
 |---|---|---|

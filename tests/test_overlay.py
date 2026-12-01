@@ -4,7 +4,9 @@
 #   tests/pmtiles_toy.py; no network and no punkst.
 """cartoagent_lite.overlay: the layer texts and their stops, the auto rules (scale, factor pixel, brightness,
 opacity, line and dot styles, gene colours, a factor colour moved away from a stain), the pixel functions on small
-made-up arrays (over, stamp, enlarge, see_through, adjust, nearest_labels), and the script on the toy Catalog with a
+made-up arrays (over, stamp, enlarge, see_through, adjust, nearest_labels), hexagons filled with their top factor
+and cells filled with their cluster (no punkst), the view of a Bookmark settings file and of a Bookmark file
+(--from), and the script on the toy Catalog with a
 stand-in for punkst: an image with cell boundaries (no punkst at all), an image under factors and under named
 factors (the punkst argument lists and colour tables), genes, the ready-made factor picture, a solid picture, an
 ROI outline, auto off, the five files written, and the stops.
@@ -77,11 +79,19 @@ def catalog_folder():
     tiles.write_archive(os.path.join(d, "toyR-pixel-raster.pmtiles"), {(Z, TX, TY): png(ready)}, tile_type=2,
                         metadata={})
     cells = tiles.vector_tile([{"name": "cells", "features": [
-        {"id": i, "attrs": {"cell_id": f"c{i}", "topK": "1"},
+        {"id": i, "attrs": {"cell_id": f"c{i}", "topK": k},
          "rings": [[(u, v), (u + 600, v), (u + 600, v + 600), (u, v + 600)]]}
-        for i, (u, v) in enumerate([(700, 1000), (1500, 1000), (700, 1800)])]}])
+        for i, (u, v, k) in enumerate([(700, 1000, "1"), (1500, 1000, "1"), (700, 1800, "3")])]}])
     tiles.write_archive(os.path.join(d, "toy-boundaries.pmtiles"), {(Z, TX, TY): cells},
                         metadata={"vector_layers": [{"id": "cells", "fields": {"cell_id": "String", "topK": "String"}}]})
+    # two hexagons (squares here): top factor 1 in the west, top factor 2 in the east, stored as two pieces
+    hexes = tiles.vector_tile([{"name": "hex", "features": [
+        {"id": i, "attrs": {"lon": 30.0 + i, "lat": 100.0, "topK": k, "topP": 0.9, str(k): 0.9},
+         "rings": [[(u, 1000), (u + w, 1000), (u + w, 1600), (u, 1600)]]}
+        for i, u, w, k in [(1, 700, 600, 1), (2, 1500, 300, 2), (2, 1800, 300, 2)]]}])
+    tiles.write_archive(os.path.join(d, "toyR.pmtiles"), {(Z, TX, TY): hexes},
+                        metadata={"vector_layers": [{"id": "hex", "fields": {k: "Number" for k in
+                                                                              ("lon", "lat", "topK", "topP", "1", "2")}}]})
     return d
 
 
@@ -155,7 +165,7 @@ def check_layer_texts():
     raises(lambda: ov.parse_layer("factors"), "A factor layer names its model")
     raises(lambda: ov.parse_layer("genes:"), "A gene layer names its genes")
     raises(lambda: ov.parse_layer("dapi,size=2"), "'size=2' is not a setting of the layer 'dapi'; its settings are "
-           "opacity=, brightness=, contrast=, hue=.")
+           "opacity=, brightness=, contrast=, hue=, variant=.")
     raises(lambda: ov.parse_layer("cells,opacity=2"), "opacity=2 of a --layer must be a number from 0 to 1.")
     raises(lambda: ov.parse_layer("cells,color=nocolour"), "'nocolour' is not a colour")
     raises(lambda: ov.parse_layer("factors:m,only=a+b"), "must be factor numbers joined by +")
@@ -406,8 +416,162 @@ def check_regions_and_stops():
     assert r.returncode == 0 and "--layer" in r.stdout and "--auto" in r.stdout and "CARTOAGENT_PUNKST" in r.stdout
 
 
+# ---------------------------------------------------------------- 7. hexagons and filled cells: no punkst
+
+def check_hexagons_and_filled_cells():
+    out = os.path.join(TMP, "out4")
+    s = ov.parse_layer("hexagons:m,only=1+2,edge=on,hide=3")
+    assert s["kind"] == "hexagons" and s["set"] == {"only": [1, 2], "edge": "on", "hide": [3]}, s
+    s = ov.parse_layer("cells:seg,fill=cluster,only=3,outline=white")
+    assert s["what"] == "seg" and s["set"] == {"fill": "cluster", "only": [3], "outline": "#ffffff"}, s
+    raises(lambda: ov.parse_layer("hexagons"), "A hexagon layer names its model")
+    raises(lambda: ov.parse_layer("cells,only=3"), "only= of the layer cells needs fill=cluster.")
+    raises(lambda: ov.parse_layer("cells,fill=gene"), "fill= is cluster")
+    # the west hexagon is x 26.1..48.5, y 93.2..115.5 µm: rows 293..382, columns 24..114 of the picture
+    r = stack(out, "h", "hexagons:toyR")
+    assert r.returncode == 0, r.stderr
+    assert punkst_lines() == [], "hexagons are read in Python"
+    a = np.asarray(Image.open(files(out, "h")["png"]))
+    assert tuple(a[330, 60]) == (255, 255, 0) and tuple(a[330, 180]) == (0, 128, 255), (a[330, 60], a[330, 180])
+    assert tuple(a[330, 175]) == tuple(a[330, 200]) == (0, 128, 255), "both pieces of the east hexagon are filled"
+    assert tuple(a[100, 100]) == (0, 0, 0)
+    d = json.load(open(files(out, "h")["png.json"]))
+    assert d["layers"][0]["hexagons"] == 2 and d["layers"][0]["file"] == "toyR.pmtiles", d["layers"][0]
+    legend = [ln.split("\t")[3:] for ln in open(files(out, "h")["legend.tsv"]).read().splitlines()[1:]]
+    assert sorted(legend) == [["1", "1: TCell", "#ffff00"], ["2", "2: Vessel", "#0080ff"]], legend
+    assert "A hexagon shows its top factor only" in open(files(out, "h")["caption.md"], encoding="utf-8").read()
+    r = stack(out, "ho", "hexagons:toyR,only=1,mute=#303030,edge=red")
+    assert r.returncode == 0, r.stderr
+    a = np.asarray(Image.open(files(out, "ho")["png"]))
+    assert tuple(a[330, 60]) == (255, 255, 0) and tuple(a[330, 180]) == (48, 48, 48)
+    assert (a[300:370, 20:30] == (255, 0, 0)).all(axis=2).any(), "an edge in the colour given"
+    r = stack(out, "hh", "hexagons:toyR,hide=2")
+    a = np.asarray(Image.open(files(out, "hh")["png"]))
+    assert r.returncode == 0 and tuple(a[330, 180]) == (0, 0, 0) and tuple(a[330, 60]) == (255, 255, 0)
+    stops(stack(out, "x", "hexagons:toyR,only=9"), "Model toyR has no factor 9")
+    # cells filled by cluster: the first cell lies where the west hexagon does (cluster 1); the third (cluster 3)
+    # is x 26.1..48.5, y 63.3..85.7 µm: rows 173..263
+    r = stack(out, "c", "cells,fill=cluster")
+    assert r.returncode == 0, r.stderr
+    assert punkst_lines() == []
+    a = np.asarray(Image.open(files(out, "c")["png"]))
+    assert tuple(a[330, 60]) == (255, 255, 0) and tuple(a[220, 60]) == (255, 0, 255) and tuple(a[100, 300]) == (0, 0, 0)
+    legend = [ln.split("\t")[3:] for ln in open(files(out, "c")["legend.tsv"]).read().splitlines()[1:]]
+    assert legend == [["1", "1: TCell (2)", "#ffff00"], ["3", "3: BCell (1)", "#ff00ff"]], legend
+    r = stack(out, "co", "cells,fill=cluster,only=3,mute=#303030,outline=white")
+    assert r.returncode == 0, r.stderr
+    a = np.asarray(Image.open(files(out, "co")["png"]))
+    assert tuple(a[330, 60]) == (48, 48, 48) and tuple(a[220, 60]) == (255, 0, 255)
+    assert a[300:370, 24].min() > 200, "the boundary on top, white"
+    d = json.load(open(files(out, "co")["png.json"]))
+    assert d["layers"][0]["fill"] == "cluster" and d["layers"][0]["outline"] == "#ffffff"
+    assert "all other clusters" in open(files(out, "co")["legend.tsv"]).read()
+    stops(stack(out, "x", "cells,fill=cluster,only=9"), "The cells of toyR have no cluster 9")
+
+
+# ---------------------------------------------------------------- 8. the view of a Bookmark
+
+def check_bookmark_view():
+    from cartoagent_lite import bookmark_file as bf
+    out = os.path.join(TMP, "out5")
+    bdir = os.path.join(TMP, "bookmark")
+    os.makedirs(bdir)
+    with open(os.path.join(bdir, "roi.geojson"), "w") as fh:
+        json.dump({"type": "FeatureCollection", "features": [
+            {"type": "Feature", "properties": {"title": "patch", "color": "#00ff00"},
+             "geometry": {"type": "Polygon", "coordinates": [[[40, 40], [100, 40], [100, 100], [40, 100], [40, 40]]]}}]},
+            fh)
+    with open(os.path.join(bdir, "colors.tsv"), "w") as fh:
+        fh.write("K\thex\n1\t#00ff00\n")
+    with open(os.path.join(bdir, "names.tsv"), "w") as fh:
+        fh.write("K\tname\n1\tT cells\n")
+    settings = os.path.join(bdir, "toy.bookmark.yaml")
+    with open(settings, "w") as fh:
+        fh.write(f"title: toy view\ndataset: {toy.ADDR}\nlayers:\n  - kind: background\n    id: dapi\n"
+                 "  - kind: factor\n    id: toyR\n    mode: hex\n    colors: colors.tsv\n    names: names.tsv\n"
+                 "rois:\n  - file: roi.geojson\n    color: \"#FF0000\"\n"
+                 "view:\n  box: [20, 20, 120, 120]\n  canvas: [400, 400]\n  margin: 0\n")
+    assert abs(ov.screen_pixel_um(0) - 2 * np.pi * 6378137 / 512) < 1e-6 and ov.window_of(800, 600) == (800, 600) and ov.window_of() is None and ov.window_of(800) == (800, 1000)
+    raises(lambda: ov.window_of(1, 600), "must each be at least 2 screen pixels")
+    wide = lambda: {"specs": [ov.parse_layer("dapi"), dict(ov.parse_layer("genes:G1a"), wide_view="left out")],   # noqa: E731
+                    "regions": [], "notes": [], "area_um": [0, 0, 9, 9], "area_from": "view"}
+    v = wide()
+    assert len(ov.apply_view(v, [], [], None)[0]) == 1 and v["notes"] == ["left out"], "a gene of a wide view"
+    v = wide()
+    assert len(ov.apply_view(v, [], [], (0, 0, 5, 5))[0]) == 2 and v["notes"] == [], "drawn when a --box is given"
+    base = ["--catalog-dir", CATALOG, "--out-dir", out, "--work", os.path.join(TMP, "work"), "--punkst", PUNKST]
+    open(LOG, "w").close()
+    r = run(base + ["--from", settings, "--name", "s"])
+    assert r.returncode == 0, r.stderr
+    assert punkst_lines() == [], "a background, hexagons and ROIs need no punkst"
+    f = files(out, "s")
+    d = json.load(open(f["png.json"]))
+    assert d["stack"] == ["dapi,opacity=0.8", "hexagons:toyR,opacity=0.8", "roi"], d["stack"]
+    assert d["bookmark"]["window_px"] == [400, 400] and d["bookmark"]["form"] == "Bookmark settings file"
+    assert abs(d["bookmark"]["um_per_screen_px"] - 0.25) < 1e-5 and d["um_per_px"] == 0.25
+    assert all(abs(u - v) < 0.3 for u, v in zip(d["bounds"], [20, 20, 120, 120])), d["bounds"]
+    o = d["orient"]
+    assert o["flip_y"] is True and o["axes"] == {"right": "+x", "down": "-y"}, "y up, as CartoScope shows it"
+    a = np.asarray(Image.open(f["png"])).astype(int)
+
+    def at(x, y):
+        (m0, m1) = o["um_to_px"]
+        return a[int(m1[1] * y + m1[2]), int(m0[0] * x + m0[2])]
+    under = [0.8 * c for c in BLUE]                               # the nucleus at opacity 0.8 over black
+    want = [0.8 * c + 0.2 * u for c, u in zip((0, 255, 0), under)]
+    assert all(abs(g - w) <= 1.5 for g, w in zip(at(35, 104), want)), (at(35, 104), want)   # the colour given
+    assert all(abs(g - w) <= 1.5 for g, w in zip(at(110, 110), (0, 0, 0)))
+    assert tuple(at(70, 40.2)) == (255, 0, 0) or tuple(at(70, 39.9)) == (255, 0, 0), "the ROI in the colour given"
+    assert a[:a.shape[0] // 2].sum() > a[a.shape[0] // 2:].sum(), "the nucleus (y 81..141) is in the upper half"
+    legend = open(f["legend.tsv"]).read()
+    assert "1: T cells\t#00ff00" in legend and "patch\t#ff0000" in legend.lower(), legend
+    cap = open(f["caption.md"], encoding="utf-8").read()
+    assert "# toy view (the view of a Bookmark)" in cap and "Drawn from the Bookmark settings file toy.bookmark.yaml" in cap
+    assert "2π·6378137 / (512·2^zoom)" in cap and "a window of 400 x 400 pixels was taken (the canvas of the "\
+        "settings file)" in cap, cap
+    assert "y runs up the picture, as CartoScope shows it." in cap
+    assert "- Nothing: every layer and ROI the Bookmark shows was drawn." in cap, cap
+    # the Bookmark file written from the same settings, then changed as CartoScope could have saved it: a rotation,
+    # a hidden factor, a gene group and a layer switched off
+    addr = bf.parse_address(toy.ADDR)
+    book = os.path.join(bdir, "toy.bookmark.json")
+    bf.write(settings, book, fetcher=bf.folder_fetcher(CATALOG, addr.https_folder))
+    bm = json.load(open(book))
+    for asset in bm["assets"]:
+        if asset["assetType"] == "factor":
+            asset["options"]["factorToggleStates"][2] = False
+        if asset["assetType"] == "orientation":
+            asset["options"]["bearing"] = 90
+    bm["assets"].insert(2, {"title": "pair", "assetType": "gene", "options": {"G1a": 1, "G1b": 1},
+                            "toggledOptions": {"G1a": True, "G1b": True}, "assetUrls": {},
+                            "styles": {"color": "#FF00FF", "radius": 2.2, "opacity": 0.8, "visibility": True}})
+    bm["assets"].insert(3, {"title": "G3a", "assetType": "gene", "options": {"G3a": 1}, "toggledOptions": {"G3a": True},
+                            "assetUrls": {}, "styles": {"color": "#FF00FF", "radius": 2.2, "opacity": 0.8,
+                                                        "visibility": False}})
+    with open(book, "w") as fh:
+        json.dump(bm, fh)
+    r = run(base + ["--from", book, "--width", "400", "--height", "400", "--layer", "cells", "--name", "j"])
+    assert r.returncode == 0, r.stderr
+    f = files(out, "j")
+    d = json.load(open(f["png.json"]))
+    assert d["stack"] == ["dapi,opacity=0.8", "hexagons:toyR,opacity=0.8,hide=2", "roi", "cells"], d["stack"]
+    assert d["bookmark"]["form"] == "Bookmark file" and d["layers"][1]["hidden"] == [2]
+    cap = open(f["caption.md"], encoding="utf-8").read()
+    assert "a window of 400 x 400 pixels was taken (given)" in cap and "Not drawn as the Bookmark has it:" in cap
+    assert "rotation; the picture is drawn without it" in cap and "'pair' is a gene group (G1a, G1b)" in cap, cap
+    assert "'G3a' is switched off in the Bookmark and is not drawn." in cap and "Hidden and not drawn: factor 2." in cap
+    # --box gives another area; the default window is said
+    r = run(base + ["--from", book, "--box", "20,20,70,70", "--name", "b"])
+    assert r.returncode == 0, r.stderr
+    d = json.load(open(files(out, "b")["png.json"]))
+    assert d["bounds"] == [20.0, 20.0, 70.0, 70.0] and d["bookmark"]["window_px"] == [1600, 1000]
+    assert "The area is the --box that was given" in open(files(out, "b")["caption.md"], encoding="utf-8").read()
+    stops(run(base + ["--from", os.path.join(bdir, "none.json")]), "was not found")
+    stops(run(["--layer", "dapi", "--box", BOX]), "Give the Dataset: --dataset ADDRESS, or a Bookmark with --from.")
+
+
 CHECKS = [check_layer_texts, check_auto_rules, check_pixels, check_image_and_cells, check_factors_and_genes,
-          check_regions_and_stops]
+          check_regions_and_stops, check_hexagons_and_filled_cells, check_bookmark_view]
 
 
 def main():

@@ -6,13 +6,18 @@
 
     python3 cartoagent_lite/overlay.py --dataset s3://bucket/path/catalog.yaml (--box X0,Y0,X1,Y1 | --roi FILE.geojson)
         --layer LAYER [--layer LAYER ...] [--auto on|off] [--name N] [--out-dir DIR] [--work DIR]
+    python3 cartoagent_lite/overlay.py --from BOOKMARK [--width PX] [--height PX] [--box ...] [--layer LAYER ...]
 
 --layer is given once per layer, the bottom layer first. A layer is a word, then settings after commas:
 
-    dapi | hne | any image name of the Catalog      [,opacity=0..1,brightness=X,contrast=X,hue=DEGREES]
-    factors:MODEL    [,only=13+17,colors=red+#00ff00,mute=COLOR,opacity=0..1,pixel=UM,source=punkst|ready]
+    dapi | hne | any image name of the Catalog      [,opacity=0..1,brightness=X,contrast=X,hue=DEGREES,variant=dark|light]
+    factors:MODEL    [,only=13+17,colors=red+#00ff00,mute=COLOR,opacity=0..1,pixel=UM,source=punkst|ready,hide=5+6]
+    hexagons:MODEL   [,only=13+17,colors=...,mute=COLOR,opacity=0..1,edge=COLOR|on,hide=5+6]   the model's hexagons,
+                     each filled with the colour of its top factor (read in Python, no punkst)
     genes:PTPRC+CD3E [,colors=yellow+magenta,size=UM,opacity=0..1]
     cells            [,color=COLOR,width=PX,opacity=0..1]      cell boundaries (cells:ID takes those of one entry)
+    cells,fill=cluster [,only=3+5,colors=...,mute=COLOR,outline=COLOR|on,width=PX,opacity=0..1]   cells filled with
+                     the colour of their cluster; outline= adds the boundaries on top
     roi              [,color=COLOR,width=PX,opacity=0..1]      the outlines of --roi (roi:FILE.geojson: of that file)
 
 Who draws what. An image is read from its tiles in the colours they hold; an image whose tiles carry transparency
@@ -27,13 +32,23 @@ gene colours, and another colour for a factor whose colour is too close to a sta
 stay as the Catalog or the user gives them, and a clash is only said in the caption file. Everything that was
 named is drawn, however crowded; the caption file says when a layer is crowded.
 
+--from FILE draws the view of a Bookmark: FILE is a Bookmark file (the JSON CartoScope downloads, or the one
+bookmark_file.py writes) or a Bookmark settings file (YAML). The Dataset, the layers in CartoScope's order (bottom
+first, ROIs on top), their colours, names, opacity and hidden factors, and the ROIs come from the file. The area is
+the view: its centre and zoom, and a window of --width by --height pixels (default 1600 by 1000; a Bookmark does not hold the
+window size). CartoScope draws 1 µm as 1 m of Web Mercator on 512 px tiles, so one screen pixel is
+2π·6378137 / (512·2^zoom) µm. The picture has y up, as CartoScope shows it. --layer adds layers on top, --box
+gives another area. What the Bookmark holds and the picture cannot show (rotation, flip, a gene group) is listed
+in the caption file.
+
 Results in --out-dir: <name>.overlay.png (the stack, one pixel per grid cell, no marks), <png>.json (where it sits
 and every chosen value), <name>.overlay.figure.png (the picture with its legend and a scale bar; no caption text),
 <name>.overlay.legend.tsv and <name>.overlay.caption.md (what is shown bottom to top, the scale, and what could
 mislead). Working files go to --work. Exit 0 done; 2 wrong usage or a stop (one sentence after `error: `).
 
 In Python: `specs = [parse_layer(t) for t in texts]`, `result = draw(Source(catalog, work), frame, specs)`,
-`write(result, frame, out_dir, stem)`. cartoagent's `draw overlay` calls these.
+`write(result, frame, out_dir, stem)`; for a Bookmark, `read_bookmark`, `apply_view`, `view_scale` and `as_view`.
+cartoagent's `draw overlay` calls these.
 """
 
 from __future__ import annotations
@@ -64,12 +79,13 @@ except ImportError as _e:      # numpy, pandas or matplotlib is missing: maps sa
 import numpy as np  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402  (Pillow comes with matplotlib)
 
-KINDS = ("factors", "genes", "cells", "roi")
+KINDS = ("factors", "hexagons", "genes", "cells", "roi")
 SETTINGS = {
-    "image": ("opacity", "brightness", "contrast", "hue"),
-    "factors": ("only", "colors", "mute", "opacity", "pixel", "source"),
+    "image": ("opacity", "brightness", "contrast", "hue", "variant"),
+    "factors": ("only", "colors", "mute", "opacity", "pixel", "source", "hide"),
+    "hexagons": ("only", "colors", "mute", "opacity", "edge", "hide"),
     "genes": ("colors", "size", "opacity"),
-    "cells": ("color", "width", "opacity"),
+    "cells": ("color", "width", "opacity", "fill", "only", "colors", "mute", "outline"),
     "roi": ("color", "width", "opacity"),
 }
 IMAGE_ALIASES = {"h&e": "hne", "he": "hne", "h_e": "hne"}
@@ -82,6 +98,10 @@ MUTE = "#707070"            # the one colour of the factors that were not named
 FIXED_OPACITY = 0.8         # --auto off: every layer above the bottom one
 READY_FLOOR = 30            # a pixel of the ready-made factor picture darker than this (0..255) holds no factor
 LEGEND_ROWS = 14            # rows of one layer on the figure (the legend table holds every row)
+UNLABELLED = "#4d4d4d"      # a cell with no cluster (the colour cartoagent's `draw cells` gives it)
+WINDOW = (1600, 1000)       # the CartoScope window taken for --from, in screen pixels (a Bookmark does not hold it)
+READY_ABOVE = 2.0           # --from: a RASTER factor layer of a view coarser than this (µm per screen pixel) is
+                            # drawn from the Catalog's ready-made picture, not from the molecules
 # gene colours: bright ones over a dark picture (no blue or cyan first: stains are blue), darker ones over H&E
 GENES_DARK = ["#ffff00", "#ff00ff", "#00ff00", "#ff7f00", "#ffffff", "#ff3030", "#00ffff", "#b0ff00", "#ff9ecf",
               "#9d7bff", "#ffd27f", "#7fffd4"]
@@ -273,6 +293,8 @@ def parse_layer(text):
         spec["what"] = IMAGE_ALIASES.get(head.lower(), head)
     elif kind == "factors" and not spec["what"]:
         raise OverlayError("A factor layer names its model: --layer factors:MODEL.")
+    elif kind == "hexagons" and not spec["what"]:
+        raise OverlayError("A hexagon layer names its model: --layer hexagons:MODEL.")
     elif kind == "genes":
         spec["what"] = list(dict.fromkeys(g.strip() for g in what.split("+") if g.strip()))
         if not spec["what"]:
@@ -291,17 +313,28 @@ def parse_layer(text):
             v = _number(k, v)
         elif k in ("color", "mute"):
             v = colour(v)
+        elif k in ("edge", "outline"):
+            v = v.lower() if v.lower() in ("on", "off") else colour(v)
+        elif k == "fill" and v != "cluster":
+            raise OverlayError("fill= is cluster: each cell filled with the colour of its cluster.")
+        elif k == "variant" and v not in ("dark", "light"):
+            raise OverlayError("variant= is dark or light.")
         elif k == "colors":
             v = [colour(c) for c in v.split("+") if c.strip()]
-        elif k == "only":
+        elif k in ("only", "hide"):
             try:
                 v = list(dict.fromkeys(int(t) for t in v.split("+") if t.strip()))
             except ValueError:
-                raise OverlayError(f"only={v} must be factor numbers joined by +, for example only=5+12.") from None
+                raise OverlayError(f"{k}={v} must be {'cluster' if kind == 'cells' else 'factor'} numbers joined "
+                                   f"by +, for example {k}=5+12.") from None
         elif k == "source" and v not in ("punkst", "ready"):
             raise OverlayError("source= is punkst (drawn from the molecules) or ready (the Catalog's ready-made "
                                "factor picture).")
         spec["set"][k] = v
+    if kind == "cells" and "fill" not in spec["set"]:
+        for k in ("only", "colors", "mute", "outline"):
+            if k in spec["set"]:
+                raise OverlayError(f"{k}= of the layer cells needs fill=cluster.")
     return spec
 
 
@@ -458,7 +491,11 @@ def read_image(src, frame, spec, first, auto):
         raise OverlayError(f"This Dataset has no image '{spec['what']}'; its images are: "
                            f"{', '.join(map(str, maps)) or 'none'}.")
     value = maps[name]
-    if isinstance(value, dict):          # a background with a dark and a light form
+    if isinstance(value, dict) and spec["set"].get("variant"):
+        if not value.get(spec["set"]["variant"]):
+            raise OverlayError(f"The image {name} has no {spec['set']['variant']} form.")
+        value = value[spec["set"]["variant"]]
+    elif isinstance(value, dict):        # a background with a dark and a light form
         value = value.get(value.get("default")) or next((v for k, v in value.items() if k != "default"), None)
     try:
         arr, facts = P.image(src.archive(value), frame.bounds, frame.scale)
@@ -509,6 +546,155 @@ def _ready_factors(src, frame, entry, model):
     return arr[..., :3], facts
 
 
+def _given(spec, names, colours):
+    """(names, colours, colours were given): what a Bookmark gives for a layer (spec["given"]) laid over the
+    Catalog's. Colours that were given are drawn as given: auto mode does not move them."""
+    g = spec.get("given") or {}
+    return {**names, **g.get("names", {})}, {**colours, **g.get("colours", {})}, bool(g.get("colours"))
+
+
+def _colours_in_view(colours, names, only, st, counts, state, auto, notes, what="factor", keep=False):
+    """The colours a factor (or cluster) layer is drawn in. A clash with a stain is fixed (auto) or said (auto off,
+    or colours kept as given). Returns (the keys checked, label(k), {k: colour used}, [changes], the muted
+    colour, {k: colour drawn}): with only=, every other key is drawn in the muted colour."""
+    total = max(sum(counts.values()), 1)
+    check = list(only) if only is not None else [k for k in sorted(counts) if counts[k] / total >= PRESENT]
+    label = lambda k: f"{what} {k}" + (f" ({names[k]})" if names.get(k) else "")   # noqa: E731
+    used, changed = dict(colours), []
+    if auto and not keep:
+        used, changes = fix_clashes(colours, check, state["stains"])
+        for k, old, new, against in changes:
+            if new != old:
+                changed.append({what: k, "catalog": old, "drawn": new, "close_to": against})
+                notes.append(f"{label(k)[0].upper()}{label(k)[1:]} is drawn in {new} instead of {old}, which is "
+                             f"close to the colour of {against}; the legend shows the colour used.")
+            else:
+                notes.append(f"The colour of {label(k)} ({old}) is close to the colour of {against} and no change "
+                             "of hue separates them; colors= sets another.")
+    else:
+        for k, against, d in clashes({k: colours[k] for k in check if k in colours}, state["stains"]):
+            notes.append(f"Warning: the colour of {label(k)} ({colours[k]}) is close to the colour of {against} "
+                         "and can be mistaken for it; colors= sets another.")
+    mute = st.get("mute", MUTE)
+    table = used if only is None else {k: (used[k] if k in only else mute) for k in used}
+    return check, label, used, changed, mute, table
+
+
+def _fill_ids(frame, shapes):
+    """An int32 picture of the frame: each pixel holds 1 + the number of the last shape that covers it, 0 where
+    there is none. shapes: [(number, ring in µm)]."""
+    im = Image.new("I", frame.size, 0)
+    d = ImageDraw.Draw(im)
+    for n, ring in shapes:
+        x, y = frame.to_px(*np.asarray(ring, dtype=float).T)
+        if len(x) >= 3:
+            d.polygon(list(zip(x.tolist(), y.tolist())), fill=int(n) + 1, outline=int(n) + 1)   # no hairline gaps
+    return np.asarray(im).astype(np.int32)
+
+
+def _layer_opacity(st, state, auto, alpha, named, muted=None):
+    """(alpha, opacity to lay the layer with, opacity chosen, its words, how much the muted pixels keep) of a filled
+    layer: as the factor layer, see-through over an image where the image shows something."""
+    under = state["under_kind"]
+    op = st["opacity"] if "opacity" in st else (auto_opacity("factors", under, named) if auto
+                                                else (FIXED_OPACITY if state["below"] else 1.0))
+    if auto and "opacity" not in st and under is not None:
+        alpha = see_through(alpha, op, state["weight"])
+        ratio = 1.0
+        if muted is not None:
+            ratio = 0.3
+            alpha = np.where(muted, alpha * ratio, alpha)
+        return alpha, 1.0, op, f"opacity {op:g} where the image shows something, solid elsewhere", ratio
+    return alpha, op, op, f"opacity {op:g}", 1.0
+
+
+def hexagons_layer(src, frame, spec, state, auto):
+    """The hexagons of a factor model, each filled with the colour of its top factor. Read in Python: no punkst."""
+    from cartoagent_lite import datasets as DS
+    from cartoagent_lite import pmtiles_read as P
+    from cartoagent_lite import regions as R
+    st, model = spec["set"], spec["what"]
+    try:
+        entry = src.catalog.factor(model)
+    except Exception as e:      # noqa: BLE001 - the Catalog's own sentence (it lists the models it has)
+        raise OverlayError(str(e)) from None
+    key, value = DS.hexagon_file(entry)
+    if value is None:
+        raise OverlayError(DS.hexagon_stop(entry, model) or f"The Catalog lists no hexagon file for model {model}.")
+    names, nkey, colours = R.names_colours(src.catalog, model)
+    colours = {int(k): M.rgb_to_hex(M.hex_to_rgb(v)) for k, v in colours.items()}
+    if not colours:
+        raise OverlayError(f"Model {model} publishes no colour table, so its hexagons cannot be drawn.")
+    names, colours, keep = _given(spec, names, colours)
+    only = st.get("only")
+    if only is not None:
+        bad = [k for k in only if k not in colours]
+        if bad:
+            raise OverlayError(f"Model {model} has no factor {bad[0]}; its factors are {min(colours)} to "
+                               f"{max(colours)}.")
+        for k, c in zip(only, st.get("colors", [])):
+            colours[k] = c
+    try:
+        hx = P.hexagons(src.archive(value), frame.bounds, pieces=True)
+    except P.TilesError as e:
+        raise OverlayError(str(e)) from None
+    notes = []
+    ids = _fill_ids(frame, hx["pieces"])
+    top = np.where(ids > 0, np.append(hx["topK"], -1)[ids - 1], -1)
+    top[~np.isin(top, list(colours))] = -1
+    ks, cnt = np.unique(top[top >= 0], return_counts=True)
+    counts = {int(a): int(b) for a, b in zip(ks, cnt)}
+    n_hex = len(np.unique(ids[ids > 0]))
+    check, label, used, changed, mute, table = _colours_in_view(colours, names, only, st, counts, state, auto, notes,
+                                                                keep=keep)
+    hide = [k for k in st.get("hide", []) if k in table]
+    tab = np.zeros((max(table) + 2, 3), dtype=np.float32)
+    for k, v in table.items():
+        tab[k] = rgb01(v)
+    rgb = tab[top]
+    alpha = ((top >= 0) & ~np.isin(top, hide)).astype(np.float32)
+    muted = (alpha > 0) & ~np.isin(top, only) if only is not None else None
+    alpha, op, op_chosen, op_words, mute_ratio = _layer_opacity(st, state, auto, alpha, only is not None, muted)
+    edge = st.get("edge", "off")
+    if edge != "off":
+        edge = "#000000" if edge == "on" else edge
+        line = np.zeros(ids.shape, bool)
+        line[:, :-1] |= ids[:, :-1] != ids[:, 1:]
+        line[:-1, :] |= ids[:-1, :] != ids[1:, :]
+        rgb[line], alpha[line] = rgb01(edge), 1.0
+    if not n_hex:
+        notes.append(f"No hexagon of {model} lies in this box.")
+    else:
+        notes.append("A hexagon shows its top factor only; the other factors in it are not shown.")
+    if hide:
+        notes.append(f"Hidden and not drawn: factor{'s' if len(hide) != 1 else ''} {', '.join(map(str, hide))}.")
+    shown = [k for k in (list(only) if only is not None else sorted(counts, key=lambda k: (-counts[k], k)))
+             if k not in hide]
+    legend = [_legend(spec, "swatch", (f"{k}: {names[k]}" if names.get(k) else str(k)), used[k], key=k) for k in shown]
+    if only is not None:
+        legend.append(_legend(spec, "swatch", "all other factors", mute))
+        notes.append("Grey is every factor that was not named, not one factor.")
+        for k in only:
+            if not counts.get(k):
+                notes.append(f"{label(k)[0].upper()}{label(k)[1:]} is the top factor of no hexagon in this box.")
+    elif len(shown) > LEGEND_ROWS:
+        notes.append(f"{len(shown)} factors are in view; naming a few with only= turns the others grey.")
+    if nkey == "alias_ai":
+        notes.append(f"The factor names of {model} are draft names (written by an AI, not reviewed).")
+    chosen = {"model": model, "source": f"the Catalog's hexagon file ({key})", "file": str(value), "hexagons": n_hex,
+              "opacity": op_chosen, "only": only, "mute": mute if only is not None else None,
+              "mute_opacity": mute_ratio, "hidden": hide, "edge": None if edge == "off" else edge,
+              "colours_changed": changed,
+              "colours": {str(k): used[k] for k in (only if only is not None else sorted(counts))}}
+    words = (f"{n_hex:,} hexagons of {model}, each filled with the colour of its top factor; "
+             + (f"factors {', '.join(map(str, only))} in colour and all others in one grey ({mute})"
+                if only is not None else "every factor in its colour")
+             + (f"; edges in {edge}" if edge != "off" else "") + f"; {op_words}")
+    state["taken"] += [used[k] for k in check if k in used]
+    return {"rgba": np.dstack([rgb, alpha]).astype(np.float32), "opacity": op, "chosen": chosen, "words": words,
+            "notes": notes, "legend": legend}
+
+
 def factors_layer(src, frame, spec, state, auto):
     from cartoagent_lite import regions as R
     from cartoagent_lite.tables import read_header
@@ -522,6 +708,7 @@ def factors_layer(src, frame, spec, state, auto):
     colours = {int(k): M.rgb_to_hex(M.hex_to_rgb(v)) for k, v in colours.items()}
     if not colours:
         raise OverlayError(f"Model {model} publishes no colour table, so its factors cannot be drawn.")
+    names, colours, keep = _given(spec, names, colours)
     only = st.get("only")
     if only is not None:
         bad = [k for k in only if k not in colours]
@@ -563,27 +750,12 @@ def factors_layer(src, frame, spec, state, auto):
         labels = nearest_labels(ready, colours)
         ks, cnt = np.unique(labels[labels >= 0], return_counts=True)
         counts = {int(a): int(b) for a, b in zip(ks, cnt)}
-    total = max(sum(counts.values()), 1)
-    # colours: a clash with a stain is fixed (auto) or said (auto off)
-    check = list(only) if only is not None else [k for k in sorted(counts) if counts[k] / total >= PRESENT]
-    label = lambda k: f"factor {k}" + (f" ({names[k]})" if names.get(k) else "")   # noqa: E731
-    used, changed = dict(colours), []
-    if auto:
-        used, changes = fix_clashes(colours, check, state["stains"])
-        for k, old, new, against in changes:
-            if new != old:
-                changed.append({"factor": k, "catalog": old, "drawn": new, "close_to": against})
-                notes.append(f"{label(k)[0].upper()}{label(k)[1:]} is drawn in {new} instead of {old}, which is "
-                             f"close to the colour of {against}; the legend shows the colour used.")
-            else:
-                notes.append(f"The colour of {label(k)} ({old}) is close to the colour of {against} and no change "
-                             "of hue separates them; colors= sets another.")
-    else:
-        for k, against, d in clashes({k: colours[k] for k in check}, state["stains"]):
-            notes.append(f"Warning: the colour of {label(k)} ({colours[k]}) is close to the colour of {against} "
-                         "and can be mistaken for it; colors= sets another.")
-    mute = st.get("mute", MUTE)
-    table = used if only is None else {k: (used[k] if k in only else mute) for k in used}
+    check, label, used, changed, mute, table = _colours_in_view(colours, names, only, st, counts, state, auto, notes,
+                                                                keep=keep)
+    hide = [k for k in st.get("hide", []) if k in table]
+    if hide:                              # a hidden factor is drawn in black, which is no colour here
+        table = {**table, **{k: "#000000" for k in hide}}
+        notes.append(f"Hidden and not drawn: factor{'s' if len(hide) != 1 else ''} {', '.join(map(str, hide))}.")
     # the pixels
     if source == "punkst":
         span = max(frame.xmax - frame.xmin, frame.ymax - frame.ymin)
@@ -622,8 +794,8 @@ def factors_layer(src, frame, spec, state, auto):
         tab = np.zeros((max(table) + 2, 3), dtype=np.float32)
         for k, v in table.items():
             tab[k] = rgb01(v)
-        rgb = tab[labels] if (only is not None or changed) else ready.astype(np.float32) / 255
-        alpha = (labels >= 0).astype(np.float32)
+        rgb = tab[labels] if (only is not None or changed or keep or hide) else ready.astype(np.float32) / 255
+        alpha = ((labels >= 0) & ~np.isin(labels, hide)).astype(np.float32)
         chosen.update(source="the Catalog's ready-made factor picture", why=why or "source=ready")
         how = "the Catalog's ready-made factor picture"
     # opacity
@@ -644,6 +816,8 @@ def factors_layer(src, frame, spec, state, auto):
                   colours={str(k): used[k] for k in (only if only is not None else sorted(counts))})
     # legend and words
     shown = list(only) if only is not None else sorted(counts, key=lambda k: (-counts[k], k))
+    if hide:
+        shown = [k for k in shown if k not in hide]
     legend = [_legend(spec, "swatch", (f"{k}: {names[k]}" if names.get(k) else str(k)), used[k], key=k) for k in shown]
     if only is not None:
         legend.append(_legend(spec, "swatch", "all other factors", mute))
@@ -784,9 +958,106 @@ def _line_layer(frame, groups, width, op):
     return np.dstack([rgb, alpha]).astype(np.float32)
 
 
+def cells_filled(src, frame, spec, state, auto):
+    """Cells filled with the colour of their cluster (the attribute topK of the boundaries, the colour table of the
+    Catalog entry that names them), the boundaries on top with outline=."""
+    from cartoagent_lite import pmtiles_read as P
+    from cartoagent_lite import regions as R
+    st = spec["set"]
+    value, owner = cell_source(src.catalog, spec["what"] or None)
+    try:
+        found = list(P.cells(src.archive(value), frame.bounds))
+    except P.TilesError as e:
+        raise OverlayError(str(e)) from None
+
+    def cluster(c):
+        try:
+            return int(float(c["attrs"].get("topK")))
+        except (TypeError, ValueError):
+            return -1
+    ks = np.array([cluster(c) for c in found], dtype=np.int32)
+    if len(found) and (ks < 0).all():
+        raise OverlayError(f"The cell boundaries of {owner} carry no cluster (an attribute topK), so fill=cluster "
+                           "cannot be drawn.")
+    names, nkey, colours = R.names_colours(src.catalog, owner)
+    colours = {int(k): M.rgb_to_hex(M.hex_to_rgb(v)) for k, v in colours.items()}
+    if not colours:
+        raise OverlayError(f"The Catalog gives no colour table for the clusters of {owner}, so fill=cluster cannot "
+                           "be drawn.")
+    names, colours, keep = _given(spec, names, colours)
+    only = st.get("only")
+    if only is not None:
+        bad = [k for k in only if k not in colours]
+        if bad:
+            raise OverlayError(f"The cells of {owner} have no cluster {bad[0]}; their clusters are {min(colours)} "
+                               f"to {max(colours)}.")
+        for k, c in zip(only, st.get("colors", [])):
+            colours[k] = c
+    ks[~np.isin(ks, list(colours))] = -1
+    counts = {int(a): int(b) for a, b in zip(*np.unique(ks[ks >= 0], return_counts=True))}
+    notes = []
+    check, label, used, changed, mute, table = _colours_in_view(colours, names, only, st, counts, state, auto, notes,
+                                                                what="cluster", keep=keep)
+    rings = [c["rings"][0] for c in found]
+    ids = _fill_ids(frame, enumerate(rings))
+    k_px = np.where(ids > 0, np.append(ks, -2)[ids - 1], -2)        # -2 no cell, -1 a cell with no cluster
+    tab = np.zeros((max(table) + 3, 3), dtype=np.float32)
+    tab[1] = rgb01(UNLABELLED)
+    for k, v in table.items():
+        tab[k + 2] = rgb01(v)
+    rgb = tab[k_px + 2]
+    alpha = (k_px >= -1).astype(np.float32)
+    muted = (k_px >= -1) & ~np.isin(k_px, only) if only is not None else None
+    alpha, op, op_chosen, op_words, mute_ratio = _layer_opacity(st, state, auto, alpha, only is not None, muted)
+    outline = st.get("outline", st.get("color", "off"))
+    width = st.get("width", 1.0)
+    if outline != "off" and rings:
+        outline = "#000000" if outline == "on" else outline
+        a = draw_lines(frame, rings, width)
+        rgb[a > 0] = rgb01(outline)
+        alpha = np.maximum(alpha, a)
+    n_none = int((ks < 0).sum())
+    if not found:
+        notes.append("No cell lies in this box.")
+    if n_none:
+        notes.append(f"{n_none:,} cell{'s' if n_none != 1 else ''} in this box {'have' if n_none != 1 else 'has'} "
+                     f"no cluster and {'are' if n_none != 1 else 'is'} filled in grey ({UNLABELLED}).")
+    shown = list(only) if only is not None else sorted(counts, key=lambda k: (-counts[k], k))
+    legend = [_legend(spec, "swatch", (f"{k}: {names[k]}" if names.get(k) else str(k)) + f" ({counts.get(k, 0):,})",
+                      used[k], key=k) for k in shown]
+    if only is not None:
+        legend.append(_legend(spec, "swatch", "all other clusters", mute))
+        notes.append("Grey is every cluster that was not named, not one cluster.")
+        for k in only:
+            if not counts.get(k):
+                notes.append(f"{label(k)[0].upper()}{label(k)[1:]} has no cell in this box.")
+    elif len(shown) > LEGEND_ROWS:
+        notes.append(f"{len(shown)} clusters are in view; naming a few with only= turns the others grey.")
+    if n_none:
+        legend.append(_legend(spec, "swatch", f"no cluster ({n_none:,})", UNLABELLED))
+    if outline != "off":
+        legend.append(_legend(spec, "line", "cell boundaries", outline))
+    if nkey == "alias_ai":
+        notes.append(f"The cluster names of {owner} are draft names (written by an AI, not reviewed).")
+    chosen = {"file": str(value), "entry": owner, "cells": len(found), "fill": "cluster", "opacity": op_chosen,
+              "only": only, "mute": mute if only is not None else None, "mute_opacity": mute_ratio,
+              "outline": None if outline == "off" else outline, "width_px": width if outline != "off" else None,
+              "cells_without_cluster": n_none, "colours_changed": changed,
+              "colours": {str(k): used[k] for k in (only if only is not None else sorted(counts))}}
+    words = (f"{len(found):,} cells ({owner}), each filled with the colour of its cluster; "
+             + (f"clusters {', '.join(map(str, only))} in colour and all others in one grey ({mute})"
+                if only is not None else "every cluster in its colour")
+             + (f"; boundaries in {outline}, {width:g} px wide" if outline != "off" else "") + f"; {op_words}")
+    state["taken"] += [used[k] for k in check if k in used]
+    return {"rgba": np.dstack([rgb, alpha]).astype(np.float32), "opacity": op, "chosen": chosen, "words": words,
+            "notes": notes, "legend": legend}
+
+
 def cells_layer(src, frame, spec, state, auto):
     from cartoagent_lite import pmtiles_read as P
     st = spec["set"]
+    if st.get("fill"):
+        return cells_filled(src, frame, spec, state, auto)
     value, owner = cell_source(src.catalog, spec["what"] or None)
     try:
         rings = [r for c in P.cells(src.archive(value), frame.bounds) for r in c["rings"][:1]]
@@ -837,22 +1108,26 @@ def roi_layer(src, frame, spec, state, auto):
             "notes": [], "legend": legend}
 
 
-LAYERS = {"factors": factors_layer, "genes": genes_layer, "cells": cells_layer, "roi": roi_layer}
+LAYERS = {"factors": factors_layer, "hexagons": hexagons_layer, "genes": genes_layer, "cells": cells_layer,
+          "roi": roi_layer}
 
 
 # ---------------------------------------------------------------- the stack
 
-def draw(src, frame, specs, auto=True, regions=None):
+def draw(src, frame, specs, auto=True, regions=None, ground=None):
     """Draw the stack bottom to top on the frame. Returns {"rgb": uint8 (H, W, 3), "layers": [what was chosen for
-    each], "legend": [rows], "notes": [sentences for the caption], "words": [one phrase per layer], "canvas"}."""
+    each], "legend": [rows], "notes": [sentences for the caption], "words": [one phrase per layer], "canvas"}.
+    ground: 'black' or 'white' sets what lies under the first layer (default: white under a solid picture, else
+    black)."""
     if not specs:
         raise OverlayError("Give at least one --layer: an image name, factors:MODEL, genes:A+B, cells or roi.")
     H, W = frame.height, frame.width
     images = {i: read_image(src, frame, s, i == 0, auto) for i, s in enumerate(specs) if s["kind"] == "image"}
     solid = 0 in images and not images[0]["stain"]
-    state = {"canvas": "white" if solid else "black", "regions": regions or [], "taken": [],
+    canvas = ground or ("white" if solid else "black")
+    state = {"canvas": canvas, "regions": regions or [], "taken": [],
              "stains": [(im["name"], im["colour"]) for im in images.values()],
-             "under": np.full((H, W, 3), 1.0 if solid else 0.0, dtype=np.float32),
+             "under": np.full((H, W, 3), 1.0 if canvas == "white" else 0.0, dtype=np.float32),
              "under_kind": None, "weight": np.zeros((H, W), dtype=np.float32), "below": 0}
     layers, legend, notes, words = [], [], [], []
     for i, s in enumerate(specs):
@@ -960,15 +1235,22 @@ def caption_text(title, result, frame, scalebar):
     """The caption file: what is shown bottom to top, the scale, and what could mislead."""
     lines = [f"# {title}", "", "Layers, bottom to top:", ""]
     lines += [f"{i}. `{layer['layer']}`: {w}." for i, (layer, w) in enumerate(zip(result["layers"], result["words"]), 1)]
+    view = result.get("view")
+    if view:
+        lines += [""] + view_words(view)
     lines += ["", f"Region: x {frame.xmin:g} to {frame.xmax:g} µm, y {frame.ymin:g} to {frame.ymax:g} µm (the "
               f"Catalog's coordinates), {frame.scale:g} µm per pixel, {frame.width} x {frame.height} px. "
               + (f"The scale bar is {scalebar:g} µm long. " if scalebar else "")
-              + "y runs down the picture; CartoScope shows y up.", "",
+              + ("y runs up the picture, as CartoScope shows it." if view
+                 else "y runs down the picture; CartoScope shows y up."), "",
               f"Settings that were not given were chosen by {'auto mode' if result['auto'] else 'fixed defaults (auto off)'}; "
               "the file beside the picture that ends in .json lists every value.", ""]
     notes = result["notes"] + ["Images, molecules and cell boundaries are placed as the Catalog publishes them; how "
                                "well they are registered to each other was not measured."]
     lines += ["To keep in mind:", ""] + [f"- {n}" for n in notes]
+    if view:
+        lines += ["", "Not drawn as the Bookmark has it:", ""]
+        lines += [f"- {n}" for n in view["notes"]] or ["- Nothing: every layer and ROI the Bookmark shows was drawn."]
     return "\n".join(lines) + "\n"
 
 
@@ -992,9 +1274,279 @@ def write(result, frame, out_dir, stem, title=None, scalebar=None, say=print):
              "scalebar_on_figure": {"tissue_um": scalebar} if scalebar else None}
     if frame.given is not None:
         extra["bbox_given"] = frame.describe()["bbox_given"]
+    view = result.get("view")
+    if view:
+        extra["bookmark"] = {k: view[k] for k in ("file", "form", "title", "centre_um", "zoom", "window_px",
+                                                  "um_per_screen_px", "area_um", "area_from", "notes")}
     side = M.write_sidecar(png, frame, json.loads(json.dumps(extra, default=lambda o: o.item() if hasattr(o, "item")
                                                              else str(o))))
+    if view:                               # the picture has y up: say so where the sidecar places it
+        d = json.loads(Path(side).read_text())
+        s, o = frame.scale, d["orient"]
+        o.update(spec="yup", name="yup", flip_y=True, axes={"right": "+x", "down": "-y"},
+                 um_to_px=[[1 / s, 0.0, -frame.xmin / s], [0.0, -1 / s, frame.ymax / s]],
+                 px_to_um=[[s, 0.0, frame.xmin], [0.0, -s, frame.ymax]])
+        Path(side).write_text(json.dumps(d, indent=1) + "\n")
     return [str(png), side, fig, str(leg), str(cap)]
+
+
+# ---------------------------------------------------------------- the view of a Bookmark
+
+def screen_pixel_um(zoom):
+    """µm per screen pixel of a CartoScope view at a zoom: CartoScope draws 1 µm as 1 m of Web Mercator on 512 px
+    tiles, so the world (2π · 6378137 µm) is 512 · 2^zoom pixels wide."""
+    from cartoagent_lite import bookmark_file as bf
+    return 2 * math.pi * bf.EARTH_R / (512 * 2 ** float(zoom))
+
+
+def window_of(width=None, height=None):
+    """(width, height) in screen pixels of the CartoScope window for --from, or None when neither is given; one
+    given alone keeps the default for the other."""
+    if width is None and height is None:
+        return None
+    w = WINDOW[0] if width is None else width
+    h = WINDOW[1] if height is None else height
+    if w < 2 or h < 2:
+        raise OverlayError(f"--width {w} and --height {h} must each be at least 2 screen pixels, for example "
+                           f"{WINDOW[0]} and {WINDOW[1]}.")
+    return int(w), int(h)
+
+
+def view_words(view):
+    """The sentences of the caption file about a Bookmark's view."""
+    x, y = view["centre_um"]
+    W, H = view["window_px"]
+    out = [f"Drawn from the {view['form']} {view['file']} (\"{view['title']}\"): its layers in CartoScope's order, "
+           "bottom first, with the ROIs on top."]
+    if view["area_from"] == "box":
+        out += ["", "The area is the --box that was given, not the view of the Bookmark."]
+    else:
+        out += ["", f"View: centre x {x:.6g}, y {y:.6g} µm, zoom {view['zoom']:.6g}. One screen pixel of CartoScope "
+                f"is 2π·6378137 / (512·2^zoom) µm, here {view['um_per_screen_px']:.4g} µm. A Bookmark does not hold "
+                f"the size of the window; a window of {W} x {H} pixels was taken ({view['window_from']}), which "
+                "shows the region below. --width and --height give another size."]
+    return out
+
+
+def _bookmark_layers(bm, res, notes):
+    """(specs bottom first, regions, ground) of the assets of a Bookmark object. res: µm per screen pixel."""
+    from cartoagent_lite import bookmark_file as bf
+    specs, regions, ground = [], [], None
+    for a in bf._assets(bm):
+        t, o, title = a.get("assetType"), bf._a_opts(a), bf._a_title(a) or ""
+        if t in ("bookmark_metadata",):
+            continue
+        if t == "orientation":
+            w = bf._orient_words(o)
+            if w:
+                notes.append(f"The Bookmark asks for {w}; the picture is drawn without it, x to the right and y up.")
+            continue
+        if bf._style(a, "visibility", True) is False:
+            notes.append(f"'{title}' is switched off in the Bookmark and is not drawn.")
+            continue
+        op = bf._style(a, "opacity")
+        tail = f",opacity={float(op):g}" if bf._is_num(op) and 0 <= op <= 1 else ""
+        if t == "roi":
+            parts = bf._roi_geom(a) or []
+            rings = [np.asarray(part[0], dtype=float)[:, :2] for part in parts if part and len(part[0]) >= 3]
+            if not rings:
+                notes.append(f"ROI '{title}' has no shape and is not drawn.")
+                continue
+            if any(len(part) > 1 for part in parts):
+                notes.append(f"ROI '{title}' has a hole; only its outer outline is drawn.")
+            regions.append((str(title), str(o.get("color") or bf._style(a, "color") or bf.DEFAULT_ROI_COLOR), rings))
+        elif t == "bg":
+            key, shown = bf._bg_key(a), bf._shown(a)
+            if key is None:
+                notes.append(f"Background '{title}' names no image of the Catalog and is not drawn.")
+                continue
+            variant = shown if shown in ("dark", "light") and {"dark", "light"} <= set(bf._a_tog(a)) else None
+            if ground is None and variant and not specs:
+                ground = "black" if variant == "dark" else "white"
+            specs.append(parse_layer(key + (f",variant={variant}" if variant else "") + tail))
+        elif t == "factor" and a.get("factorId") is not None:
+            fid, mode = str(a["factorId"]), str(bf._shown(a) or "").upper()
+            props = [p for p in (a.get("properties") if isinstance(a.get("properties"), list) else [])
+                     if isinstance(p, dict) and str(p.get("id", "")).strip().lstrip("-").isdigit()]
+            states = a.get("factorToggleStates") or o.get("factorToggleStates")
+            hidden = [int(props[i]["id"]) for i, on in enumerate(states if isinstance(states, list) else [])
+                      if on is False and i < len(props)]
+            hide = f",hide={'+'.join(map(str, hidden))}" if hidden else ""
+            if mode in ("RASTER", "RAW_PIXEL"):
+                ready = mode == "RASTER" and res > READY_ABOVE
+                text = f"factors:{fid}{tail}{hide}" + (",source=ready" if ready else "")
+                if ready:
+                    notes.append(f"The view is wide ({res:.3g} µm per screen pixel), so the factors of {fid} are "
+                                 "the Catalog's ready-made picture, as CartoScope shows in this mode.")
+                elif mode == "RASTER":
+                    notes.append(f"CartoScope shows the Catalog's ready-made picture of {fid} in this mode; here "
+                                 "punkst draws the factors from the molecules, so single pixels differ.")
+            elif mode in ("HEX", "HEX_COARSE", "HEX_FINE"):
+                text = f"hexagons:{fid}{tail}{hide}"
+                if mode == "HEX_FINE":
+                    notes.append(f"The Bookmark shows the overlapping hexagons of {fid}; the hexagons that do not "
+                                 "overlap are drawn instead.")
+            elif mode in ("CELLS", "BOUNDARIES", "CELLS_BOUNDARIES"):
+                text = f"cells:{fid}" + {"CELLS": ",fill=cluster", "BOUNDARIES": "",
+                                         "CELLS_BOUNDARIES": ",fill=cluster,outline=on"}[mode] + tail
+                if hidden:
+                    notes.append(f"Clusters {', '.join(map(str, hidden))} of {fid} are hidden in the Bookmark; "
+                                 "the picture draws them.")
+            else:
+                notes.append(f"Factor layer '{title}' shows no mode this command draws ({mode or 'none'}) and is "
+                             "not drawn.")
+                continue
+            spec = parse_layer(text)
+            given = {"colours": {}, "names": {}}
+            for q in props:
+                c = q.get("color") if isinstance(q.get("color"), dict) else {}
+                if all(bf._is_num(c.get(k)) for k in "rgb"):
+                    given["colours"][int(q["id"])] = M.rgb_to_hex(tuple(c[k] for k in "rgb"))
+                if q.get("alias"):
+                    given["names"][int(q["id"])] = str(q["alias"])
+            if mode != "BOUNDARIES":
+                spec["given"] = given
+            specs.append(spec)
+        elif t == "gene" and len(bf._gene_names(a)) == 1:
+            col, rad = bf._style(a, "color"), bf._style(a, "radius")
+            text = f"genes:{bf._gene_names(a)[0]}"
+            if isinstance(col, str) and bf.HEX_RE.match(col):
+                text += f",colors={col}"
+            if bf._is_num(rad) and rad > 0:
+                text += f",size={2 * rad * res:.4g}"       # CartoScope's radius is in screen pixels
+            spec = parse_layer(text + tail)
+            if res > READY_ABOVE:                      # apply_view leaves it out unless a --box is given
+                spec["wide_view"] = (f"The view is wide ({res:.3g} µm per screen pixel), so gene "
+                                     f"{bf._gene_names(a)[0]} is not drawn: its molecules would be read for the "
+                                     f"whole area. A smaller --box, or --layer genes:{bf._gene_names(a)[0]}, draws it.")
+            specs.append(spec)
+        elif t in ("gene", "gene_group"):
+            notes.append(f"'{title}' is a gene group ({', '.join(bf._gene_names(a))}); a gene group is not drawn. "
+                         "Add its genes with --layer genes:A+B.")
+        else:
+            notes.append(f"'{title}' is a layer of a kind this command does not draw ({t}).")
+    return specs, regions, ground
+
+
+def _bookmark_file(path):
+    """(Path, True for a Bookmark file (JSON), False for a settings file (YAML)) of a --from file."""
+    p = Path(path)
+    if not p.is_file():
+        raise OverlayError(f"The Bookmark {path} was not found.")
+    head = p.read_bytes()[:64].lstrip(b"\xef\xbb\xbf \t\r\n")
+    return p, p.suffix.lower() == ".json" or head[:1] == b"{"
+
+
+def _bookmark_json(p):
+    from cartoagent_lite import bookmark_file as bf
+    bm, _ = bf._load_bookmark(p)
+    if bm.get("kind") == "multi":
+        raise OverlayError("This is a multi-sample Bookmark; give the address of one Sample with --dataset and "
+                           "the layers with --layer.")
+    ds = bm.get("dataset") if isinstance(bm.get("dataset"), dict) else {}
+    uri = str(ds.get("uri") or "")
+    return bm, (f"{uri.rstrip('/')}/{ds.get('yaml') or 'catalog.yaml'}" if uri else None)
+
+
+def bookmark_dataset(path):
+    """The Dataset a Bookmark file names (its Catalog address), or the `dataset:` of a settings file as written;
+    None when it names none."""
+    from cartoagent_lite import bookmark_file as bf
+    p, is_json = _bookmark_file(path)
+    if is_json:
+        return _bookmark_json(p)[1]
+    return bf.load_settings(p)["dataset"] or None
+
+
+def read_bookmark(path, dataset=None, catalog_dir=None, window=None, catalog=None):
+    """(Catalog, view) of a Bookmark file (JSON) or a Bookmark settings file (YAML). view: the layer specs bottom
+    first, the regions of its ROIs, the area in µm that a window of `window` screen pixels shows, and what could
+    not be drawn (notes). catalog: the Catalog already opened (cartoagent opens it); else it is opened from
+    `dataset`, or the Dataset the file names."""
+    from cartoagent_lite import bookmark_file as bf
+    from cartoagent_lite import regions as R
+    p, is_json = _bookmark_file(path)
+    win, win_from = (window, "given") if window else (WINDOW, "the default")
+    if catalog is not None:
+        opener = lambda ds: catalog                                                                 # noqa: E731
+    else:
+        opener = lambda ds: R._open_catalog(SimpleNamespace(dataset=ds, catalog_dir=catalog_dir))   # noqa: E731
+    if is_json:
+        bm, named = _bookmark_json(p)
+        if not dataset and not named and catalog is None:
+            raise OverlayError(f"The Bookmark {p.name} names no Dataset; give it with --dataset.")
+        catalog = opener(dataset or named)
+        form = "Bookmark file"
+    else:
+        st = bf.load_settings(p)
+        if not (dataset or st["dataset"]) and catalog is None:
+            raise OverlayError(f"The settings file {p.name} names no dataset; give it with --dataset.")
+        catalog = opener(dataset or st["dataset"])
+        if "center" not in st["view"]:            # a fit or a box: fitted to the window that is drawn
+            given = (st["_raw"].get("view") or {}).get("canvas") if isinstance(st["_raw"].get("view"), dict) else None
+            if given and not window:
+                win, win_from = tuple(int(v) for v in st["view"]["canvas"]), "the canvas of the settings file"
+            st["view"]["canvas"] = list(win)
+        bm = bf._build(st, catalog, bf.read_rois(st["rois"], st["_dir"]))[0]
+        form = "Bookmark settings file"
+    vs = bm.get("viewState") if isinstance(bm.get("viewState"), dict) else {}
+    notes = []
+    if all(bf._is_num(vs.get(k)) for k in ("lng", "lat", "zoom")):
+        x, y = bf.um(vs["lng"], vs["lat"])
+        zoom = float(vs["zoom"])
+    else:
+        x = y = zoom = None
+    res = screen_pixel_um(zoom) if zoom is not None else 1.0
+    specs, regions, ground = _bookmark_layers(bm, res, notes)
+    if zoom is None:
+        if not regions:
+            raise OverlayError(f"The Bookmark {p.name} holds no view and no ROI; give the area with --box.")
+        xy = np.vstack([r for _, _, rings in regions for r in rings])
+        (x0, y0), (x1, y1) = xy.min(axis=0), xy.max(axis=0)
+        x, y = (x0 + x1) / 2, (y0 + y1) / 2
+        zoom = bf.fit_zoom(x1 - x0, y1 - y0, win)
+        res = screen_pixel_um(zoom)
+        notes.append("The Bookmark holds no view; the view fitted to its ROIs is drawn.")
+    if not specs and not regions:
+        raise OverlayError(f"The Bookmark {p.name} shows no layer and no ROI that can be drawn.")
+    box = tuple(round(v, 3) for v in (x - win[0] * res / 2, y - win[1] * res / 2, x + win[0] * res / 2,
+                                      y + win[1] * res / 2))     # to 0.001 µm: the zoom of a file is rounded
+    title = bm.get("title") if isinstance(bm.get("title"), str) and bm["title"].strip() else p.name
+    view = {"file": p.name, "form": form, "title": title.strip(), "centre_um": [float(x), float(y)],
+            "zoom": float(zoom), "um_per_screen_px": res, "window_px": list(win), "window_from": win_from,
+            "area_um": [float(v) for v in box], "area_from": "view", "specs": specs, "regions": regions,
+            "ground": ground, "notes": notes}
+    return catalog, view
+
+
+def apply_view(view, specs, regions, box):
+    """(specs, regions, box) of a drawing from a Bookmark: its layers first and the --layer ones on top, its ROIs
+    before those of --roi, its area unless a box was given."""
+    regions = view["regions"] + regions
+    if box is None:
+        box = tuple(view["area_um"])
+        view["notes"] += [s["wide_view"] for s in view["specs"] if s.get("wide_view")]
+        view["specs"] = [s for s in view["specs"] if not s.get("wide_view")]
+    else:
+        view["area_from"] = "box"
+    if regions and not any(s["kind"] == "roi" for s in specs):
+        view["specs"].append(parse_layer("roi"))       # CartoScope keeps the ROIs above every layer
+    return view["specs"] + specs, regions, box         # the layers of --layer go on top
+
+
+def view_scale(view, scale):
+    """The picture scale of a Bookmark's view: the given one, else the step of SCALES nearest to one screen
+    pixel (when the area is the view's)."""
+    if scale is None and view["area_from"] == "view":
+        scale = min(SCALES, key=lambda v: abs(math.log(v / view["um_per_screen_px"])))
+    return scale
+
+
+def as_view(result, view):
+    """The drawn result turned y up, as CartoScope shows it, with the view kept for the files; returns the title."""
+    result["rgb"] = np.ascontiguousarray(result["rgb"][::-1])
+    result["view"] = view
+    return f"{view['title']} (the view of a Bookmark)"
 
 
 # ---------------------------------------------------------------- the script
@@ -1023,15 +1575,27 @@ def _parser():
     p = argparse.ArgumentParser(prog="overlay.py", description="Stack several layers of a deployed Dataset in one "
                                 "picture of an ROI or a box: images (DAPI, H&E), factors, genes, cell boundaries "
                                 "and ROI outlines.")
-    p.add_argument("--dataset", required=True, metavar="ADDRESS",
+    p.add_argument("--dataset", metavar="ADDRESS",
                    help="the Catalog address: s3://bucket/path[/catalog.yaml] or its https form; read anonymously. "
-                        "A CartoStore Dataset id or a CartoScope dataset link is looked up first")
+                        "A CartoStore Dataset id or a CartoScope dataset link is looked up first. Not needed with "
+                        "--from")
+    p.add_argument("--from", dest="bookmark", metavar="BOOKMARK",
+                   help="draw the view of a Bookmark: a Bookmark file (JSON, downloaded from CartoScope or written "
+                        "by bookmark_file.py) or a Bookmark settings file (YAML). Its Dataset, layers, colours, "
+                        "ROIs and view are drawn, y up as in CartoScope; --layer adds layers on top and --box gives "
+                        "another area")
+    p.add_argument("--width", type=int, metavar="PX", default=None,
+                   help=f"with --from: the width of the CartoScope window in screen pixels (default {WINDOW[0]}; a "
+                        "Bookmark does not hold the window size). With the zoom, width and height give the area")
+    p.add_argument("--height", type=int, metavar="PX", default=None,
+                   help=f"with --from: the height of the CartoScope window in screen pixels (default {WINDOW[1]})")
     p.add_argument("--catalog-dir", metavar="DIR",
                    help="read the Dataset's files from a local copy of its folder where they are there")
     p.add_argument("--layer", action="append", metavar="LAYER",
                    help="one layer, bottom first; give it once per layer: an image name (dapi, hne), factors:MODEL, "
-                        "genes:A+B, cells or roi, then settings after commas (opacity=, brightness=, contrast=, "
-                        "hue=; only=5+12, colors=, mute=, pixel=, source=ready; size=; color=, width=)")
+                        "hexagons:MODEL, genes:A+B, cells or roi, then settings after commas (opacity=, brightness=, "
+                        "contrast=, hue=, variant=; only=5+12, colors=, mute=, pixel=, source=ready, hide=, edge=; "
+                        "size=; color=, width=, fill=cluster, outline=)")
     p.add_argument("--auto", choices=("on", "off"), default="on",
                    help="on (default): opacity, line and dot styles, brightness and clashing colours are chosen for "
                         "you. off: fixed values; colours are yours to set and a clash is only said in the caption")
@@ -1060,42 +1624,59 @@ def _parser():
 def _run(args):
     from cartoagent_lite import regions as R
     t0 = time.time()
-    if not args.layer:
+    if not args.dataset and not args.bookmark:
+        raise OverlayError("Give the Dataset: --dataset ADDRESS, or a Bookmark with --from.")
+    if not args.layer and not args.bookmark:
         raise OverlayError("Give at least one --layer: an image name, factors:MODEL, genes:A+B, cells or roi.")
-    if not args.roi and not args.box:
+    if not args.roi and not args.box and not args.bookmark:
         raise OverlayError("Give the region to draw: --roi FILE.geojson or --box XMIN,YMIN,XMAX,YMAX (µm).")
     if args.scale is not None and args.scale <= 0:
         raise OverlayError("--scale must be > 0")
     if args.scalebar is not None and args.scalebar <= 0:
         raise OverlayError("--scalebar must be > 0 (or give --no-scalebar)")
-    specs = [parse_layer(t) for t in args.layer]
+    specs = [parse_layer(t) for t in args.layer or []]
     box = M.parse_box(args.box) if args.box else None
     regions = M.read_regions(args.roi)
-    if regions and not any(s["kind"] == "roi" for s in specs):
+    view = None
+    if args.bookmark:
+        catalog, view = read_bookmark(args.bookmark, args.dataset, args.catalog_dir,
+                                      window_of(args.width, args.height))
+        specs, regions, box = apply_view(view, specs, regions, box)
+    elif regions and not any(s["kind"] == "roi" for s in specs):
         specs.append(parse_layer("roi"))                   # the outline of --roi goes on top unless it was placed
     pad = (0.0 if box is not None else 40.0) if args.pad is None else args.pad
-    catalog = R._open_catalog(args)
+    if view is None:
+        catalog = R._open_catalog(args)
     src = Source(catalog, args.work, args.punkst, args.catalog_dir)
     finest = 0.25
     if all(s["kind"] == "factors" for s in specs):         # factors alone need no finer grid than punkst draws
         finest = src.density_scale()
+    scale = view_scale(view, args.scale) if view else args.scale     # about one picture pixel per screen pixel
     outputs = []
-    for tag, frame, outlined in plan(regions, box, pad, args.scale, finest):
+    for tag, frame, outlined in plan(regions, box, pad, scale, finest):
         stem = f"{args.name}.{tag}" if tag else args.name
         print(f"frame{' ' + tag if tag else ''}: x {frame.xmin:g}..{frame.xmax:g}, y {frame.ymin:g}..{frame.ymax:g} "
               f"µm, {frame.width} x {frame.height} px at {frame.scale:g} µm per pixel")
         if frame.width * frame.height > M.MAX_PIXELS:
             raise OverlayError(f"The picture would be {frame.width} x {frame.height} px; give a coarser --scale or "
                                "a smaller region.")
-        result = draw(src, frame, specs, auto=args.auto == "on", regions=outlined)
+        result = draw(src, frame, specs, auto=args.auto == "on", regions=outlined,
+                      ground=view["ground"] if view else None)
         bar = None if args.no_scalebar else (args.scalebar or M.nice_scalebar(frame))
         title = f"{catalog.address.catalog_id}: " + " + ".join(s["text"].split(",")[0] for s in specs) + \
             (f", {tag}" if tag else "")
+        if view:
+            title = as_view(result, view)                                 # y up, as CartoScope shows it
+            for line in view_words(view):
+                if line:
+                    print(line)
         files = write(result, frame, args.out_dir, stem, title=title, scalebar=bar)
         for i, (layer, w) in enumerate(zip(result["layers"], result["words"]), 1):
             print(f"layer {i}: {w}")
         for n in result["notes"]:
             print(f"note: {n}")
+        for n in (view["notes"] if view else []):
+            print(f"not drawn as the Bookmark has it: {n}")
         outputs += files
     for o in outputs:
         print(o)
@@ -1115,7 +1696,8 @@ def main(argv=None):
     from cartoagent_lite import regions as R
     args = _parser().parse_args(argv)
     try:
-        args.dataset = cartostore.resolve_for_script(args.dataset)
+        if args.dataset:
+            args.dataset = cartostore.resolve_for_script(args.dataset)
         return _run(args)
     except cartostore.StoreError as e:
         msg = str(e)

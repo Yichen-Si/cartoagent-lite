@@ -62,6 +62,13 @@ Writes `back/session.settings.yaml`, `back/session.rois.geojson` (every ROI, the
 `back/session.read.txt` (one sentence per group kept aside). `write` of the settings file gives the same layers, ROIs
 and view; run `check` on the result.
 
+## Draw as a still picture
+
+A Bookmark can be drawn as a still image with no browser: `$LITE/cartoagent_lite/overlay.py` takes a Bookmark file
+or its settings file and draws its layers, colours, ROIs and view. It writes a figure and a caption file that
+lists what the picture does not show (rotation, a gene group). The skill `spatial-maps` (`reference/lite.md`,
+section 4, "The view of a Bookmark") has the command.
+
 ## Exit codes
 
 `0` done, or the check found no difference (notes allowed); `1` the check found a `differs` or `refused` row; `2`
