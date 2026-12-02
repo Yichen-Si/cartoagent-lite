@@ -3,7 +3,8 @@
 #   tables and the heatmap order are moved from seqscope/cartoagent cartoagent/compare.py (MIT) at
 #   4c064be2; the one-to-one matching and the row order in numpy, the heatmap, the caption and the script are new.
 #   Transform: adapt (errors are CompareError, notes go to a `warn` callback, the matching and the row order are
-#   arguments so that cartoagent passes its scipy functions). See PROVENANCE.tsv.
+#   arguments so that cartoagent passes its scipy functions). The agreement in space (spatial_crosstab,
+#   add_spatial, spatial_agreement) is moved from the same file at 345257e. See PROVENANCE.tsv.
 """compare_models — which factors of model A match those of model B, from the published model tables only.
 
     python3 cartoagent_lite/compare_models.py --a ADDRESS:MODEL --b ADDRESS:MODEL [--out-dir DIR] [--name N]
@@ -25,12 +26,21 @@ Steps (cartoagent's `compare-models` without --spatial does the same, with the s
     the one-to-one rule, not a correspondence); the other factors of the larger model are listed as unmatched with
     their most similar partner.
 
+--spatial (two models of one Dataset, both decoded per pixel; needs punkst and --rois or --box): the molecules
+inside the regions are read once with both models' labels (composition.molecule_table), and the joint mass of every
+pair of factors, count x P_a x P_b over the up to three most probable factors of each model, is written in the
+crosstab layout (<name>.spatial.crosstab.tsv; crosstab.py). The pairs and matched tables gain, summed over the
+regions: spatial_joint, spatial_frac_of_a (the share of A's mass that lies on molecules of B's factor),
+spatial_frac_of_b, spatial_log2oe, spatial_mass_a, spatial_mass_b; the matched table also spatial_best_b,
+spatial_best_frac_of_a, spatial_agrees (the gene-profile partner is also the factor that shares most molecules) and
+empty_factor. A second heatmap <name>.spatial.{png,pdf} shows spatial_frac_of_a, with its caption file.
+
 Similarities describe; they are not tests. The defaults (cosine, none, 0.5) were chosen on one kidney study (two
 fits of one tissue, against where the factors lie); the settings file says so and states the values used.
 
 Results (plain files in --out-dir): <name>.compare-models.tsv (every pair), <name>.compare-models.matched.tsv,
 <name>.similarity.{png,pdf} (the heatmap, no caption text in it), <name>.similarity.caption.md and
-<name>.settings.txt. Exit 0 done; 2 wrong usage or a stop (one sentence on stderr after `error: `).
+<name>.settings.txt; with --spatial the files named above. Exit 0 done; 2 wrong usage or a stop (one sentence on stderr after `error: `).
 
 The matching and the row order are numpy here (`one_to_one`, `cluster_order`). cartoagent passes its scipy
 functions instead, so its files stay as they were: the pairs are the same unless two similarities tie; the row order
@@ -526,6 +536,100 @@ def compare(a, b, genes="shared", metric=DEFAULT_METRIC, how=DEFAULT_TRANSFORM, 
     return pairs, m, info
 
 
+# ---------------------------------------------------------------- agreement in space
+
+def spatial_crosstab(a, b, df, col_a="a", col_b="b", pvalue=None, coverage=None):
+    """Crosstab rows (the layout of crosstab.py) of model A x model B on a molecule table that holds both models'
+    labels (columns <col_a>_K1 .. and <col_b>_K1 ..), per roi. layer_a / layer_b are the model labels;
+    both_coverage = `coverage`. pvalue(g, col_a, col_b) -> a table K_a K_b log10p of one region, or None (the test
+    is punkst's; the installed command passes it)."""
+    from cartoagent_lite import crosstab as X
+    ka, kb = a.ks, b.ks
+    na, nb = max(ka) + 1, max(kb) + 1
+    out = []
+    for roi, g in df.groupby("roi", sort=False):
+        J = X.joint_matrix(g, col_a, col_b, na, nb)
+        t = X.block(J, roi, a.label, b.label, lambda k: a.names.get(int(k), str(k)),
+                    lambda k: b.names.get(int(k), str(k)), np.nan if coverage is None else float(coverage),
+                    {"sample": f"{a.sample}|{b.sample}", "dataset": f"{a.dataset}|{b.dataset}"})
+        if pvalue is not None:
+            pdt = pvalue(g, col_a, col_b)
+            if pdt is not None and len(pdt):
+                key = pd.MultiIndex.from_arrays([t.K_a, t.K_b])
+                pk = pd.MultiIndex.from_arrays([pdt.K_a.astype(int), pdt.K_b.astype(int)])
+                t["log10p"] = pd.Series(pdt["log10p"].to_numpy(), index=pk).reindex(key).to_numpy()
+        out.append(t)
+    return pd.concat(out, ignore_index=True) if out else pd.DataFrame(columns=X.CROSSTAB_COLS)
+
+
+def add_spatial(pairs, matched, ct):
+    """The pairs and matched tables with the columns of the agreement in space, summed over the regions of the
+    crosstab `ct`: spatial_joint, spatial_frac_of_a, spatial_frac_of_b, spatial_log2oe, spatial_mass_a,
+    spatial_mass_b; on the matched table also spatial_best_b, spatial_best_frac_of_a, spatial_agrees and
+    empty_factor."""
+    from cartoagent_lite import crosstab as X
+    j = ct.groupby(["K_a", "K_b"])["joint"].sum()
+    J = j.unstack(fill_value=0.0)
+    rs, cs, tot = J.sum(axis=1), J.sum(axis=0), J.to_numpy().sum()
+    long = J.stack().rename("spatial_joint").reset_index()
+    long["spatial_frac_of_a"] = long.spatial_joint / long.K_a.map(rs).replace(0, np.nan)
+    long["spatial_frac_of_b"] = long.spatial_joint / long.K_b.map(cs).replace(0, np.nan)
+    exp = long.K_a.map(rs) * long.K_b.map(cs) / tot if tot > 0 else 0.0
+    long["spatial_log2oe"] = np.log2((long.spatial_joint + X.PSEUDO) / (exp + X.PSEUDO))
+    cols = ["spatial_joint", "spatial_frac_of_a", "spatial_frac_of_b", "spatial_log2oe"]
+    out = []
+    for t in (pairs, matched):
+        t = t.merge(long, on=["K_a", "K_b"], how="left")
+        # a pair absent from the crosstab (a factor with no mass here) shares 0: write 0, not an empty cell;
+        # spatial_mass_a/_b (the factor's mass) = 0 marks such empty factors
+        t[cols] = t[cols].fillna(0.0)
+        t["spatial_mass_a"] = t.K_a.map(rs).fillna(0.0)
+        t["spatial_mass_b"] = t.K_b.map(cs).fillna(0.0)
+        out.append(t)
+    # the factor of B that shares most of each A factor's mass, for the matched table
+    best = long[long.spatial_joint > 0].sort_values("spatial_frac_of_a", ascending=False) \
+        .drop_duplicates("K_a").set_index("K_a")
+    m = out[1]
+    m["spatial_best_b"] = m.K_a.map(best["K_b"])
+    m["spatial_best_frac_of_a"] = m.K_a.map(best["spatial_frac_of_a"]).fillna(0.0)
+    m["spatial_agrees"] = m.spatial_best_b == m.K_b
+    m["empty_factor"] = (m.spatial_mass_a <= 0) | (m.spatial_mass_b <= 0)
+    return out[0], m
+
+
+def spatial_agreement(matched):
+    """How often the gene-profile match is also the factor that shares most molecules, for the pairs of status
+    `matched` (empty factors left out): {n_matched, n_agree, mass_share_agree}, mass_share_agree being the share
+    of all A mass carried by the agreeing pairs."""
+    m = matched[matched.status == "matched"]
+    if "empty_factor" in m:
+        m = m[~m["empty_factor"].astype(bool)]
+    total = float(matched.drop_duplicates("K_a").loc[lambda d: d.K_a >= 0, "spatial_mass_a"].sum()) \
+        if "spatial_mass_a" in matched else 0.0
+    agree = m[m.spatial_agrees]
+    return {"n_matched": int(len(m)), "n_agree": int(len(agree)),
+            "mass_share_agree": round(float(agree.spatial_mass_a.sum()) / total, 4) if total > 0 else None}
+
+
+def spatial_caption(a_label, b_label, agr, regions, counts, names_note=None):
+    """The caption of the heatmap of the agreement in space, plain text."""
+    text = (f"Where the factors of {a_label} (rows) and {b_label} (columns) lie on the same molecules, in "
+            f"{len(regions)} region{'s' if len(regions) != 1 else ''} ({', '.join(regions)}; {counts:,.0f} "
+            "molecules). Each cell is the share of the row factor's mass that lies on molecules of the column "
+            "factor (x 100, shown from 10), each molecule shared among its up to three most probable factors of "
+            "each model by their probabilities. Boxes mark the one-to-one pairs with the largest summed share; rows "
+            "are ordered by average-linkage clustering, each column sits under its boxed row. The strips show each "
+            "factor's colour in its model."
+            + (f" Of the {agr['n_matched']} pairs matched by gene profile, {agr['n_agree']} are also the pair that "
+               f"shares most molecules" + (f" ({100 * agr['mass_share_agree']:.0f} % of A's mass)"
+                                           if agr.get("mass_share_agree") is not None else "") + "."
+               if agr and agr["n_matched"] else "")
+            + " Shares describe these regions of one Sample; they are not tests.")
+    if names_note:
+        text += " " + names_note
+    return text
+
+
 # ---------------------------------------------------------------- the heatmap
 
 def pairs_matrix(pairs, value="similarity"):
@@ -544,10 +648,12 @@ def pairs_matrix(pairs, value="similarity"):
 
 
 def draw_heatmap(pairs, prefix, label_mode="K:name", font_size=FONT_SIZE, cell_mm=CELL_MM, dpi=300, match=None,
-                 order=None):
+                 order=None, value="similarity", value_title=None):
     """The similarity heatmap of a pairs table: model A in rows, model B in columns, matched pairs on the diagonal
     and boxed, values x100 in the cells (up to ANNOT_MAX_CELLS cells), the factors' colours beside their labels. No
-    title and no caption text in the figure. Writes <prefix>.png and .pdf; returns (paths, info)."""
+    title and no caption text in the figure. value: the column drawn (default similarity; spatial_frac_of_a
+    for the agreement in space), value_title the word above the colour bar. Writes <prefix>.png and .pdf; returns
+    (paths, info)."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -556,7 +662,7 @@ def draw_heatmap(pairs, prefix, label_mode="K:name", font_size=FONT_SIZE, cell_m
     from cartoagent_lite import figstyle as fs
     fs.style(font_size)
     match = match or one_to_one
-    m, na, nb, ca, cb, (la, lb) = pairs_matrix(pairs)
+    m, na, nb, ca, cb, (la, lb) = pairs_matrix(pairs, value)
     val = m.to_numpy(dtype=float)
     matched = match(val)
     ro, co = heatmap_order(val, matched, order)
@@ -620,7 +726,7 @@ def draw_heatmap(pairs, prefix, label_mode="K:name", font_size=FONT_SIZE, cell_m
     ax.set_yticks([])
     rs.set_ylabel(la, labelpad=2)
     ax.set_xlabel(lb, labelpad=3)
-    metric = str(pairs["metric"].iloc[0]) if "metric" in pairs.columns else "similarity"
+    metric = value_title or (str(pairs["metric"].iloc[0]) if "metric" in pairs.columns else "similarity")
     h = min(16.0, max(8.0, len(rk) * cell_mm * 0.6))
     cax = axes(x0 + mw + 4, y0 + mh - h, 1.8, h)
     cbar = fig.colorbar(im, cax=cax)
@@ -657,7 +763,7 @@ def caption(a_label, b_label, info, pairs, matched, names_note=None):
 
 
 def settings_text(args_like, info, a, b, order_name="numpy average linkage with optimal leaf ordering",
-                  match_name="numpy one-to-one assignment (largest summed similarity)"):
+                  match_name="numpy one-to-one assignment (largest summed similarity)", spatial=None):
     """The settings file: the values used, one per line, and where the defaults came from."""
     g = info["genes"]
     lines = [
@@ -671,16 +777,24 @@ def settings_text(args_like, info, a, b, order_name="numpy average linkage with 
         f"top genes per factor in the matched table: {args_like['top_genes']}",
         f"one-to-one matching: {match_name}",
         f"row order of the heatmap: {order_name}",
+    ]
+    if spatial:
+        lines += [f"agreement in space: {ln}" for ln in spatial]
+    lines += [
         "",
         DEFAULTS_NOTE,
-        "Similarities describe; they are not tests. No punkst was run: only the published model tables were read.",
+        "Similarities describe; they are not tests. "
+        + ("The molecules of the regions were read with punkst." if spatial else
+           "No punkst was run: only the published model tables were read."),
     ]
     return "\n".join(lines) + "\n"
 
 
 def write_results(pairs, matched, info, a, b, out_dir, name, args_like, draw=True, label_mode="K:name",
-                  font_size=FONT_SIZE, cell_mm=CELL_MM, dpi=300):
-    """Write the result files into out_dir; returns their paths in order."""
+                  font_size=FONT_SIZE, cell_mm=CELL_MM, dpi=300, spatial=None):
+    """Write the result files into out_dir; returns their paths in order. spatial: {crosstab, agreement, regions,
+    molecules, lines} of the agreement in space (its crosstab table, a second heatmap with its caption, and its
+    lines in the settings file)."""
     from cartoagent_lite.tables import write_tsv
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -700,8 +814,17 @@ def write_results(pairs, matched, info, a, b, out_dir, name, args_like, draw=Tru
         cap.write_text(caption(a.label, b.label, dict(info, gene_rule=args_like["genes"]), pairs, matched,
                                names_note) + "\n", encoding="utf-8")
         paths.append(str(cap))
+        if spatial:
+            figs, _ = draw_heatmap(pairs, out / f"{name}.spatial", label_mode=label_mode, font_size=font_size,
+                                   cell_mm=cell_mm, dpi=dpi, value="spatial_frac_of_a", value_title="share of row")
+            cap = out / f"{name}.spatial.caption.md"
+            cap.write_text(spatial_caption(a.label, b.label, spatial["agreement"], spatial["regions"],
+                                           spatial["molecules"], names_note) + "\n", encoding="utf-8")
+            paths += figs + [str(cap)]
+    if spatial:
+        paths.insert(2, str(write_tsv(spatial["crosstab"], out / f"{name}.spatial.crosstab.tsv")))
     st = out / f"{name}.settings.txt"
-    st.write_text(settings_text(args_like, info, a, b), encoding="utf-8")
+    st.write_text(settings_text(args_like, info, a, b, spatial=(spatial or {}).get("lines")), encoding="utf-8")
     paths.append(str(st))
     return paths
 
@@ -732,6 +855,19 @@ def _parser():
                    help="one-to-one pairs below this are 'weak' (default %(default)s; chosen on one kidney study)")
     p.add_argument("--top-genes", type=int, default=DEFAULT_TOP_GENES,
                    help=f"top genes per factor in the matched table (default {DEFAULT_TOP_GENES})")
+    g = p.add_argument_group("agreement in space (two models of one Dataset, both decoded per pixel; needs punkst)")
+    g.add_argument("--spatial", action="store_true",
+                   help="also read the molecules inside --rois / --box with both models' labels and say where the "
+                        "factors of the two models lie on the same molecules")
+    g.add_argument("--rois", nargs="+", default=[], metavar="FILE",
+                   help="ROI files (CartoScope GeoJSON, µm) for --spatial; every ROI is one region")
+    g.add_argument("--box", action="append", default=[], metavar="NAME=xmin,ymin,xmax,ymax",
+                   help="a box in µm as one more region for --spatial (repeatable)")
+    g.add_argument("--allow-partial-labels", action="store_true",
+                   help="go on when most molecules of a region came back without a label (say so in the report)")
+    g.add_argument("--work", default="work", metavar="DIR", help="the working folder (default work)")
+    g.add_argument("--punkst", metavar="PATH", help="the punkst program (default: $CARTOAGENT_PUNKST, an earlier "
+                                                    "download, PATH, else the release build is downloaded)")
     p.add_argument("--no-plot", action="store_true", help="no heatmap")
     p.add_argument("--label-mode", choices=("K", "name", "K:name"), default="K:name",
                    help="factor labels on the heatmap (default K:name)")
@@ -774,6 +910,14 @@ def _run(args):
             catalogs[key] = _open(ds, cdir)
         sides.append(load_side(catalogs[key], model, want_panel=args.genes == "panel"))
     a, b = sides
+    if (args.rois or args.box) and not args.spatial:
+        raise CompareError("--rois and --box are for --spatial; add --spatial or leave them out.")
+    if args.spatial:
+        if len(catalogs) != 1:
+            raise CompareError("--spatial needs two models of one Dataset: the factors of two Datasets do not lie "
+                               "on the same molecules.")
+        if a.model == b.model:
+            raise CompareError("--spatial needs two different models.")
     if a.label == b.label:
         _note("comparing %s with itself", a.label)
     print(f"A = {a.label} ({len(a.ks)} factors, {len(a.matrix)} genes); B = {b.label} ({len(b.ks)} factors, "
@@ -781,9 +925,13 @@ def _run(args):
     pairs, matched, info = compare(a, b, args.genes, args.metric, args.transform, args.top_genes,
                                    args.min_similarity)
     name = args.name or f"{_safe(a.model)}_vs_{_safe(b.model)}"
+    spatial = None
+    if args.spatial:
+        pairs, matched, spatial = _spatial(args, next(iter(catalogs.values())), a, b, pairs, matched)
     paths = write_results(pairs, matched, info, a, b, args.out_dir, name,
                           {"genes": args.genes, "top_genes": args.top_genes}, draw=not args.no_plot,
-                          label_mode=args.label_mode, font_size=args.font_size, cell_mm=args.cell_mm, dpi=args.dpi)
+                          label_mode=args.label_mode, font_size=args.font_size, cell_mm=args.cell_mm, dpi=args.dpi,
+                          spatial=spatial)
     m = matched[matched.status == "matched"]
     med = f"{float(m.similarity.median()):.3f}" if len(m) else "-"
     print(f"{a.label} vs {b.label}: {info['genes']['used']} genes ({args.genes}), {args.metric}/{args.transform}; "
@@ -794,9 +942,48 @@ def _run(args):
               + (" (mutual best)" if r.mutual_best else ""))
     if len(m) > 8:
         print(f"  ... {len(m) - 8} more in {paths[1]}")
+    if spatial:
+        for ln in spatial["lines"]:
+            print(f"agreement in space: {ln}")
     for p_ in paths:
         print(p_)
     return 0
+
+
+def _spatial(args, catalog, a, b, pairs, matched):
+    """The agreement in space of the script: (pairs, matched, {crosstab, agreement, regions, molecules, lines})."""
+    from cartoagent_lite import composition as C
+    from cartoagent_lite import punkst_run as pr
+    try:
+        regions = C.plan(args.rois, [C.parse_box(x) for x in args.box])
+        binary = pr.require(pr.ensure(args.work, args.punkst, note=lambda m: print(m, flush=True)),
+                            ["export-pmtiles"])
+        table = C.molecule_table(binary, catalog, [a.model, b.model], regions, args.work,
+                                 allow=args.allow_partial_labels, note=_note, say=lambda m: print(m, flush=True))
+    except C.CompositionError as e:
+        raise CompareError(str(e)) from None
+    for r in table.attrs["empty"]:
+        _note("region %s holds no molecule of this Dataset", r)
+    ct = spatial_crosstab(a, b, table, col_a=a.model, col_b=b.model, coverage=1.0)
+    pairs, matched = add_spatial(pairs, matched, ct)
+    agr = spatial_agreement(matched)
+    names = [str(r) for r in dict.fromkeys(table["roi"].astype(str))]
+    counts = float(table["count"].sum())
+    empty = matched[matched["empty_factor"]]
+    lines = [f"regions {', '.join(names)}; {counts:,.0f} molecules read with punkst ({binary}), both models' labels "
+             "on each molecule",
+             "joint mass of a pair of factors = count x P_a x P_b over the up to three most probable factors of each "
+             "model (as cartoagent's compare-models --spatial)",
+             f"{agr['n_agree']} of {agr['n_matched']} pairs matched by gene profile are also the pair that shares "
+             "most molecules" + (f" ({100 * agr['mass_share_agree']:.0f} % of A's mass)"
+                                 if agr["mass_share_agree"] is not None else "")]
+    if len(empty):
+        ea = sorted(int(k) for k in empty.loc[empty.spatial_mass_a <= 0, "K_a"] if k >= 0)
+        eb = sorted(int(k) for k in empty.loc[empty.spatial_mass_b <= 0, "K_b"] if k >= 0)
+        lines.append(f"factors with no mass in these regions (their pairs are not correspondences): A "
+                     f"{ea or '-'}, B {eb or '-'}")
+    return pairs, matched, {"crosstab": ct, "agreement": agr, "regions": names, "molecules": counts,
+                            "lines": lines}
 
 
 def main(argv=None):
@@ -818,6 +1005,10 @@ def main(argv=None):
     except bf.SeveralSamples:
         msg = "This Catalog holds several Samples; give the address of one Sample's catalog.yaml."
     except (CompareError, dp.DotplotError, bf.BookmarkFileError) as e:
+        msg = str(e)
+    except ValueError as e:      # punkst_run.PunkstError, regions.RegionsError: one sentence each
+        if type(e).__name__ not in ("PunkstError", "RegionsError"):
+            raise
         msg = str(e)
     sys.stdout.flush()
     print(f"error: {msg}", file=sys.stderr)

@@ -1,0 +1,130 @@
+---
+name: compare-annotations
+description: >
+  Compare annotation layers of one Sample in regions: pixel programs, cell clusters; crosstabs with
+  agreement, composition; with the installed command also marker shares, Sankey, label groups. Use for
+  "segmentation vs pixel factors", "compare cell types with programs", "what does segmentation miss",
+  "crosstab", "Sankey", "label groups".
+---
+
+<!-- This file is kept in cartoagent-lite (skills/compare-annotations/; lite/skills/compare-annotations/ in a
+     cartoagent checkout). A copy elsewhere is made by a build step: do not edit a copy. -->
+
+# Compare annotation layers
+
+One Sample often carries several sets of labels for the same molecules: the factors of a pixel model, the clusters
+of segmented cells, the same cluster profiles decoded per pixel, labels projected from a reference. Each is a
+**layer**. This skill puts two layers side by side on the same molecules of the same regions: which label of one
+goes with which label of the other, how well the two agree, and what each leaves without a label.
+
+**Commands.** If `reference/cartoagent.md` is in this folder, follow it. Otherwise follow `reference/lite.md`.
+Each step below names what to do; the commands page gives the command for it.
+
+**Where it runs.** Anywhere that can read the Dataset over https and run punkst: the molecules inside each region
+are read with punkst from the Dataset's molecule file, and the cluster of each cell from the cell model's file of
+cells. A region of a few hundred micrometres takes seconds to a minute. Reading a whole Sample is not done by the
+scripts.
+
+## What can be done
+
+| Task | No install (the scripts) | The installed command |
+|---|---|---|
+| crosstab of two layers in regions (a pixel model against the clusters of segmented cells, or two pixel models), with the agreement of the two layers and a heatmap | yes | yes |
+| how much of a region, and of each factor, lies in no cell | yes | yes |
+| composition of the same regions by each layer, with the coverage | yes | yes |
+| a test of each pair of labels (p-values from punkst) | not yet | yes |
+| marker shares of gene sets, and the marker ceiling | not yet | yes |
+| label groups: both layers mapped to shared groups | not yet | yes |
+| Sankey flows between the labels of two or three layers | not yet | yes |
+| the dot-style crosstab, several regions as one, whole Samples, one colour table for all layers | not yet | yes |
+
+When the user asks for a "not yet" row and only the scripts are there, say so in one sentence and offer the
+crosstab. Do not compute a missing part, and no p-value, with code of your own: a test of your own would treat
+every molecule as an independent observation, and its p-values would be far too small.
+
+## 0 · What to settle first
+
+- **The layers.** A pixel model (its factors), the clusters of segmented cells (each molecule takes the cluster of
+  its cell), or the cluster profiles decoded per pixel. The cluster profiles decoded per pixel against the clusters
+  of the cells themselves isolates segmentation: the profiles are the same, so every disagreement comes from where
+  the cell outlines are. Do not drop a layer because it looks bad; ask which layers belong in the comparison.
+- **The regions.** ROI files in µm (skill `define-regions` finds or writes them), or a box. Use the same regions
+  for every layer. Say how they were chosen, and by whose labels: regions picked with one layer's labels favour
+  that layer.
+- **The way of counting.** Weighted (the default: each molecule is shared among its up to three most probable
+  labels of each layer) or hard (each molecule counts once, for its most probable label). The clusters of cells
+  are always one label per molecule. The settings file of each run states which was used.
+
+## 1 · The crosstab
+
+Rows are the labels of layer A, columns the labels of layer B. For each pair the table gives the mass of the
+molecules that carry both labels (`joint`), the share of the row (`frac_of_a`) and of the column (`frac_of_b`), and
+`log2oe`, the log2 of the observed mass over the mass expected if the two layers were unrelated. Only molecules
+labelled in both layers count; `both_coverage` says what share of the region that is.
+
+The summary gives, per region, two numbers for the agreement of the two layers over those molecules: NMI (0 =
+unrelated, 1 = one layer determines the other) and ARI (0 = chance, 1 = the same partition). With weighted counts
+ARI is an approximation: quote it from a run with hard counts, or say so.
+
+## 2 · Molecules in no cell
+
+A layer of cell clusters has no label for a molecule that lies outside every cell, or in a cell that has no
+cluster. With such a layer the crosstab holds these molecules as rows of their own, `no cell` and `cell without a
+cluster`, and the summary gives their share of the region. Their row says which factors of the pixel model the
+molecules outside cells belong to, and what share of each factor lies outside cells: this is what segmentation
+misses in that region.
+
+A large `cell without a cluster` share is usually a reading problem, not biology: the commands page says how to
+see it and what to do.
+
+## 3 · Read the result
+
+- **Quote the coverage first**: the molecules of the region, the share labelled in both layers, and the share in
+  no cell. Shares of the labelled molecules mean little when a third of the region has no label in one layer.
+- **Factors that split a cluster:** a row whose share spreads over several columns. **Clusters that share a
+  factor:** a column fed by several rows (read the column shares).
+- **A cluster that is mostly another type's factor** in a region may be misassigned there. Check with that
+  cluster's own marker genes in the region (skill `marker-dotplot`) before saying so.
+- **`log2oe` is the enrichment, the shares are the size.** A large share with `log2oe` near 0 is only an abundant
+  label. A high `log2oe` on a few molecules is noise.
+- **Names.** Published names are often written by an AI and not reviewed (the caption file says so). Two layers
+  can carry the same name for different things. Describe a label by its marker genes when the name matters.
+
+## 4 · What not to conclude
+
+- The numbers describe; none is a test and none carries a p-value.
+- One region is an anecdote: run every comparable region and give the range.
+- A low agreement does not say which layer is wrong. The molecules of marker genes, drawn as they are (skill
+  `spatial-maps`), are the evidence that no layer controls.
+- Missing is not a class: molecules with no label are left out of the shares, not counted as "other".
+- Do not compare the shares of two layers whose coverage differs much without saying so.
+
+## 5 · Show it
+
+- The heatmap, one per region: layer A in rows, layer B in columns, the heaviest rows first and each column under
+  the row that holds most of it; the rows for molecules with no cell cluster are set apart at the bottom. It has no
+  caption inside it: give the text of its caption file with it.
+- A map of each region with each layer shows where the labels lie (skill `spatial-maps`).
+- Open every figure and look at it before you describe it.
+
+## Ask the user when
+
+- it is unclear which layers and methods belong in the comparison;
+- the regions were chosen with one layer's labels;
+- a large share of a region has no cell cluster;
+- a result would call a cluster misassigned, or a layer wrong.
+
+## Report back
+
+- the Dataset, the two layers, the regions and how they were chosen, and the way of counting (from the settings
+  file);
+- per region: the molecules, the share labelled in both layers, the share in no cell and in a cell without a
+  cluster, NMI and ARI;
+- the pairs that carry most mass, the rows that split and the columns that are shared, with their shares;
+- the heatmap with its caption text;
+- that the numbers describe one Sample and are not tests, and whether the names are drafts.
+
+To find or draw the regions, use the skill `define-regions`; for the composition of regions, the skill
+`compare-conditions`; for the marker genes of a label, the skill `marker-dotplot`; for maps, the skill
+`spatial-maps`; to match the factors of two models by their genes, the skill `compare-models`; to find the Dataset
+and its layers, the skill `find-datasets`.

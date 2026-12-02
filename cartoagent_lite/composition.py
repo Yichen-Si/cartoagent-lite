@@ -4,7 +4,8 @@
 #   bar segments from cartoagent/commands/plot.py (composition_bars), MIT, at 4c064bee. Transform: adapt (errors
 #   are CompositionError, notes go to a `note` callback, a layer is the small Layer below instead of cartoagent's
 #   Dataset layer). The several-layer molecule table read with punkst, the plain bar figure, the caption, the
-#   settings file and the script are new. See PROVENANCE.tsv.
+#   settings file and the script are new. The join of a cell model's cluster labels to the molecules (attach_cells,
+#   NO_CELL, CELL_MARGIN) is moved from cartoagent/molecules.py (attach_cell_layer) at 345257e. See PROVENANCE.tsv.
 """composition — what regions are made of: the share of molecules each factor of a model has inside each region.
 
     python3 cartoagent_lite/composition.py --dataset ADDRESS --models MODEL[,MODEL] \
@@ -14,7 +15,11 @@ A region is an ROI of an ROI file (CartoScope GeoJSON, µm; every ROI of every f
 title) or a box. The molecules inside each region are read with punkst from the Dataset's molecule file, with the
 labels of every model asked for (`molecule_table`: one table, columns x y gene count roi and, per model,
 <model>_K1 <model>_P1 .. _K3 _P3: the three most probable factors of the molecule's pixel and their
-probabilities). Only models decoded per pixel are read here (factor models, and the pixel layer of a cell model).
+probabilities). A model decoded per pixel is read from those columns (factor models, and the pixel layer of a
+cell model). The clusters of segmented cells are the layer `<cell model>-cell`: each molecule takes the cluster of
+the cell it lies in (columns <layer>_K1 and _P1 only). The molecule file gives each molecule's cell id; the cluster
+of each cell is read with punkst from the cell model's file of cells (its column topK), for the box of the region
+plus 60 µm. A molecule in no cell, or in a cell that has no cluster, has no label of that layer.
 
 Weights (the same as cartoagent's `composition`):
 - weighted (default): a molecule adds count x P to each of its up to three factors;
@@ -61,6 +66,9 @@ BASE_COLS = ["x", "y", "gene", "count"]
 DEFAULT_TOP = 10              # factors drawn per model before the rest is one grey 'other' segment
 DEFAULT_MIN_FRACTION = 0.01   # a factor below this share in every region goes to 'other'
 BAR_KINDS = ("stacked", "grouped")
+NO_CELL = ("UNASSIGNED", "", "nan", "NA", "-1")   # cell_id values that mean "in no cell"
+CELL_MARGIN = 60.0            # µm around a region when the cells are read (a cell can straddle the edge)
+CELL_SUFFIX = "-cell"         # '<cell model>-cell': the clusters of segmented cells
 REGION_COLORS = ("#4477aa", "#ee6677", "#228833", "#ccbb44", "#66ccee", "#aa3377", "#bbbbbb", "#222222")
 
 
@@ -109,6 +117,21 @@ def slots(df, lid, hard=False):
             w = np.where((k >= 0) & (p > 0), cnt * p, 0.0)
         out.append((np.where(w > 0, k, -1), w))
     return out
+
+
+def gene_mass(table, slot_list, n):
+    """Genes by labels of a molecule table from weights: gene, '0' .. 'n-1' (floats), each (K, w) pair of
+    slot_list (slots(...)) adding w to the molecule's gene and label K. Every gene of the table is a row; genes
+    sorted. Moved from cartoagent/summaries.py (pseudobulk)."""
+    genes = table["gene"].astype(str).to_numpy()
+    uniq, gi = np.unique(genes, return_inverse=True)
+    mat = np.zeros(len(uniq) * n)
+    for k, w in slot_list:
+        ok = k >= 0
+        mat += np.bincount(gi[ok] * n + k[ok], weights=w[ok], minlength=len(uniq) * n)
+    t = pd.DataFrame(mat.reshape(len(uniq), n), columns=[str(k) for k in range(n)])
+    t.insert(0, "gene", uniq)
+    return t
 
 
 def n_labels(lay, ks, note=_quiet):
@@ -246,16 +269,110 @@ def decode_id(catalog, model):
     return str(dec)
 
 
+def cell_model(catalog, layer):
+    """The cell model of the layer '<model>-cell', or None for another layer. Stops when the Catalog names no file
+    of cells for that model."""
+    lid = str(layer)
+    if not lid.endswith(CELL_SUFFIX):
+        return None
+    mid = lid[:-len(CELL_SUFFIX)]
+    entry = catalog.factor(mid)
+    pm = entry.get("pmtiles") if isinstance(entry.get("pmtiles"), dict) else {}
+    if not pm.get("cells"):
+        raise CompositionError(f"The Catalog names no file of cells for model {mid}, so the layer {lid} cannot be "
+                               "read here.")
+    return mid
+
+
 def layer_of(catalog, model):
-    """The Layer of a model: its id, the number of factors, names and colours from the Catalog's small tables."""
+    """The Layer of a model, or of '<cell model>-cell': its id, the number of labels, names and colours from the
+    Catalog's small tables."""
     from cartoagent_lite import datasets as D
     from cartoagent_lite import regions as R
-    entry = catalog.factor(model)
-    names, _, colours = R.names_colours(catalog, model)
+    mid = cell_model(catalog, model) or model
+    entry = catalog.factor(mid)
+    names, _, colours = R.names_colours(catalog, mid)
     n = entry.get("n_factors")
     if not (isinstance(n, int) and not isinstance(n, bool) and n > 0):
-        n = D.k_from_id(model) or ((max(colours) + 1) if colours else 0)
+        n = D.k_from_id(mid) or ((max(colours) + 1) if colours else 0)
     return Layer(str(model), int(n), dict(names), dict(colours))
+
+
+# ---------------------------------------------------------------- the clusters of segmented cells
+
+def in_cell(df):
+    """Boolean array: the molecule's cell_id is a real id (NO_CELL lists the values that mean 'in no cell')."""
+    if "cell_id" not in df.columns:
+        return np.zeros(len(df), dtype=bool)
+    return (df["cell_id"].notna() & ~df["cell_id"].astype(str).isin(NO_CELL)).to_numpy()
+
+
+def attach_cells(df, lid, labels):
+    """Add <lid>_K1 and <lid>_P1 to a molecule table from each molecule's cell: `labels` is a table cell_id, K
+    (the cluster of each cell; rows without a K are dropped, the first row of a cell counts). A molecule in no
+    cell, or in a cell without a cluster, gets K = -1 and P = 0. Returns {n_molecules, in_cell, labeled,
+    unresolved_cells: molecules in a cell that has no cluster}."""
+    lab = labels.dropna().drop_duplicates("cell_id")
+    lut = pd.Series(pd.to_numeric(lab["K"], errors="coerce").values, index=lab["cell_id"].astype(str))
+    cid = df["cell_id"].astype(str)
+    k = cid.map(lut)
+    inc = ~cid.isin(NO_CELL) & df["cell_id"].notna()
+    unresolved = int((inc & k.isna()).sum())
+    k = k.fillna(-1).astype("int16")
+    df[f"{lid}_K1"] = k.values
+    df[f"{lid}_P1"] = (k.values >= 0).astype("float32")
+    return {"n_molecules": len(df), "in_cell": int(inc.sum()), "labeled": int((k >= 0).sum()),
+            "unresolved_cells": unresolved}
+
+
+def region_box(feats, pad=0.0):
+    """(xmin, ymin, xmax, ymax) of a region's outlines ((title, feature) pairs), widened by pad µm."""
+    from cartoagent_lite import regions as R
+    pts = np.concatenate([r for _, f in feats for r in R.rings_of(f["geometry"])])
+    return (float(pts[:, 0].min() - pad), float(pts[:, 1].min() - pad),
+            float(pts[:, 0].max() + pad), float(pts[:, 1].max() + pad))
+
+
+def cell_labels(binary, catalog, model, box, prefix, fill=False, log=None, note=_quiet):
+    """The cluster of each cell of a cell model inside a box: a table cell_id, K. `punkst export-pmtiles` of the
+    model's file of cells (one point per cell with its id and its cluster, the column topK) into <prefix>.tsv; a
+    table left by an earlier run (<prefix>.done) is not read again. punkst writes topK empty for every cell of a
+    tile in which one value is text (the same issue as for molecule labels): such cells come back with no cluster,
+    and a note says how many. fill: read those cells' clusters in Python from the same file instead
+    (pmtiles_read; slower). Returns (table, info) with info = {source, cells, no_cluster, filled}."""
+    from cartoagent_lite import punkst_run as pr
+    from cartoagent_lite.tables import read_tsv
+    entry = catalog.factor(model)
+    src = catalog.link(entry["pmtiles"]["cells"])
+    done = Path(f"{prefix}.done")
+    if not (done.exists() and Path(f"{prefix}.tsv").exists()):
+        pr.export_pmtiles(binary, src, prefix, box=box, log=log)
+        done.write_text("complete\n")
+    info = {"source": src, "cells": 0, "no_cluster": 0, "filled": 0}
+    if Path(f"{prefix}.tsv").stat().st_size == 0:
+        return pd.DataFrame({"cell_id": [], "K": []}), info
+    df = read_tsv(f"{prefix}.tsv", dtype={"cell_id": str})
+    if "cell_id" not in df.columns:
+        raise CompositionError(f"The file of cells of model {model} has no cell ids, so its clusters cannot be "
+                               "joined to the molecules.")
+    k = pd.to_numeric(df["topK"], errors="coerce") if "topK" in df.columns else pd.Series(np.nan, index=df.index)
+    info.update(cells=len(df), no_cluster=int(k.isna().sum()))
+    if info["no_cluster"] and fill:
+        from cartoagent_lite import pmtiles_read as pt
+        pt.molecule_table(src, f"{prefix}.python.tsv", boxes=[box])
+        py = read_tsv(f"{prefix}.python.tsv", dtype={"cell_id": str})
+        lut = pd.Series(pd.to_numeric(py["topK"], errors="coerce").values, index=py["cell_id"].astype(str))
+        lut = lut[~lut.index.duplicated()]
+        k2 = k.fillna(df["cell_id"].astype(str).map(lut))
+        info["filled"] = int(k.isna().sum() - k2.isna().sum())
+        k = k2
+        note("%d of %d cells came back from punkst without a cluster; %d of them were read in Python "
+             "(--fill-cell-labels)", info["no_cluster"], info["cells"], info["filled"])
+    elif info["no_cluster"]:
+        note("%d of %d cells of %s near this region came back from punkst without a cluster (punkst leaves the "
+             "column empty for a whole tile when one value in it is text); their molecules have no label. "
+             "--fill-cell-labels reads these cells in Python", info["no_cluster"], info["cells"], model)
+    return pd.DataFrame({"cell_id": df["cell_id"].astype(str).to_numpy(), "K": k.to_numpy(dtype=float)}), info
 
 
 def parse_box(text):
@@ -309,7 +426,7 @@ def read_layers(path, decodes, columns=BASE_COLS):
                                f"{', '.join(have) or 'none'}.")
     want = list(columns) + [f"{d}_{s}" for d in decodes.values() for s in SLOTS if f"{d}_{s}" in hdr]
     df = rc.read_export(path, list(dict.fromkeys(want)))
-    out = df[list(columns)].copy()
+    out = df[[c for c in columns if c in df.columns]].copy()     # a file without cell ids has no cell_id column
     for m, d in decodes.items():
         for s in SLOTS:
             src = f"{d}_{s}"
@@ -322,19 +439,27 @@ def _safe(s):
     return re.sub(r"[^A-Za-z0-9._-]+", "_", str(s)) or "region"
 
 
-def molecule_table(binary, catalog, models, regions, work, allow=False, note=_quiet, log=None, say=None):
-    """The molecules inside each region with the labels of every model in `models`: columns x y gene count roi and
-    <model>_K1 .. <model>_P3 per model (read_layers); a molecule inside two regions appears once per region.
+def molecule_table(binary, catalog, models, regions, work, allow=False, note=_quiet, log=None, say=None,
+                   fill_cells=False):
+    """The molecules inside each region with the labels of every layer in `models`: columns x y gene count roi and
+    <model>_K1 .. <model>_P3 per model decoded per pixel (read_layers); a molecule inside two regions appears once
+    per region. A layer '<cell model>-cell' adds the column cell_id (after count) and <layer>_K1, _P1: the cluster
+    of the molecule's cell (cell_labels over the region's box plus CELL_MARGIN, attach_cells; fill_cells as
+    cell_labels' fill).
     regions: plan(...). One `punkst export-pmtiles` per region over the Catalog's genes_all.pmtiles into
     <work>/regions/<catalog id>/; a region read before (the same outline) is not read again. The label check
     (region_counts.check_export_labels) stops when a model's labels came back empty, unless allow.
     attrs: layers (the models), exports {region: file}, labelled {region: {model: share}}, empty [regions with no
-    molecule]."""
+    molecule], cells {region: {layer: the counts of attach_cells and cell_labels}}."""
     from cartoagent_lite import punkst_run as pr
     from cartoagent_lite import region_counts as rc
     from cartoagent_lite import regions as R
     models = [str(m) for m in models]
-    decodes = {m: decode_id(catalog, m) for m in models}
+    cell_layers = {m: cell_model(catalog, m) for m in models}
+    cell_layers = {m: c for m, c in cell_layers.items() if c}
+    decodes = {m: decode_id(catalog, m) for m in models if m not in cell_layers}
+    base_cols = BASE_COLS + (["cell_id"] if cell_layers else [])
+    cells = {}
     src = R.molecules_source(catalog)
     base = Path(work) / "regions" / _safe(catalog.address.catalog_id)
     parts, exports, labelled, empty = [], {}, {}, []
@@ -355,28 +480,41 @@ def molecule_table(binary, catalog, models, regions, work, allow=False, note=_qu
                 say(f"reading the molecules of {name} with punkst from {src}")
             pr.export_pmtiles(binary, src, prefix, roi_file=kept, log=log)
             done.write_text("complete\n")
+            for c in set(cell_layers.values()):      # the region changed: its cells are read again
+                Path(f"{prefix}.{_safe(c)}-cells.box{int(CELL_MARGIN)}.done").unlink(missing_ok=True)
         path = f"{prefix}.tsv"
         exports[name] = path
         if Path(path).stat().st_size == 0:
             empty.append(name)
             continue
-        df = read_layers(path, decodes)
+        df = read_layers(path, decodes, base_cols)
         if not len(df):
             empty.append(name)
             continue
+        if cell_layers and "cell_id" not in df.columns:
+            raise CompositionError("The molecules of this Dataset carry no cell ids, so the clusters of cells "
+                                   "cannot be joined to them here.")
         try:
             shares = rc.check_export_labels(rc.label_shares(df.rename(columns={
                 f"{m}_K1": f"{d}_K1" for m, d in decodes.items()}), list(decodes.values())), path, allow=allow,
-                note=note)
+                note=note) if decodes else {}
         except R.RegionsError as e:
             raise CompositionError(str(e)) from None
         labelled[name] = {m: shares.get(d) for m, d in decodes.items()}
-        df.insert(len(BASE_COLS), "roi", pd.Categorical.from_codes(np.zeros(len(df), dtype=np.int8), [name]))
+        for lid, c in cell_layers.items():
+            if say:
+                say(f"reading the cells of {c} around {name} with punkst")
+            lab, info = cell_labels(binary, catalog, c, region_box(feats, CELL_MARGIN),
+                                    f"{prefix}.{_safe(c)}-cells.box{int(CELL_MARGIN)}", fill=fill_cells, log=log,
+                                    note=note)
+            cells.setdefault(name, {})[lid] = {**attach_cells(df, lid, lab), **info}
+        df.insert(len(base_cols), "roi", pd.Categorical.from_codes(np.zeros(len(df), dtype=np.int8), [name]))
+        df = df[base_cols + ["roi"] + [f"{m}_{s}" for m in models for s in SLOTS if f"{m}_{s}" in df.columns]]
         parts.append(df)
     if not parts:
         raise CompositionError("punkst found no molecule inside the regions given; check their coordinates (µm).")
     out = parts[0] if len(parts) == 1 else pd.concat(parts, ignore_index=True)
-    out.attrs.update(layers=models, exports=exports, labelled=labelled, empty=empty)
+    out.attrs.update(layers=models, exports=exports, labelled=labelled, empty=empty, cells=cells)
     return out
 
 
@@ -509,6 +647,19 @@ def caption(comp, info, kind, hard, top, min_fraction, dataset=None, names_note=
     return text
 
 
+def cell_lines(table, region):
+    """The settings lines of the cell layers of one region: what was joined, and what was lost."""
+    out = []
+    for lid, c in (table.attrs.get("cells", {}).get(region) or {}).items():
+        out.append(f"region {region}, {lid}: cell clusters read with punkst from {c['source']} (column topK, box of "
+                   f"the region plus {CELL_MARGIN:g} µm; joined on cell_id); {c['in_cell']:,} of "
+                   f"{c['n_molecules']:,} molecules lie in a cell, {c['labeled']:,} got a cluster, "
+                   f"{c['unresolved_cells']:,} lie in a cell without a cluster; {c['no_cluster']:,} of {c['cells']:,} "
+                   f"cells came back from punkst without a cluster"
+                   + (f", {c['filled']:,} of them read in Python" if c.get("filled") else ""))
+    return out
+
+
 def settings_text(dataset, layers, regions, hard, top, min_fraction, kind, table, punkst=None):
     """The settings file: the values used, one per line."""
     lines = [f"dataset: {dataset}",
@@ -522,6 +673,7 @@ def settings_text(dataset, layers, regions, hard, top, min_fraction, kind, table
         lab = table.attrs.get("labelled", {}).get(name, {})
         lines.append(f"region {name}: {len(feats)} outline(s); molecule table {ex}; labelled share "
                      + (", ".join(f"{m} {v:.4f}" for m, v in lab.items() if v is not None) or "none read"))
+        lines += cell_lines(table, name)
     lines += [f"bars: {kind}",
               f"factors drawn per model: at most {top} (--top; 0 = all), each reaching {min_fraction:g} of a "
               "region's labelled molecules (--min-fraction); the rest is one grey 'other' segment. These two only "
@@ -570,7 +722,8 @@ def _parser():
                         "CartoStore id")
     p.add_argument("--catalog-dir", metavar="DIR", help="read the Dataset's small files from a local copy")
     p.add_argument("--models", required=True, metavar="MODEL[,MODEL]",
-                   help="one or several models decoded per pixel (factor models), for example MODEL_A,MODEL_B")
+                   help="one or several layers: models decoded per pixel (factor models), for example "
+                        "MODEL_A,MODEL_B, and CELLMODEL-cell for the clusters of segmented cells")
     p.add_argument("--rois", nargs="+", default=[], metavar="FILE",
                    help="ROI files (CartoScope GeoJSON, µm); every ROI is one region, named by its title")
     p.add_argument("--box", action="append", default=[], metavar="NAME=xmin,ymin,xmax,ymax",
@@ -590,6 +743,9 @@ def _parser():
     p.add_argument("--no-plot", action="store_true", help="no figure")
     p.add_argument("--allow-partial-labels", action="store_true",
                    help="go on when most molecules of a region came back without a label (say so in the report)")
+    p.add_argument("--fill-cell-labels", action="store_true",
+                   help="for a CELLMODEL-cell layer: read in Python the clusters of the cells that punkst returned "
+                        "without one (slower)")
     p.add_argument("--font-size", type=float, default=6.5, help="font size in pt (default 6.5)")
     p.add_argument("--dpi", type=int, default=300, help="PNG resolution (default 300)")
     p.add_argument("--out-dir", default="results/composition", metavar="DIR",
@@ -627,13 +783,15 @@ def _run(args):
     catalog, dataset = _open(args.dataset, args.catalog_dir)
     layers, alias_ai = [], []
     for m in models:
-        decode_id(catalog, m)
+        cm = cell_model(catalog, m)
+        if not cm:
+            decode_id(catalog, m)
         layers.append(layer_of(catalog, m))
-        if R.names_colours(catalog, m)[1] == "alias_ai":
+        if R.names_colours(catalog, cm or m)[1] == "alias_ai":
             alias_ai.append(m)
     binary = pr.require(pr.ensure(args.work, args.punkst, note=lambda m: print(m, flush=True)), ["export-pmtiles"])
     table = molecule_table(binary, catalog, models, regions, args.work, allow=args.allow_partial_labels,
-                           note=_note, say=lambda m: print(m, flush=True))
+                           note=_note, say=lambda m: print(m, flush=True), fill_cells=args.fill_cell_labels)
     for r in table.attrs["empty"]:
         _note("region %s holds no molecule of this Dataset: no rows for it", r)
     comp = composition(table, layers, hard=args.hard, note=_note)
@@ -675,8 +833,8 @@ def main(argv=None):
         msg = "This Catalog holds several Samples; give the address of one Sample's catalog.yaml."
     except (CompositionError, dp.DotplotError, bf.BookmarkFileError) as e:
         msg = str(e)
-    except ValueError as e:      # punkst_run.PunkstError, regions.RegionsError: one sentence each
-        if type(e).__name__ not in ("PunkstError", "RegionsError"):
+    except (ValueError, RuntimeError) as e:      # PunkstError, RegionsError, TilesError: one sentence each
+        if type(e).__name__ not in ("PunkstError", "RegionsError", "TilesError"):
             raise
         msg = str(e)
     sys.stdout.flush()

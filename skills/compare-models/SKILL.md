@@ -24,7 +24,8 @@ Similarities describe; they are not tests and carry no p-value.
 Each step below names what to do; the commands page gives the command for it.
 
 **Where it runs.** Anywhere that can read the Datasets over https: only the small model tables they publish are
-read (the gene-by-factor table, the names and the colours). No punkst, no map file. It takes seconds.
+read (the gene-by-factor table, the names and the colours). No punkst, no map file. It takes seconds. The
+agreement in space also reads the molecules inside the regions given, with punkst (seconds to a minute per region).
 
 ## What can be done
 
@@ -33,12 +34,13 @@ read (the gene-by-factor table, the names and the colours). No punkst, no map fi
 | the similarity of every factor pair, the one-to-one pairs, their margins and top genes | yes | yes |
 | the similarity heatmap, with a caption file | yes | yes |
 | colour model B like model A, and draw both maps of one box | yes | yes |
-| agreement in space: where the factors of both models lie on the same molecules | not yet | yes |
+| agreement in space: where the factors of two models of one Dataset lie on the same molecules, in regions | yes | yes |
+| agreement in space for models of two Datasets of the same tissue, and with a test of each pair | not yet | yes |
 | choosing K among the published models | not yet | yes |
 | serial sections: two Samples put in one frame | no | yes |
 
-When the user asks for a "not yet" row and only the scripts are there, say so in one sentence: gene profiles alone
-cannot say whether two factors lie in the same places, and they do not choose K. Offer the gene-profile comparison.
+When the user asks for a "not yet" row and only the scripts are there, say so in one sentence: the scripts do not
+choose K. Offer the gene-profile comparison, and the agreement in space when both models belong to one Dataset.
 Do not compute the missing part with code of your own.
 
 ## 0 · What to settle first
@@ -71,19 +73,35 @@ Do not compute the missing part with code of your own.
 ## 2 · What not to conclude
 
 - A high gene-profile similarity does not show that two factors lie in the same places: say "the same genes", not
-  "the same cells". Only the agreement in space (the installed command) shows where.
+  "the same cells". Only the agreement in space shows where.
 - A factor without a match is not proven absent from the other model: it may be split, merged, or below the
   minimum similarity. Check its runner-up first.
 - A match does not rename a factor. Names stay drafts until the user approves them.
 - The defaults (cosine on the plain distributions, minimum similarity 0.5, colour score 0.3) were set on one kidney
   study. They are a starting point. The settings file of each run states the values used: quote it.
 
-## 3 · Check that it holds
+## 3 · Agreement in space
+
+Two models of one Dataset label the same molecules. Inside regions (ROI files or boxes; skill `define-regions`),
+the mass of the molecules that carry a factor of A and a factor of B says where the factors of the two models lie
+on the same molecules. For each pair the tables gain the shared mass, the share of A's factor that lies on B's
+factor and the reverse, and the log2 of observed over expected; the matched table says, for each gene-profile
+pair, whether it is also the pair that shares most molecules. A second heatmap shows the share of each A factor's
+mass on each B factor.
+
+- A gene-profile pair that is also the pair sharing most molecules is the same program in both models, in these
+  regions.
+- A pair that the genes match but the molecules do not: the factors use the same genes in different places. Report
+  both partners.
+- A factor with no mass in the regions cannot be judged there (`empty_factor`): choose regions that hold it.
+- The shares are those of the regions read, not of the Sample. Say which regions.
+
+## 4 · Check that it holds
 
 Run once more with another transform (clr or sqrt) or metric. Report whether the clear pairs stay. When they do
 not, show both results and let the user decide; do not pick silently.
 
-## 4 · Show it
+## 5 · Show it
 
 - The heatmap: model A in rows, model B in columns, the one-to-one pairs on the diagonal and boxed. It has no
   caption inside it: give the text of its caption file with it.

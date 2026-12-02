@@ -1,16 +1,21 @@
 # Compare conditions: the cartoagent-lite script
 
-No install is needed: one script run with `python3`. It needs the Python packages numpy, pandas and matplotlib
-(when one is missing it stops and says so; install them with `python3 -m pip install numpy pandas matplotlib`) and
-the program punkst, which reads the molecules inside the regions. It writes plain files into one results folder and
-keeps no record of how a result was made.
+No install is needed: two scripts run with `python3`. They need the Python packages numpy, pandas and matplotlib
+(when one is missing a script stops and says so; install them with `python3 -m pip install numpy pandas
+matplotlib`) and the program punkst, which reads the molecules inside the regions and runs the tests. They write
+plain files into one results folder and keep no record of how a result was made.
 
-Today the script does one thing: the composition of regions by the factors of pixel models. What it does not do yet
-is listed under *Not done by the script yet*.
+- `composition.py`: the composition of regions by the factors of pixel models or by the clusters of segmented
+  cells.
+- `region_de.py`: the genes that differ between two regions within each factor (punkst's test, with a volcano
+  figure), and the quick screen of region A against region B.
+
+What they do not do yet is listed under *Not done by the scripts yet*.
 
 ## Where the script is
 
-Set `LITE` once to the cartoagent-lite folder, the one that holds `cartoagent_lite/composition.py`:
+Set `LITE` once to the cartoagent-lite folder, the one that holds `cartoagent_lite/composition.py` and
+`cartoagent_lite/region_de.py`:
 
 - cartoagent-lite as an installed plugin, or a checkout of it: two folders above this skill's folder
   (`<this skill's folder>/../..`);
@@ -22,14 +27,15 @@ LITE=<that folder>
 test -f "$LITE/cartoagent_lite/composition.py" || echo "LITE is not the cartoagent-lite folder"
 ```
 
-`python3 "$LITE/cartoagent_lite/composition.py" --help` lists every option.
+`python3 "$LITE/cartoagent_lite/composition.py" --help` and `python3 "$LITE/cartoagent_lite/region_de.py" --help`
+list every option.
 
 ## punkst
 
-The script looks for punkst in this order: `--punkst PATH`; the variable `CARTOAGENT_PUNKST`; an earlier download
-in the working folder (`<work>/punkst/bin/punkst`); `punkst` on `PATH`; when there is none, it downloads the punkst
-release build for this machine into `<work>/punkst/` and uses it only when it matches the release's checksums;
-when the release has no build for this machine, it stops with one sentence. The skill `spatial-maps` (its
+Both scripts look for punkst in this order: `--punkst PATH`; the variable `CARTOAGENT_PUNKST`; an earlier download
+in the working folder (`<work>/punkst/bin/punkst`); `punkst` on `PATH`; when there is none, they download the punkst
+release build for this machine into `<work>/punkst/` and use it only when it matches the release's checksums;
+when the release has no build for this machine, they stop with one sentence. The skill `spatial-maps` (its
 `reference/lite.md`, section *punkst*) has the details.
 
 ## Composition of regions
@@ -43,8 +49,11 @@ python3 "$LITE/cartoagent_lite/composition.py" --dataset s3://<bucket>/<path>/ca
 Every ROI of every file given to `--rois` is one region, named by its title. `--box` adds a box in µm as one more
 region, for example a control region of the same size; repeat it for more boxes. Two regions with one name are
 refused. `--models <model A>,<model B>` reads several models from the same molecules; each gets its own block of
-bars. Only models decoded per pixel can be read (the Dataset's molecule file carries their labels); the script
-says so in one sentence for another model.
+bars. A model decoded per pixel is read from the Dataset's molecule file, which carries its labels. The clusters of
+segmented cells are the layer `<cell model>-cell`: each molecule takes the cluster of its cell, read with punkst
+from the cell model's file of cells; a molecule in no cell has no label, which shows as a `coverage` below 1 (the
+skill `compare-annotations`, its `reference/lite.md`, says more). The script says so in one sentence for a model
+that has neither.
 
 The script reads `catalog.yaml` and the model's names and colours over https and prints one `read <link>` line per
 file, then runs punkst once per region. A region read before is not read again (the working folder keeps its
@@ -53,7 +62,7 @@ molecule table).
 | Option | Default | Meaning |
 |---|---|---|
 | `--dataset` | | the Catalog address of one Sample, or a CartoStore id |
-| `--models` | | one or several pixel models, separated by commas |
+| `--models` | | one or several layers, separated by commas: pixel models, and `<cell model>-cell` for the clusters of cells |
 | `--rois FILE ..` | | ROI files (CartoScope GeoJSON, µm) |
 | `--box NAME=x0,y0,x1,y1` | | a box in µm as a region; repeatable; without `NAME=` it is called `box` |
 | `--hard` | weighted | count each molecule once, for its most probable factor. The default shares each molecule among its up to three most probable factors by their probabilities, as the installed command does |
@@ -63,6 +72,7 @@ molecule table).
 | `--label-mode` | `K:name` | factor labels in the key: `K:name`, `name` or `K` |
 | `--no-plot` | | no figure |
 | `--allow-partial-labels` | | go on when most molecules of a region came back without a label; say so in the report |
+| `--fill-cell-labels` | | for a `-cell` layer: read in Python the clusters of the cells that punkst returned without one (slower) |
 | `--font-size`, `--dpi` | 6.5, 300 | font size in pt, PNG resolution |
 | `--out-dir DIR` | `results/composition` | the results folder |
 | `--work DIR` | `work` | the working folder (punkst's molecule tables) |
@@ -90,9 +100,96 @@ A region with no molecule gets a note and no rows. When most molecules of a regi
 script stops: punkst lost the labels of some tiles when it exported them. Try a region elsewhere, or pass
 `--allow-partial-labels` and say in the report that the labels are partial.
 
-## Not done by the script yet
+## Genes that differ between two regions, within each factor
 
-Composition by cell clusters, by gene sets or by label groups, and the composition of a whole Sample; the genes
-that differ between two regions within each factor and the volcano plot; the quick screen of region A against
-region B; the abundance of factors across Samples; the genes that differ between Samples. They are done by the
-installed command only. Say so in one sentence when asked, and compute no p-value with code of your own.
+```bash
+python3 "$LITE/cartoagent_lite/region_de.py" --dataset s3://<bucket>/<path>/catalog.yaml --model <model> \
+    --a <regions of interest>.geojson --a-name <name A> \
+    --b-box "<x0>,<y0>,<x1>,<y1>" --b-name <name B> \
+    --factors <K>,<K> --out-dir results/region-de --work work
+```
+
+Region A is every ROI of the files given to `--a`, taken together, plus every `--a-box`; region B the same with
+`--b` and `--b-box`. `--a-title` (and `--b-title`) keeps only the ROIs with these titles, so two ROIs of one file
+can be A and B. A region is named by `--a-name` / `--b-name`, else by the title of its one ROI, else `A` / `B`.
+
+punkst (it must have the sub-command `conditional-de-region-pixel`; the script checks and says so in one sentence)
+reads the molecules of both regions from the Dataset's molecule file, bins them into grid units per factor and
+tests each gene within each factor. **beta > 0 means higher in B.**
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--model` | | the factor model to test within (a model decoded per pixel) |
+| `--a FILE ..`, `--b FILE ..` | | ROI files of region A and of region B |
+| `--a-title`, `--b-title` | all | only the ROIs with these titles |
+| `--a-box`, `--b-box` | | a box `x0,y0,x1,y1` in µm; repeatable |
+| `--a-name`, `--b-name` | see above | the names of the two regions in the tables |
+| `--grid-size` | 20 | the grid unit in µm; the units are the observations of the test |
+| `--min-count` | 10 | the least count of a factor in a grid unit |
+| `--min-gene-total` | 30 | the least count of a gene in a factor, both regions together |
+| `--min-prob` | punkst's, 0.01 | the least probability for a molecule to count in a factor |
+| `--min-units` | 10 | `low_n` is set when a factor has fewer grid units than this in one region |
+| `--max-pval` | keep all | drop table rows with p above this, after the false discovery rate was computed over all rows |
+| `--threads` | 4 | threads punkst uses |
+| `--factors K,K` | the 4 with most molecules | the factors drawn, one panel each |
+| `--max-factors` | 4 | panels drawn when `--factors` is not given |
+| `--fdr` | 0.05 | a gene is coloured below this false discovery rate |
+| `--keep-low-n` | | also colour genes of factors flagged `low_n` |
+| `--label-top` | 5 | genes named per side of a panel |
+| `--genes G,G` | | genes to name in every panel that has them |
+| `--label-mode` | `K:name` | panel titles: `K:name`, `name` or `K` |
+| `--no-plot` | | no figure |
+
+`--font-size`, `--dpi`, `--out-dir` (default `results/region-de`), `--work`, `--name` (default
+`<model>.<A>_vs_<B>`), `--punkst`, `--dataset` and `--catalog-dir` are as for the composition script. The defaults
+above are the installed command's values; the settings file states every one used.
+
+| File | What |
+|---|---|
+| `<name>.region-de.tsv` | one row per factor and gene tested: `contrast K name gene beta se log10p fdr count_a count_b direction absent_in pi_a pi_b total_count n_units_a factor_count_a n_units_b factor_count_b low_n` |
+| `<name>.region-de.abundance.tsv` | one row per factor: its count in A and B, `fc` (the share in B over the share in A), `n_units_a`, `n_units_b`, `low_n`, `direction` |
+| `<name>.region-de.volcano.png`, `.pdf` | one panel per factor: `beta` against -log10 p; blue: higher in A, red: higher in B, grey: not significant or `low_n`; no caption text in the figure |
+| `<name>.region-de.volcano.caption.md` | the caption: the regions, the direction, the thresholds, the genes that pass per factor, and whether the names are drafts |
+| `<name>.region-de.settings.txt` | every threshold used, the regions, the genes tested, the row counts and where punkst's own tables are |
+
+For the same regions, model and thresholds the installed command writes the same table. The installed command's
+`plot de` reads this table too.
+
+## The quick screen of region A against region B
+
+```bash
+python3 "$LITE/cartoagent_lite/region_de.py" --dataset s3://<bucket>/<path>/catalog.yaml --model <model> \
+    --a <regions of interest>.geojson --a-name <name A> --b <control>.geojson --b-name <name B> \
+    --screen --out-dir results/region-de --work work
+```
+
+`--screen` runs the screen instead of the test: the molecules of each region are read with punkst and added up by
+gene and factor, and punkst's `de-chisq` compares the two tables within each factor. **fold_change > 1 means higher
+in A**, the opposite sign of the test. Every molecule counts as an independent observation, so the p-values are far
+too small: use the screen to choose genes and factors, and the test to report them.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--screen` | | run the quick screen instead of the test |
+| `--min-fc` | 1.5 | the fold change a gene must reach, either way |
+| `--max-pval` | 0.001 | punkst's p-value cut |
+| `--min-count` | 10 | the least count of a gene in a factor |
+| `--min-gene-total` | 20 | the least count of a gene over all factors |
+| `--min-factor-total` | 100 | `low_n` is set when a factor's total in one region is below this |
+| `--rank-by` | `log10p` | rank the genes of a factor and direction by p, or by fold change (`fc`) |
+| `--top` | 20 | rows kept per factor and direction (0 = all) |
+| `--factors K,K` | all | only these factors in the table |
+| `--hard` | weighted | count each molecule once, for its most probable factor |
+| `--allow-partial-labels` | | go on when most molecules of a region came back without a label; say so in the report |
+
+Result files: `<name>.screen.tsv` (`layer K name rank gene fold_change log10p chi2 count gene_total frac_in_K
+label_a label_b count_a count_b factor_total_a factor_total_b direction low_n`), the two count tables
+`<name>.<A>.counts.tsv` and `<name>.<B>.counts.tsv` (genes by factors), and `<name>.screen.settings.txt` with every
+threshold used. The screen draws no figure.
+
+## Not done by the scripts yet
+
+Composition by gene sets or by label groups, and the composition of a whole Sample; one region against the whole
+Sample; the genes that differ between two regions with no model; the abundance of factors across Samples; the
+genes that differ between Samples or within one cell type; the dot plot of the genes that differ. They are done by
+the installed command only. Say so in one sentence when asked, and compute no p-value with code of your own.

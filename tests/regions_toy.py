@@ -2,8 +2,10 @@
 """Shared by the region tests (not a test itself): the toy Catalog folder, a made-up molecule table in punkst's
 export layout (two dense patches of the target factors over background and noise), and a stand-in for punkst that
 answers export-pmtiles (rows of the toy table inside the region or box), draw-pixel-factors and draw-pixel-features
-(a plain PNG of the right size), de-chisq (the top gene of each label) and `<sub-command> --help` (exit 0 for these
-four, as punkst does), so no test needs punkst or the network."""
+(a plain PNG of the right size), de-chisq (the top gene of each label; with two count tables the genes whose share
+differs), conditional-de-region-pixel (made-up tables in punkst's layout) and `<sub-command> --help` (exit 0 for
+these five, as punkst does), so no test needs punkst or the network. An export of a file whose name holds `cells` reads
+the table named by FAKE_PUNKST_CELLS when that is set (a cell model's file of cells)."""
 
 import os
 import stat
@@ -58,7 +60,8 @@ import json, os, sys
 sys.path.insert(0, {repo!r})
 args = sys.argv[1:]
 if "--help" in args:      # the sub-command check of punkst_run.require; not written to the log
-    known = ("export-pmtiles", "draw-pixel-factors", "draw-pixel-features", "de-chisq")
+    known = ("export-pmtiles", "draw-pixel-factors", "draw-pixel-features", "de-chisq",
+             "conditional-de-region-pixel")
     lacks = os.environ.get("FAKE_PUNKST_LACKS", "").split(",")
     sys.exit(0 if args[0] in known and args[0] not in lacks else 1)
 log = os.environ.get("FAKE_PUNKST_LOG")
@@ -76,7 +79,10 @@ if cmd == "export-pmtiles":
     import numpy as np
     from matplotlib.path import Path as MplPath
     from cartoagent_lite.regions import rings_of
-    lines = open(os.environ["FAKE_PUNKST_SOURCE"]).read().splitlines()
+    src = os.environ["FAKE_PUNKST_SOURCE"]
+    if "cells" in os.path.basename(opt("--in") or "") and os.environ.get("FAKE_PUNKST_CELLS"):
+        src = os.environ["FAKE_PUNKST_CELLS"]          # a cell model's file of cells: its own table
+    lines = open(src).read().splitlines()
     hdr, rows = lines[0], lines[1:]
     xy = np.array([[float(v) for v in r.split("\t")[:2]] for r in rows])
     keep = np.ones(len(rows), dtype=bool)
@@ -125,6 +131,22 @@ elif cmd == "de-chisq":
     if os.environ.get("FAKE_DECHISQ_EMPTY"):
         open(out, "w").close()
         sys.exit(0)
+    second = args[args.index("--input") + 2]
+    if not second.startswith("--"):        # two count tables: per label, the gene with the largest ratio A / B
+        a, b = ([l.split("\t") for l in open(f).read().splitlines()] for f in (opt("--input"), second))
+        with open(out, "w") as fh:
+            fh.write("gene\tfactor\tChi2\tpval\tFoldChange\tgene_total\tlog10pval\tCount1\tCount2\n")
+            for j, k in enumerate(a[0][1:]):
+                ta = sum(float(r[1 + j]) for r in a[1:]) or 1.0
+                tb = sum(float(r[1 + j]) for r in b[1:]) or 1.0
+                for ra, rb in zip(a[1:], b[1:]):
+                    ca, cb = float(ra[1 + j]), float(rb[1 + j])
+                    fc = ((ca + 0.5) / ta) / ((cb + 0.5) / tb)
+                    if ca + cb >= float(opt("--min-count")) and (fc >= float(opt("--min-fc"))
+                                                                 or fc <= 1 / float(opt("--min-fc"))):
+                        fh.write(f"{ra[0]}\t{k}\t{10 * abs(ca - cb):.4f}\t\t{fc:.4f}\t{ca + cb:.4f}\t"
+                                 f"{abs(ca - cb) / 10:.4f}\t{ca:.4f}\t{cb:.4f}\n")
+        sys.exit(0)
     lines = open(opt("--input")).read().splitlines()
     labels = lines[0].split("\t")[1:]
     rows = [l.split("\t") for l in lines[1:]]
@@ -135,6 +157,29 @@ elif cmd == "de-chisq":
             tot = sum(float(v) for v in best[1:])
             if float(best[1 + j]) > 0:
                 fh.write(f"{best[0]}\t{k}\t100.0\t1e-20\t8.0\t{tot}\t20.0\n")
+elif cmd == "conditional-de-region-pixel":
+    # made-up tables in punkst's layout: factor 0 has enough grid units in both regions, factor 1 too few in B
+    out, a, b = opt("--out"), opt("--region-label-neg"), opt("--region-label-pos")
+    for f in (opt("--region-neg"), opt("--region-pos"), opt("--features")):
+        assert os.path.isfile(f), f
+    genes = open(opt("--features")).read().split()
+    with open(f"{out}.{a}_vs_{b}.tsv", "w") as fh:
+        fh.write("Slice\tFeature\tBeta\tlog10p\tPi0\tPi1\tTotalCount\tBeta_deconv\tFC_deconv\tlog10p_deconv\n")
+        for i, g in enumerate(genes):
+            beta = (i - len(genes) / 2) * 0.5
+            fh.write(f"0\t{g}\t{beta:.4e}\t{abs(beta) * 4:.4f}\t0.1\t0.2\t{100 + i}\t0\t0\t-1.0000\n")
+            fh.write(f"1\t{g}\t{-beta:.4e}\t{abs(beta) * 2:.4f}\t0.2\t0.1\t{50 + i}\t0\t0\t-1.0000\n")
+    with open(f"{out}.{a}_vs_{b}.da.tsv", "w") as fh:
+        fh.write("Slice\tCount0\tCount1\tFC\tChi2\tlog10p\n0\t900.0\t300.0\t0.5\t50.0\t12.0\n"
+                 "1\t100.0\t40.0\t2.0\t20.0\t5.0\n")
+    with open(f"{out}.nobs.tsv", "w") as fh:
+        fh.write(f"Slice\tData\tnUnits\tTotalCount\n0\t{a}\t40\t900.0\n0\t{b}\t25\t300.0\n"
+                 f"1\t{a}\t12\t100.0\n1\t{b}\t3\t40.0\n")
+    with open(f"{out}.sums.tsv", "w") as fh:
+        fh.write("Slice\tData\tFeature\tTotalCount\n")
+        for i, g in enumerate(genes):
+            fh.write(f"0\t{a}\t{g}\t{0.0 if i == 0 else 60 + i}\n0\t{b}\t{g}\t{40 + i}\n")
+            fh.write(f"1\t{a}\t{g}\t{30 + i}\n1\t{b}\t{g}\t{20 + i}\n")
 else:
     print("Unknown command: " + cmd, file=sys.stderr)
     sys.exit(1)

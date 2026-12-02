@@ -5,7 +5,8 @@
 """punkst_run — find punkst, or download the punkst release build for this machine (RELEASE_URL), and run it.
 
 punkst reads the molecules of a deployed Dataset (`punkst export-pmtiles` over https, only the tiles a region
-needs), draws maps (`draw-pixel-factors`, `draw-pixel-features`) and runs the marker test (`punkst de-chisq`).
+needs), draws maps (`draw-pixel-factors`, `draw-pixel-features`) and runs the marker test (`punkst de-chisq`) and the
+test of two regions within each factor (`punkst conditional-de-region-pixel`).
 Standard library only.
 
 Where the program comes from (`find`, in this order):
@@ -643,6 +644,44 @@ def de_chisq_args(counts, out_tsv, min_fc=1.5, max_pval=1e-3, min_count=10, min_
     """The arguments of `punkst de-chisq` one-against-the-rest on one count table (`Feature 0 .. n-1`)."""
     return ["de-chisq", "--input", str(counts), "--out", str(out_tsv), "--min-fc", min_fc, "--max-pval", max_pval,
             "--min-count", min_count, "--min-count-per-feature", min_gene_total, "--neighbor-k", neighbors]
+
+
+def de_chisq_pair_args(counts_a, counts_b, out_tsv, min_fc=1.5, max_pval=1e-3, min_count=10, min_gene_total=100):
+    """The arguments of `punkst de-chisq` with two count tables (`Feature 0 .. n-1`, the same genes and labels):
+    within each label, the genes of table A against table B (FoldChange > 1: higher in A)."""
+    return ["de-chisq", "--input", str(counts_a), str(counts_b), "--out", str(out_tsv), "--min-fc", min_fc,
+            "--max-pval", max_pval, "--min-count", min_count, "--min-count-per-feature", min_gene_total]
+
+
+def pixel_source_args(pmtiles, decode_id, n_factors, features):
+    """How punkst's pixel tests read a model's labels from a Dataset's molecule file: `--pmtiles` with the names of
+    its gene and count fields, the prefix of the model's label columns (its decode id), K and the gene list file."""
+    return ["--pmtiles", str(pmtiles), "--pmtiles-feature-field", "gene", "--pmtiles-count-field", "count",
+            "--pmtiles-factor-prefix", str(decode_id), "--K", int(n_factors), "--features", str(features)]
+
+
+CDE_REGION = dict(grid_size=20, min_count=10, min_gene_total=30)   # cartoagent's `de region` values
+
+
+def conditional_de_region_args(source, region_a, region_b, label_a, label_b, out_prefix, grid_size=20, min_count=10,
+                               min_gene_total=30, threads=1, min_prob=None, perm=0, seed=1):
+    """The arguments of `punkst conditional-de-region-pixel` (no program name): within each factor, the genes of
+    region A (punkst's negative side) against region B (the positive side: Beta > 0 means higher in B). source:
+    the arguments that name the input (pixel_source_args). region_a, region_b: one GeoJSON file each. Molecules are
+    binned into grid_size µm units per factor; min_count: the least count of a factor in a unit; min_gene_total:
+    the least count of a gene in a factor over both regions. --max-pval is never passed: punkst would drop rows
+    before the false discovery rate is computed over all of them. punkst writes <out_prefix>.<A>_vs_<B>.tsv,
+    .da.tsv, <out_prefix>.nobs.tsv and .sums.tsv."""
+    args = ["conditional-de-region-pixel", *source,
+            "--region-neg", str(region_a), "--region-pos", str(region_b),
+            "--region-label-neg", str(label_a), "--region-label-pos", str(label_b),
+            "--grid-size", grid_size, "--min-count", min_count, "--min-count-per-feature", min_gene_total,
+            "--threads", threads]
+    if min_prob is not None:
+        args += ["--min-prob", min_prob]
+    if perm:
+        args += ["--perm", perm, "--seed", seed]
+    return args + ["--out", str(out_prefix)]
 
 
 def de_chisq(binary, counts, out_prefix, log=None):

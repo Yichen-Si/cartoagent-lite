@@ -61,7 +61,7 @@ def check_skill_md():
     table = [ln for ln in text.splitlines() if ln.startswith("| ") and ln.count("|") == 4]
     yes = [ln for ln in table if re.search(r"\|\s*yes\s*\|\s*yes\s*\|$", ln)]
     later = [ln for ln in table if re.search(r"\|\s*(not yet|no)\s*\|\s*yes\s*\|$", ln)]
-    assert len(yes) == 3, yes
+    assert len(yes) == 4 and any("agreement in space" in ln for ln in yes), yes
     for kind in ("agreement in space", "choosing K", "serial sections"):
         assert any(kind in ln for ln in later), f"{kind} is not done by the scripts: the table must say so"
     for words in ("Do not compute the missing part with code of your own.", "not a correspondence",
