@@ -630,7 +630,7 @@ def _parser():
 
 def _run(args):
     from cartoagent_lite import composition as C
-    from cartoagent_lite import punkst_run as pr
+    from cartoagent_lite import molecules as M
     from cartoagent_lite import regions as R
     from cartoagent_lite.tables import write_tsv
     if args.top < 0 or not 0 <= args.min_fraction <= 1 or args.font_size <= 0:
@@ -656,7 +656,7 @@ def _run(args):
         layers.append(C.layer_of(catalog, m))
         if R.names_colours(catalog, cm or m)[1] == "alias_ai":
             alias_ai.append(m)
-    binary = pr.require(pr.ensure(args.work, args.punkst, note=lambda m: print(m, flush=True)), ["export-pmtiles"])
+    binary = M.reader(args.work, args.punkst)          # None: the molecules are read with Python (slower)
     table = C.molecule_table(binary, catalog, models, regions, args.work, allow=args.allow_partial_labels,
                              note=_note, say=lambda m: print(m, flush=True))
     for r in table.attrs["empty"]:

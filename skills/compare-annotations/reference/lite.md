@@ -31,8 +31,10 @@ test -f "$LITE/cartoagent_lite/crosstab.py" || echo "LITE is not the cartoagent-
 The scripts look for punkst in this order: `--punkst PATH`; the variable `CARTOAGENT_PUNKST`; an earlier download
 in the working folder (`<work>/punkst/bin/punkst`); `punkst` on `PATH`; when there is none, they download the
 punkst release build for this machine into `<work>/punkst/` and use it only when it matches the release's
-checksums; when the release has no build for this machine, they stop with one sentence. The skill `spatial-maps`
-(its `reference/lite.md`, section *punkst*) has the details.
+checksums. When no working punkst can be had (the release has no build for this machine, the download fails, or
+the punkst found is older than v0.1.5), `crosstab.py`, `composition.py` and `marker_shares.py` read the molecules
+of the regions with Python instead: slower, the same numbers, and one line of the log says so and why. The skill
+`spatial-maps` (its `reference/lite.md`, section *punkst*) has the details.
 
 ## The layers
 
@@ -109,7 +111,7 @@ share on the other side is of all the region's molecules of that label (how much
 installed command gives the same shares, with hard counts, in its table of what segmentation misses.
 
 **Cells without a cluster.** The script prints a note with the number of cells the file gives no cluster, and
-their molecules go to the row `cell without a cluster`. punkst v0.1.5 or newer is needed.
+their molecules go to the row `cell without a cluster`. A punkst older than v0.1.5 is not used.
 
 ## Composition of the same regions
 

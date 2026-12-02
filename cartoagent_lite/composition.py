@@ -353,16 +353,17 @@ def region_box(feats, pad=0.0):
 
 def cell_labels(binary, catalog, model, box, prefix, log=None, note=_quiet):
     """The cluster of each cell of a cell model inside a box: a table cell_id, K. `punkst export-pmtiles` of the
-    model's file of cells (one point per cell with its id and its cluster, the column topK) into <prefix>.tsv; a
+    model's file of cells (one point per cell with its id and its cluster, the column topK; binary None: the same
+    table read with Python, cartoagent_lite.molecules) into <prefix>.tsv; a
     table left by an earlier run (<prefix>.done) is not read again. A cell the file gives no cluster has K empty,
     and a note says how many. Returns (table, info) with info = {source, cells, no_cluster}."""
-    from cartoagent_lite import punkst_run as pr
+    from cartoagent_lite import molecules as M
     from cartoagent_lite.tables import read_tsv
     entry = catalog.factor(model)
     src = catalog.link(entry["pmtiles"]["cells"])
     done = Path(f"{prefix}.done")
     if not (done.exists() and Path(f"{prefix}.tsv").exists()):
-        pr.export_pmtiles(binary, src, prefix, box=box, log=log)
+        M.export(binary, src, prefix, box=box, log=log)
         done.write_text("complete\n")
     info = {"source": src, "cells": 0, "no_cluster": 0}
     if Path(f"{prefix}.tsv").stat().st_size == 0:
@@ -448,17 +449,19 @@ def molecule_table(binary, catalog, models, regions, work, allow=False, note=_qu
     <model>_K1 .. <model>_P3 per model decoded per pixel (read_layers); a molecule inside two regions appears once
     per region. A layer '<cell model>-cell' adds the column cell_id (after count) and <layer>_K1, _P1: the cluster
     of the molecule's cell (cell_labels over the region's box plus CELL_MARGIN, attach_cells).
-    regions: plan(...). One `punkst export-pmtiles` per region over the Catalog's genes_all.pmtiles into
+    regions: plan(...). One `punkst export-pmtiles` per region over the Catalog's genes_all.pmtiles (binary None:
+    the same table read with Python, cartoagent_lite.molecules) into
     <work>/regions/<catalog id>/; a region read before (the same outline) is not read again. The label check
     (region_counts.check_export_labels) stops when a model's labels came back empty, unless allow.
     attrs: layers (the models), exports {region: file}, labelled {region: {model: share}}, empty [regions with no
     molecule], cells {region: {layer: the counts of attach_cells and cell_labels}}."""
+    from cartoagent_lite import molecules as M
     from cartoagent_lite import position_labels as PL
-    from cartoagent_lite import punkst_run as pr
     from cartoagent_lite import region_counts as rc
     from cartoagent_lite import regions as R
     from cartoagent_lite.tables import read_header
     models = [str(m) for m in models]
+    tool = "punkst" if binary else "Python"
     cell_layers = {m: cell_model(catalog, m) for m in models}
     cell_layers = {m: c for m, c in cell_layers.items() if c}
     decodes = {m: decode_id(catalog, m) for m in models if m not in cell_layers}
@@ -481,8 +484,8 @@ def molecule_table(binary, catalog, models, regions, work, allow=False, note=_qu
             done.unlink(missing_ok=True)
             geo.replace(kept)
             if say:
-                say(f"reading the molecules of {name} with punkst from {src}")
-            pr.export_pmtiles(binary, src, prefix, roi_file=kept, log=log)
+                say(f"reading the molecules of {name} with {tool} from {src}")
+            M.export(binary, src, prefix, roi_file=kept, log=log)
             done.write_text("complete\n")
             for c in set(cell_layers.values()):      # the region changed: its cells are read again
                 Path(f"{prefix}.{_safe(c)}-cells.box{int(CELL_MARGIN)}.done").unlink(missing_ok=True)
@@ -529,7 +532,7 @@ def molecule_table(binary, catalog, models, regions, work, allow=False, note=_qu
                 raise CompositionError(f"The molecules of this Dataset carry no cell id and the Catalog names no "
                                        f"cell outlines for model {c}, so the layer {lid} cannot be read here.")
             if say:
-                say(f"reading the cells of {c} around {name} with punkst")
+                say(f"reading the cells of {c} around {name} with {tool}")
             lab, info = cell_labels(binary, catalog, c, region_box(feats, CELL_MARGIN),
                                     f"{prefix}.{_safe(c)}-cells.box{int(CELL_MARGIN)}", log=log, note=note)
             cells.setdefault(name, {})[lid] = {**attach_cells(df, lid, lab), **info}
@@ -537,7 +540,7 @@ def molecule_table(binary, catalog, models, regions, work, allow=False, note=_qu
         df = df[base_cols + ["roi"] + [f"{m}_{s}" for m in models for s in SLOTS if f"{m}_{s}" in df.columns]]
         parts.append(df)
     if not parts:
-        raise CompositionError("punkst found no molecule inside the regions given; check their coordinates (µm).")
+        raise CompositionError("There is no molecule inside the regions given; check their coordinates (µm).")
     out = parts[0] if len(parts) == 1 else pd.concat(parts, ignore_index=True)
     out.attrs.update(layers=models, exports=exports, labelled=labelled, empty=empty, cells=cells)
     return out
@@ -702,7 +705,8 @@ def settings_text(dataset, layers, regions, hard, top, min_fraction, kind, table
              "weights: " + ("hard (count, for the most probable factor K1 only)" if hard else
                             "weighted (count x P over the up to three most probable factors K1..K3; the default, "
                             "as in cartoagent's composition)"),
-             f"punkst: {punkst}" if punkst else "punkst: not run"] + list(extra)
+             f"punkst: {punkst}" if punkst else "punkst: not run (the molecules were read with Python, or not "
+             "read)"] + list(extra)
     for name, feats in regions:
         ex = table.attrs.get("exports", {}).get(name)
         lab = table.attrs.get("labelled", {}).get(name, {})
@@ -809,7 +813,7 @@ def _open(dataset, catalog_dir):
 
 
 def _run(args):
-    from cartoagent_lite import punkst_run as pr
+    from cartoagent_lite import molecules as M
     from cartoagent_lite import regions as R
     if args.top < 0 or not 0 <= args.min_fraction <= 1 or args.font_size <= 0:
         raise CompositionError("--top must be 0 or more, --min-fraction between 0 and 1 and --font-size above 0.")
@@ -830,7 +834,7 @@ def _run(args):
         layers.append(layer_of(catalog, m))
         if R.names_colours(catalog, cm or m)[1] == "alias_ai":
             alias_ai.append(m)
-    binary = pr.require(pr.ensure(args.work, args.punkst, note=lambda m: print(m, flush=True)), ["export-pmtiles"])
+    binary = M.reader(args.work, args.punkst)
     table = molecule_table(binary, catalog, models, regions, args.work, allow=args.allow_partial_labels,
                            note=_note, say=lambda m: print(m, flush=True))
     for r in table.attrs["empty"]:

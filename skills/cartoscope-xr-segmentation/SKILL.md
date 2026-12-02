@@ -23,9 +23,16 @@ description: >
 A batch change in the user's browser: rules in skill `cartoscope-roi-geojson` (Rules for the user's browser).
 
 > **Paths.** `cartoagent_lite/`, `js/`, `scripts/`, `docs/`, `runbooks/` and `skills/` below are relative to the
-> cartoagent-lite root: `${CLAUDE_PLUGIN_ROOT}` when this skill is loaded from the installed plugin, the
-> repository root in a checkout. Run modules as `python3 "${CLAUDE_PLUGIN_ROOT}/cartoagent_lite/<module>.py"`;
-> in a checkout, first `export CLAUDE_PLUGIN_ROOT="$(git rev-parse --show-toplevel)"`.
+> cartoagent-lite root: the folder that holds `cartoagent_lite/`, two folders above this skill's folder
+> (`<this skill's folder>/../..`), for the installed plugin and for a checkout alike. Your coding agent says where
+> this skill's folder is: Claude Code as the skill's base directory when it loads the skill, Codex as the path of
+> this `SKILL.md` in its list of skills. Set `LITE` once to that root and run modules as
+> `python3 "$LITE/cartoagent_lite/<module>.py"`:
+>
+> ```bash
+> LITE=<that folder>
+> test -f "$LITE/cartoagent_lite/roi_annotate.py" || echo "LITE is not the cartoagent-lite folder"
+> ```
 
 Xenium Ranger's cell-segmentation boundaries live in a pmtiles object on S3.
 Extraction, filtering and CartoScope-native conversion are **already headless** —
@@ -77,7 +84,7 @@ Within a parent ROI, excluding cells that duplicate existing ROIs, emitting
 CartoScope-native per-ROI files:
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}"/cartoagent_lite/xr_boundaries.py \
+python3 "$LITE"/cartoagent_lite/xr_boundaries.py \
   --region-geojson parent_roi.geojson \
   --dataset <registry-key> \
   --within-roi parent_roi.geojson \
@@ -91,11 +98,11 @@ Variants:
 
 ```bash
 # A whole rectangle instead of a polygon (xmin,ymin,xmax,ymax in the catalog frame)
-python3 "${CLAUDE_PLUGIN_ROOT}"/cartoagent_lite/xr_boundaries.py --bbox <xmin,ymin,xmax,ymax> --dataset <key> \
+python3 "$LITE"/cartoagent_lite/xr_boundaries.py --bbox <xmin,ymin,xmax,ymax> --dataset <key> \
   --output xr_cells.geojson
 
 # One FeatureCollection instead of per-ROI files (properties: cell_id, centroid, area)
-python3 "${CLAUDE_PLUGIN_ROOT}"/cartoagent_lite/xr_boundaries.py --region-geojson region.geojson --dataset <key> \
+python3 "$LITE"/cartoagent_lite/xr_boundaries.py --region-geojson region.geojson --dataset <key> \
   --output xr_cells.geojson
 ```
 

@@ -935,7 +935,7 @@ def _parser():
 
 def _run(args):
     from cartoagent_lite import composition as C
-    from cartoagent_lite import punkst_run as pr
+    from cartoagent_lite import molecules as M
     from cartoagent_lite import regions as R
     from cartoagent_lite.tables import write_tsv
     models = [m.strip() for m in args.models.split(",") if m.strip()]
@@ -973,7 +973,7 @@ def _run(args):
     band = axis.band_rings(dmin, dmax, note=_note)
     box = read_box(R.rings_bounds(band))
     regions = C.plan([], [("axis", box)])
-    binary = pr.require(pr.ensure(args.work, args.punkst, note=lambda m: print(m, flush=True)), ["export-pmtiles"])
+    binary = M.reader(args.work, args.punkst)          # None: the molecules are read with Python (slower)
     table = C.molecule_table(binary, catalog, load, regions, args.work, allow=args.allow_partial_labels,
                              note=_note, say=lambda m: print(m, flush=True))
     if genes:

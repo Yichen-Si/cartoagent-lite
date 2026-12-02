@@ -8,6 +8,8 @@
 #   2026-11-30: renamed from pmpoint.py. The molecules are read with punkst (cartoagent_lite.punkst_run);
 #   pmpoint is no longer called, and the alias
 #   table is fetched with urllib, not curl. See PROVENANCE.tsv.
+#   2026-12-02: on a machine where no working punkst can be had the molecules are read with Python
+#   (cartoagent_lite.molecules).
 """
 roi_annotate — per-ROI factor composition and gene counts of a deployed Dataset.
 
@@ -24,7 +26,8 @@ Workflow:
   1. Export ROI GeoJSON from CartoScope (cartoscope-roi-geojson skill) or
      build the polygons headlessly
   2. Read the molecules within the ROI bounding box (export_molecules: punkst,
-     found as cartoagent_lite.punkst_run says)
+     found as cartoagent_lite.punkst_run says; Python, slower, when no working
+     punkst can be had)
   3. Assign molecules to ROIs via point-in-polygon
   4. Count factor assignments per ROI (from the K1 column)
   5. Output factor composition + gene enrichment per ROI
@@ -380,14 +383,17 @@ def _punkst_table(binary, source, boxes, out_path, zoom):
 def export_molecules(dataset_cfg, boxes, out_path, zoom=None, decode_ids=(), punkst=None, work="work", say=_say):
     """Write the molecules of the Dataset's genes_all.pmtiles inside `boxes` ([(xmin, ymin, xmax, ymax)] in µm) to
     out_path (a name ending in .gz is written with gzip): x, y, gene and, per factor model, its `_K1` and `_P1`
-    columns. Returns {"reader": "punkst", "rows": molecules written}.
+    columns. Returns {"reader": "punkst" or "python", "rows": molecules written}.
 
     The table comes from `punkst export-pmtiles` (punkst is found as cartoagent_lite.punkst_run says: `punkst`,
     $CARTOAGENT_PUNKST, an earlier download in <work>/punkst, PATH, a download of the release build; v0.1.5 or
-    newer). `decode_ids` is no longer used (every label column of the file is written).
+    newer). When no working punkst can be had on this machine (cartoagent_lite.molecules.reader), the same table
+    is read with Python (cartoagent_lite.pmtiles_read.molecule_table, slower), and one line says so and why.
+    `decode_ids` is no longer used (every label column of the file is written).
 
     zoom: the level to read (None: the deepest). A read that fails is an ExportError with one sentence."""
     try:
+        from cartoagent_lite import molecules
         from cartoagent_lite import pmtiles_read
         from cartoagent_lite import punkst_run as pr
     except ImportError as e:
@@ -400,15 +406,18 @@ def export_molecules(dataset_cfg, boxes, out_path, zoom=None, decode_ids=(), pun
         raise ExportError(str(e)) from None
     ask_zoom = None if level == archive.max_zoom else level
     try:
-        binary = pr.require(pr.ensure(work, punkst, note=say), ("export-pmtiles",))
-        say(f"Reading the molecules of {source} with punkst ({binary})")
-        got = _punkst_table(binary, source, boxes, out_path, ask_zoom)
-    except pr.PunkstError as e:
+        binary = molecules.reader(work, punkst, note=say)
+        if binary is None:
+            got = pmtiles_read.molecule_table(archive, out_path, boxes=boxes, zoom=level)["rows"]
+        else:
+            say(f"Reading the molecules of {source} with punkst ({binary})")
+            got = _punkst_table(binary, source, boxes, out_path, ask_zoom)
+    except (pr.PunkstError, pmtiles_read.TilesError) as e:
         raise ExportError(str(e)) from None
     except OSError as e:
         raise ExportError(f"{out_path} could not be written ({e.strerror or e}).") from None
     say(f"  {got} molecules")
-    return {"reader": "punkst", "rows": got}
+    return {"reader": "punkst" if binary else "python", "rows": got}
 
 
 # ── Core: transcript → ROI assignment ────────────────────────────────────────

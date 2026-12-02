@@ -226,10 +226,11 @@ def plan_regions(roi_files, pool=True):
 def region_tables(binary, catalog, model, roi_files, work, pool=True, n_labels=None, note=_quiet, log=None):
     """{region name: gene-by-label table} of the molecules inside the ROIs: pooled ({'pooled': table}, the union of
     every ROI of every file, each molecule once) or one table per ROI (keys: the ROI titles). One `punkst
-    export-pmtiles` per region over the Catalog's genes_all.pmtiles, into <work>/regions/<catalog id>/; the label
+    export-pmtiles` per region over the Catalog's genes_all.pmtiles (binary None: the same table read with Python,
+    cartoagent_lite.molecules), into <work>/regions/<catalog id>/; the label
     check stops when the model's label column came back empty. Also returns the region plan: (tables, plan,
     exports) with exports {region: <prefix>.tsv}."""
-    from cartoagent_lite import punkst_run as pr
+    from cartoagent_lite import molecules as M
     entry = catalog.factor(model)
     col = label_column(entry, model)
     decode = col[:-3]
@@ -244,10 +245,10 @@ def region_tables(binary, catalog, model, roi_files, work, pool=True, n_labels=N
     for name, feats in plan:
         geo = _region_file(feats, base / f"{_safe(name)}.geojson")
         prefix = base / _safe(name)
-        pr.export_pmtiles(binary, src, prefix, roi_file=geo, log=log)
+        M.export(binary, src, prefix, roi_file=geo, log=log)
         path = f"{prefix}.tsv"
         if Path(path).stat().st_size == 0:
-            raise RegionsError(f"punkst found no molecule inside region {name}.")
+            raise RegionsError(f"There is no molecule inside region {name}.")
         df = read_export(path, ["gene", "count", col])
         check_export_labels(label_shares(df, [decode]), path, note=note)
         tables[name] = counts(df, col, n_labels, note=note)

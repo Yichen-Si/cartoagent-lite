@@ -218,6 +218,10 @@ def test_script():
             png = os.path.join(res, "toy.names.class.png")
             assert os.path.getsize(png) > 1000
             cap = open(os.path.join(res, "toy.names.class.caption.md")).read()
+            leg = open(os.path.join(res, "toy.names.class.legend.tsv")).read().splitlines()
+            assert leg[0] == "region\tcolor\tname" and len(leg) == 1 + (names["layer"] == "class").sum(), leg[:3]
+            cols = RN.region_colors(60)
+            assert len(cols) == 60 and not {"#7f7f7f", "#c7c7c7"} & set(cols), "grey is kept for 'in no region'"
             assert "2 names are drafts" in cap and "none is approved" in cap and "size floor" in cap
             # a second run keeps the labels (the regions are the same); the domains are a second layer
             code, out, err = _run(argv + ["--fine-model", "m4b", "--domains"])

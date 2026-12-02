@@ -132,7 +132,7 @@ Options of `region_names.py inputs`:
 | `--fine-model` | a second model on the same hexagons, shown as the loop's programs |
 | `--domains` | every domain of the partition as a second layer, `domain`, beside the classes (layer `class`) |
 | `--genes model` | (default) region genes from the factors' published gene tables, weighted by the region's factor make-up. No molecule is read: seconds, no punkst. They say the make-up again in genes |
-| `--genes molecules` | region genes from the molecules inside the partition's outlines, read with punkst (`--punkst`, `--work`): measured, and slow, since every molecule of the regions is downloaded. Use it when the user asks |
+| `--genes molecules` | region genes from the molecules inside the partition's outlines, read with punkst (`--punkst`, `--work`; with Python where no working punkst can be had): measured, and slow, since every molecule of the regions is downloaded. Use it when the user asks |
 | `--markers` | the user's marker reference; its hits are added to the packets (`--top-terms` per item, default 5) |
 | `--spec-share-min` | a gene is listed as specific to a factor only with at least this share of it (default: half of an even share over the genes of the model) |
 | `--no-dataset-names` | do not take the Dataset's own factor names as pass 1; name the factors yourself from `<name>.packets.factors.json` and merge them as pass 1 |
@@ -142,8 +142,9 @@ Options of `region_names.py inputs`:
 What it writes into `--out-dir`: `<name>.view/` (the annotation view: the page, the labels file, `genes.txt` and
 `no_home_check.pair_verdicts.tsv`), `<name>.composition.<model>.tsv`, `<name>.markers.tsv`,
 `<name>.packets.factors.json`, `<name>.packets.regions.json`, `<name>.names.tsv` and `<name>.settings.txt` (every
-value used). `region_names.py names` writes `<name>.names.tsv` again from the labels, and per layer of at most 20
-regions `<name>.names.<layer>.png` with its caption in `<name>.names.<layer>.caption.md`. In the names table the
+value used). `region_names.py names` writes `<name>.names.tsv` again from the labels, and per layer
+`<name>.names.<layer>.png` with its caption in `<name>.names.<layer>.caption.md` and the colour and name of each
+region in `<name>.names.<layer>.legend.tsv` (above 30 regions the legend is in that table only). In the names table the
 status is `draft` or `unnamed`, never approved. The id of a region of layer `class` is the number of its class
 (C07 is 7); `<name>.names.tsv` lists both.
 

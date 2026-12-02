@@ -32,6 +32,7 @@ In Python:
     polygon_table(ADDRESS, "cells.tsv", roi_file="region.geojson")
     for cell in cells(ADDRESS, box=...): ...               # one outline per cell id
     hx = hexagons(ADDRESS, box=...)                        # one row per hexagon: centre, topK, topP, posteriors
+    molecule_table(ADDRESS, "molecules.tsv", boxes=[...])  # the molecules of a point file, as punkst's table
     rgba, facts = image(ADDRESS, box, scale)               # an image archive (DAPI, H&E): the box as an array
 
 Exit 0 done, 2 a stop with one sentence after 'error: '.
@@ -45,6 +46,7 @@ import http.client
 import json
 import math
 import os
+import re
 import struct
 import sys
 import threading
@@ -1093,6 +1095,200 @@ def polygon_table(archive, out_tsv, roi_file=None, box=None, zoom=None, vertices
                 out.writelines(lines)
                 n_rows += len(lines)
                 n_tiles += 1
+    except OSError as e:
+        raise TilesError(f"{out_tsv} could not be written ({e.strerror or e}).") from None
+    return {"rows": n_rows, "tiles": n_tiles, "columns": columns, "zoom": z, "requests": archive.requests,
+            "bytes_read": archive.bytes_read}
+
+
+# ---------------------------------------------------------------- molecules
+
+LABEL_COLUMN = re.compile(r"(?:_K\d+|^topK)$")       # a label column: -1 where a molecule has no label
+POSTERIOR_COLUMN = re.compile(r"(?:_P\d+|^topP)$")   # its posterior: 0 where there is none
+FIRST_COLUMNS = ("gene", "count")                    # punkst writes these two before the other attributes
+REGION_SCALE = 10                                    # punkst's --extract-region-scale: a region is cut on a 0.1 µm grid
+REGION_TILE = 500                                    # the --tile-size the scripts give punkst (punkst_run.TILE_SIZE)
+
+
+def _snap(values, scale=REGION_SCALE):
+    """Coordinates in µm as punkst places them on its region grid: scale times the value, rounded to the nearest
+    whole number, a half away from zero (C's llround)."""
+    v = np.asarray(values, dtype=np.float64) * scale
+    return np.where(v >= 0, np.floor(v + 0.5), np.ceil(v - 0.5))
+
+
+def _inside_snapped(px, py, ring, scale=REGION_SCALE):
+    """Which points lie inside a region ring by punkst's rule (`punkst export-pmtiles --extract-region-geojson`,
+    src/region_query.cpp): the ring's corners and the points (as 32-bit numbers) are first placed on a grid of
+    1 / scale µm, and a point on the outline is inside. With the default scale a point up to 0.05 µm outside a
+    straight edge is therefore kept. punkst looks only at points in the squares of REGION_TILE µm that the ring's
+    bounding box reaches, so such a point is not kept where the edge lies on a multiple of REGION_TILE and the
+    point in the square before it."""
+    qx = _snap(np.asarray(px, dtype=np.float32).astype(np.float64), scale)
+    qy = _snap(np.asarray(py, dtype=np.float32).astype(np.float64), scale)
+    xs, ys = _snap(ring[:, 0], scale).tolist(), _snap(ring[:, 1], scale).tolist()
+    inside = np.zeros(qx.shape, dtype=bool)
+    on = np.zeros(qx.shape, dtype=bool)
+    j = len(xs) - 1
+    for i in range(len(xs)):
+        xi, yi, xj, yj = xs[i], ys[i], xs[j], ys[j]
+        j = i
+        if xi == xj and yi == yj:
+            continue
+        cross = (qx - xi) * (yj - yi) - (xj - xi) * (qy - yi)      # whole numbers below 2**53: exact
+        on |= ((cross == 0) & (qx >= min(xi, xj)) & (qx <= max(xi, xj)) & (qy >= min(yi, yj))
+               & (qy <= max(yi, yj)))
+        if yi != yj:
+            inside ^= ((yi > qy) != (yj > qy)) & ((cross < 0) if yj > yi else (cross > 0))
+    side = float(REGION_TILE * scale)
+    col, row = np.floor(np.asarray(px, dtype=np.float64) / REGION_TILE), np.floor(np.asarray(py) / REGION_TILE)
+    reached = ((col >= min(xs) // side) & (col <= max(xs) // side) & (row >= min(ys) // side)
+               & (row <= max(ys) // side))
+    return (inside | on) & reached
+
+
+def _points(geom):
+    """The points of one point geometry as a flat list [u0, v0, u1, v1, ...] of whole tile units."""
+    out = []
+    x = y = 0
+    i, n = 0, len(geom)
+    try:
+        while i < n:
+            cmd, count = geom[i] & 7, geom[i] >> 3
+            i += 1
+            if cmd != 1:
+                raise IndexError
+            for _ in range(count):
+                a, b = geom[i], geom[i + 1]
+                i += 2
+                x += (a >> 1) ^ -(a & 1)
+                y += (b >> 1) ^ -(b & 1)
+                out += (x, y)
+    except IndexError:
+        raise TilesError("a vector tile is damaged") from None
+    return out
+
+
+def molecule_columns(archive):
+    """The attribute columns of molecule_table: gene and count first (as punkst writes them), then the other
+    names the metadata lists, in text order."""
+    names = open_archive(archive).fields()
+    return [c for c in FIRST_COLUMNS if c in names] + sorted(k for k in names if k not in FIRST_COLUMNS)
+
+
+def _molecule_text(column, value):
+    """One value as the table holds it. A label column (<model>_K1, topK) holds -1 where the molecule has no
+    label (no value, or a text such as NA), and a posterior column 0, as in punkst's table; another column is
+    empty where the molecule lacks the attribute."""
+    if LABEL_COLUMN.search(column):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return "-1"
+        return str(int(value)) if float(value).is_integer() else "%f" % value
+    if value is None:
+        return "0" if POSTERIOR_COLUMN.search(column) else ""
+    if isinstance(value, float) and not value.is_integer():
+        return "%.6e" % value                 # six decimals of the leading digit, as punkst writes a posterior
+    if isinstance(value, float):
+        return str(int(value))
+    return pmpoint_text(value)
+
+
+def molecule_table(archive, out_tsv, boxes=None, roi_file=None, zoom=None):
+    """Write the points of a point PMTiles file (the molecules of a Dataset's genes_all.pmtiles, or the cells of a
+    cell model's file) as the table `punkst export-pmtiles` writes, tile by tile (a name ending in .gz is written
+    with gzip): `#x`, `y` in µm (three decimals), then one column per attribute (molecule_columns). This is the
+    reader for a machine on which punkst cannot run (cartoagent_lite.molecules); it is slower than punkst (about
+    25,000 molecules a second).
+
+    `boxes`: a list of (xmin, ymin, xmax, ymax) in µm; `roi_file`: a GeoJSON file of regions without holes
+    (load_roi). A point is kept when it lies inside one of the boxes or regions by punkst's own rule
+    (_inside_snapped: on a 0.1 µm grid, the outline included), so that the table holds the molecules punkst's
+    holds. Neither: every point. The header is always written. Rows follow the tiles from west to east and, in a
+    column, from south to north.
+
+    Returns {"rows", "tiles", "columns", "zoom", "requests", "bytes_read"}."""
+    archive = open_archive(archive)
+    if archive.tile_type != "mvt":
+        raise TilesError(f"{archive.address} holds {archive.tile_type} tiles, not molecules.")
+    if boxes is not None and roi_file is not None:
+        raise TilesError("Give boxes or a region file, not both.")
+    z = archive.zoom(zoom)
+    if not archive.fields():
+        raise TilesError(f"{archive.address} does not list its attributes (no vector_layers in its metadata).")
+    columns = molecule_columns(archive)
+    rings = bx = None
+    if roi_file is not None:
+        rings = load_roi(roi_file)
+    elif boxes is not None:
+        if not len(boxes):
+            raise TilesError("Give at least one box.")
+        rings = [np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]], dtype=np.float64)
+                 for x0, y0, x1, y1 in (_check_box(b) for b in boxes)]
+    if rings is not None:
+        pad = 1.0 / REGION_SCALE             # a point this far outside a ring can still be kept
+        bx = np.array([(r[:, 0].min() - pad, r[:, 1].min() - pad, r[:, 0].max() + pad, r[:, 1].max() + pad)
+                       for r in rings])
+    if bx is None:
+        rows = archive.tiles(z)
+    else:
+        rows = archive.tiles(z, (bx[:, 0].min(), bx[:, 1].min(), bx[:, 2].max(), bx[:, 3].max()))
+        if len(rows):
+            size = 2 * R / 2 ** z
+            west, north = rows[:, 0] * size - R, R - rows[:, 1] * size
+            meets = np.zeros(len(rows), dtype=bool)
+            for x0, y0, x1, y1 in bx:
+                meets |= (west <= x1) & (west + size >= x0) & (north >= y0) & (north - size <= y1)
+            rows = rows[meets]
+    rows = _south_first(rows)
+    opener = gzip.open if str(out_tsv).endswith(".gz") else open
+    damaged = TilesError(f"{archive.address} is damaged (a vector tile is damaged).")
+    n_rows = n_tiles = 0
+    try:
+        with opener(out_tsv, "wt", encoding="utf-8", newline="") as out:
+            out.write("\t".join(["#x", "y"] + columns) + "\n")
+            for x, y, data in archive.read_each(rows):
+                ox, oy, size = tile_origin(z, x, y)
+                n_tiles += 1
+                for layer in _decode(archive, data):
+                    step = size / layer["extent"]
+                    values = layer["values"]
+                    where = {k: i for i, k in enumerate(layer["keys"])}
+                    order = [(c, where.get(c, -1)) for c in columns]
+                    uv, tags_of = [], []
+                    for _, kind, tags, geom in layer["features"]:
+                        if kind != 1:
+                            raise TilesError(f"{archive.address} holds polygons or lines, not only molecules.")
+                        try:
+                            pts = _points(geom)
+                        except TilesError:
+                            raise damaged from None
+                        uv += pts
+                        tags_of += [tags] * (len(pts) // 2)
+                    if not tags_of:
+                        continue
+                    a = np.array(uv, dtype=np.float64).reshape(-1, 2)
+                    px, py = ox + step * a[:, 0], oy - step * a[:, 1]
+                    if bx is None:
+                        keep = range(len(px))
+                    else:
+                        inside = np.zeros(len(px), dtype=bool)
+                        for ring, (x0, y0, x1, y1) in zip(rings, bx):
+                            near = np.flatnonzero((px >= x0) & (px <= x1) & (py >= y0) & (py <= y1))
+                            if len(near):
+                                inside[near] |= _inside_snapped(px[near], py[near], ring)
+                        keep = np.flatnonzero(inside).tolist()
+                    xs, ys = px.tolist(), py.tolist()
+                    lines = []
+                    try:
+                        for i in keep:
+                            tags = tags_of[i]
+                            d = dict(zip(tags[0::2], tags[1::2]))
+                            lines.append("%.3f\t%.3f\t" % (xs[i], ys[i]) + "\t".join(
+                                [_molecule_text(c, values[d[k]] if k in d else None) for c, k in order]) + "\n")
+                    except IndexError:
+                        raise damaged from None
+                    out.writelines(lines)
+                    n_rows += len(lines)
     except OSError as e:
         raise TilesError(f"{out_tsv} could not be written ({e.strerror or e}).") from None
     return {"rows": n_rows, "tiles": n_tiles, "columns": columns, "zoom": z, "requests": archive.requests,

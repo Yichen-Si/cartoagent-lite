@@ -1,0 +1,20 @@
+{
+  "name": "cartoagent-lite",
+  "interface": {
+    "displayName": "cartoagent-lite"
+  },
+  "plugins": [
+    {
+      "name": "cartoagent-lite",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Research"
+    }
+  ]
+}

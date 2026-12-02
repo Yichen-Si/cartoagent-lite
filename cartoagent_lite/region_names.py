@@ -42,8 +42,9 @@ Region genes, two ways (--genes):
 Either way a gene is ranked by sqrt(share in the region) - sqrt(share in all regions' frame), as annotview does.
 
 The agent then reads <name>.packets.regions.json, writes a proposals file and merges it with catalog.py merge
-(unchanged). `names` reads the labels back: <name>.names.tsv, and per layer of at most 20 regions a map with the
-names in its legend (<name>.names.<layer>.png, caption in <name>.names.<layer>.caption.md). Every name is a
+(unchanged). `names` reads the labels back: <name>.names.tsv, and per layer a map with the
+names in its legend (<name>.names.<layer>.png, colours and names in <name>.names.<layer>.legend.tsv, caption in
+<name>.names.<layer>.caption.md; above 30 regions the legend is in the table only). Every name is a
 draft: this script never marks a name approved. Nothing is uploaded.
 
 Needs numpy and pandas; matplotlib for the map. Exit 0 done; 2 wrong usage or a stop (one sentence on stderr
@@ -73,7 +74,7 @@ if not _MISSING:
 
 K_TOP = 12                  # genes listed per factor (the default of annotview.py build --k-top)
 TOP_TERMS = 5               # marker-reference terms listed per item, when a marker reference is given
-MAP_MAX = 20                # a map with a legend is drawn for a layer of at most this many regions
+LEGEND_MAX = 30             # the legend is drawn in the figure up to this many regions; above it, in the legend table only
 UNKNOWN = "unknown"
 VERDICT_COLS = ["factor", "bed", "verdict", "enrichment", "residency"]
 NAME_COLS = ["layer", "region", "class", "name", "status", "confidence", "pass", "genes", "n_hex", "area_um2",
@@ -289,16 +290,28 @@ def names_table(doc, labels, area_of_hex=None):
     return pd.DataFrame(rows, columns=NAME_COLS)
 
 
-def draw_names(xy, lab, entries, path, dpi=200):
-    """Hexagons coloured by region, the names in a legend beside the map (entries: [(region id, text)]); hexagons
-    in no region light grey; y points down. No caption text in the figure."""
+def region_colors(n):
+    """n colours for regions as '#rrggbb': the strong, then the pale colours of matplotlib's tab20 and the colours of
+    tab20b, without the greys (grey is kept for 'in no region'); with more regions than colours the list repeats."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import to_hex
+    tab = plt.get_cmap("tab20").colors
+    cols = [tab[i] for i in list(range(0, 20, 2)) + list(range(1, 20, 2)) if i not in (14, 15)]
+    cols += list(plt.get_cmap("tab20b").colors)
+    return [to_hex(cols[i % len(cols)]) for i in range(n)]
+
+
+def draw_names(xy, lab, entries, path, dpi=200, legend=True):
+    """Hexagons coloured by region (entries: [(region id, text)]), the names in a legend beside the map when
+    `legend`; hexagons in no region light grey; y points down. No caption text in the figure. Returns the colours."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
     from cartoagent_lite.partition import UNDER_FLOOR
-    tab = plt.get_cmap("tab20").colors                      # the ten strong colours first, then the ten pale ones
-    palette = [tab[i] for i in list(range(0, 20, 2)) + list(range(1, 20, 2))]
+    palette = region_colors(len(entries))
     w, h = np.ptp(xy[:, 0]) or 1.0, np.ptp(xy[:, 1]) or 1.0
     fh = float(np.clip(6.0 * h / w, 2.5, 9.0))
     fw = float(np.clip(fh * w / h, 3.0, 7.0))
@@ -309,7 +322,7 @@ def draw_names(xy, lab, entries, path, dpi=200):
     handles = []
     for i, (r, text) in enumerate(entries):
         m = lab == r
-        col = palette[i % len(palette)]
+        col = palette[i]
         ax.scatter(xy[m, 0], xy[m, 1], s=size, color=col, linewidths=0, rasterized=True)
         handles.append(Line2D([], [], marker="s", ls="", color=col, markersize=6, label=text))
     handles.append(Line2D([], [], marker="s", ls="", color=UNDER_FLOOR, markersize=6, label="in no region"))
@@ -320,11 +333,12 @@ def draw_names(xy, lab, entries, path, dpi=200):
     ax.tick_params(labelsize=6)
     for sp in ("top", "right"):
         ax.spines[sp].set_visible(False)
-    ax.legend(handles=handles, title="Draft names", loc="center left", bbox_to_anchor=(1.02, 0.5), fontsize=6.5,
-              title_fontsize=7, frameon=False)
+    if legend:
+        ax.legend(handles=handles, title="Draft names", loc="center left", bbox_to_anchor=(1.02, 0.5), fontsize=6.5,
+                  title_fontsize=7, frameon=False, ncol=1 if len(handles) <= 16 else 2)
     fig.savefig(path, dpi=dpi, bbox_inches="tight")          # tight: a long name stays inside the picture
     plt.close(fig)
-    return str(path)
+    return palette
 
 
 # ---------------------------------------------------------------- the Dataset
@@ -471,10 +485,9 @@ def _inputs(args):
         raise NamesError("--spec-share-min must be at least 0 and under 1, and --top-terms and --round at least 1.")
     shares = None
     if args.genes == "molecules":
-        from cartoagent_lite import punkst_run as pr
-        binary = pr.require(pr.ensure(str(work), args.punkst, note=lambda m: print(m, flush=True)),
-                            ("export-pmtiles",))
-        print(f"punkst: {binary}")
+        from cartoagent_lite import molecules as M
+        binary = M.reader(str(work), args.punkst)      # None: the molecules are read with Python (slower)
+        print(f"punkst: {binary or 'not run'}")
         gj, shares = args.partition + ".geojson", {}
         if not Path(gj).is_file():
             raise NamesError(f"{gj} was not found; --genes molecules reads the outlines of the partition from it.")
@@ -576,24 +589,34 @@ def _names(args):
     xy = np.column_stack([AV._unb64(doc["x"], "<f4"), AV._unb64(doc["y"], "<f4")]).astype(np.float64)
     for ln in doc["regions"]:
         rows = t[t["layer"] == ln]
-        if args.no_plot or len(rows) > MAP_MAX:
-            if not args.no_plot:
-                print(f"layer {ln}: {len(rows)} regions, no map (a legend holds at most {MAP_MAX} names)")
+        if args.no_plot:
             continue
         lab = AV._unb64(doc["layers"][ln], "<i4").astype(np.int64)
         entries = [(int(r.region), f"{r['class'] or r.region}  {r['name'] or 'unnamed'}") for _i, r in rows.iterrows()]
         png = out / f"{name}.names.{ln}.png"
-        draw_names(xy, lab, entries, png, dpi=args.dpi)
+        in_figure = len(rows) <= LEGEND_MAX
+        colors = draw_names(xy, lab, entries, png, dpi=args.dpi, legend=in_figure)
+        leg = out / f"{name}.names.{ln}.legend.tsv"
+        with open(leg, "w", encoding="utf-8") as fh:
+            fh.write("region\tcolor\tname\n")
+            for (r, text), col in zip(entries, colors):
+                fh.write(f"{r}\t{col}\t{text}\n")
+        repeats = len(set(colors)) < len(colors)
         cap = out / f"{name}.names.{ln}.caption.md"
         src = doc.get("source") or {}
         cap.write_text(f"Regions of {src.get('dataset', name)} (layer {ln}: {len(rows)} regions of a quick partition, "
-                       f"model {src.get('model', '')}), coloured by region, with their names in the legend. "
+                       f"model {src.get('model', '')}), coloured by region. "
+                       + ("The names are in the legend. " if in_figure else
+                          f"With {len(rows)} regions the legend is not drawn: the colour and name of each region "
+                          f"are in {leg.name}. ")
+                       + ("There are more regions than colours, so some colours are used twice: tell such regions "
+                          "apart by position and the legend table. " if repeats else "") +
                        f"{int((rows['status'] == 'draft').sum())} names are drafts proposed by an agent from the "
                        "genes and the factor make-up of each region; none is approved, and "
                        f"{int((rows['status'] == 'unnamed').sum())} regions have no name. Light grey hexagons are "
                        "in no region (under the size floor of the partition). y points down. The regions are not "
                        "tested for stability over repeated fits, and no home check was run.\n", encoding="utf-8")
-        paths += [png, cap]
+        paths += [png, leg, cap]
     n = int((t["status"] == "draft").sum())
     print(f"{len(t)} regions: {n} with a draft name, {len(t) - n} unnamed. No name is approved.")
     for p_ in paths:

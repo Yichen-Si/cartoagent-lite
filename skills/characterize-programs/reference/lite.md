@@ -30,7 +30,10 @@ its folder instead of the network.
 The scripts that read molecules look for punkst in this order: `--punkst PATH`; the variable `CARTOAGENT_PUNKST`;
 an earlier download in the working folder (`<work>/punkst/bin/punkst`); `punkst` on `PATH`; when there is none, they
 download the punkst release build for this machine into `<work>/punkst/` and use it only when it matches the
-release's checksums; when the release has no build for this machine, they stop with one sentence. The skill
+release's checksums. When no working punkst can be had (the release has no build for this machine, the download
+fails, or the punkst found is older than v0.1.5), the scripts that only count the molecules of regions (`coloc.py`,
+`composition.py`, `crosstab.py`) read them with Python instead: slower, the same numbers, and one line of the log
+says so and why. `maps.py` and `dotplot.py --rois` need punkst itself and stop with one sentence. The skill
 `spatial-maps` (its `reference/lite.md`, section *punkst*) has the details.
 
 ## 1 · Every label, and the marker genes of some

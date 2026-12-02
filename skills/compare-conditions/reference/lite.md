@@ -40,8 +40,10 @@ list every option; so do `sample_de.py --help` and `samples.py sheet --help`, `s
 The scripts that need punkst look for it in this order: `--punkst PATH`; the variable `CARTOAGENT_PUNKST`; an earlier download
 in the working folder (`<work>/punkst/bin/punkst`); `punkst` on `PATH`; when there is none, they download the punkst
 release build for this machine into `<work>/punkst/` and use it only when it matches the release's checksums;
-when the release has no build for this machine, they stop with one sentence. The skill `spatial-maps` (its
-`reference/lite.md`, section *punkst*) has the details.
+when no working punkst can be had (the release has no build for this machine, the download fails, or the punkst
+found is older than v0.1.5), `composition.py` reads the molecules of the regions with Python instead (slower, the
+same numbers; one line of the log says so and why), and `region_de.py` and `sample_de.py`, whose tests are punkst's,
+stop with one sentence. The skill `spatial-maps` (its `reference/lite.md`, section *punkst*) has the details.
 
 ## Composition of regions
 

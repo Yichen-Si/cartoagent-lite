@@ -2,9 +2,9 @@
 # Provenance: authored for cartoagent-lite 2026-11-30 (roi_annotate.py reads the molecules with punkst). Transform:
 #   author. The checks of the ROI reader and of the alias download are moved from tests/test_pmpoint_argv.py
 #   (Phase-1, 2026-08-10), which pinned the pmpoint command lines and is gone. See PROVENANCE.tsv.
-"""cartoagent_lite.roi_annotate: the molecules read with punkst, the stops, the three table forms, the ROI reader, the alias
-download and the script. No network and no punkst: a small shell script stands in for punkst, and the molecule
-file is a toy PMTiles archive written here.
+"""cartoagent_lite.roi_annotate: the molecules read with punkst, or with Python when no working punkst can be had,
+the stops, the three table forms, the ROI reader, the alias download and the script. No network and no punkst: a
+small shell script stands in for punkst, and the molecule file is a toy PMTiles archive written here.
 
 Run: python3 tests/test_roi_annotate.py
 """
@@ -148,10 +148,55 @@ def check_punkst_table(tmp):
     assert res["reader"] == "punkst" and "--coord-digits" not in open(record2).read(), res
 
 
+def check_python_instead(tmp):
+    """The molecules are read with Python, with one line that says why, only when no working punkst can be had:
+    none on this machine and none to download, or a punkst that is older than v0.1.5. The table is the one punkst
+    writes. A file whose labels are numbers and text is no reason: punkst reads it."""
+    cfg = {"catalog_id": "toy", "http_base": os.path.join(tmp, "numbers")}
+    cfg_mixed = {"catalog_id": "toy", "http_base": write_archive(os.path.join(tmp, "mixed"), mixed=True)}
+    box = [(0, 0, 20, 20)]
+    keep = pr.ensure
+
+    def no_build(*a, **k):
+        raise pr.PunkstError(pr.no_build_sentence(key=("linux", "riscv64")))
+
+    pr.ensure = no_build
+    try:
+        out = os.path.join(tmp, "py.tsv")
+        res, said = quiet(ra.export_molecules, cfg, box, out, decode_ids=[DECODE])
+        res_mixed, _ = quiet(ra.export_molecules, cfg_mixed, box, os.path.join(tmp, "py-mixed.tsv.gz"))
+    finally:
+        pr.ensure = keep
+    assert res == {"reader": "python", "rows": 5}, res          # Ihh lies outside the box
+    line = [s for s in said if "with Python" in s]
+    assert len(line) == 1 and "slower than punkst" in line[0] and "no punkst was found" in line[0] \
+        and "has no build for Linux riscv64" in line[0], said
+    want = punkst_rows().splitlines()[:-1]                      # the same header, molecules and values
+    got = read(out).splitlines()
+    assert got[0] == want[0] and len(got) == len(want), got
+    for g, w in zip(got[1:], want[1:]):
+        g, w = g.split("\t"), w.split("\t")
+        assert g[:5] == w[:5] and float(g[5]) == float(w[5]), (g, w)
+    assert res_mixed == {"reader": "python", "rows": 5}
+    assert read(os.path.join(tmp, "py-mixed.tsv.gz")).splitlines()[5].split("\t")[2:] == ["Runx2", "1", "-1", "0"]
+
+    # a punkst that is found is used, whatever the file: the labels are no reason to read with Python
+    record = os.path.join(tmp, "py2.args")
+    binary = fake_punkst(os.path.join(tmp, "py2"), punkst_rows(), record)
+    res, said = quiet(ra.export_molecules, cfg_mixed, box, os.path.join(tmp, "py2.tsv"), punkst=binary)
+    assert res["reader"] == "punkst" and os.path.exists(record) and not any("Python" in s for s in said), said
+
+    # a punkst older than v0.1.5 cannot be used: Python, and the line names the fix
+    record = os.path.join(tmp, "py3.args")
+    old = fake_punkst(os.path.join(tmp, "py3"), punkst_rows(labels=False), record, old=True)
+    res, said = quiet(ra.export_molecules, cfg, box, os.path.join(tmp, "py3.tsv"), punkst=old)
+    assert res == {"reader": "python", "rows": 5} and not os.path.exists(record), res
+    assert any("with Python" in s and "older than v0.1.5" in s for s in said), said
+
+
 def check_stops(tmp):
-    """One sentence for each stop: a punkst older than v0.1.5 (its table of the three-molecule file has the label
-    empty), no punkst on this machine, a wrong --punkst, a Dataset without the file. Nothing is read in Python."""
-    write_archive(os.path.join(tmp, "mixed"), mixed=True)
+    """One sentence for each stop: a wrong --punkst (not a reason to read with Python), a Dataset without the
+    file, and, inside cartoagent (no download, no Python reading), no punkst."""
     cfg = {"catalog_id": "toy", "http_base": os.path.join(tmp, "numbers")}
     box = [(0, 0, 20, 20)]
 
@@ -164,22 +209,12 @@ def check_stops(tmp):
             return str(e)
         raise AssertionError(f"no stop with '{needle}'")
 
-    record = os.path.join(tmp, "p2.args")
-    old = fake_punkst(os.path.join(tmp, "p2"), punkst_rows(labels=False), record, old=True)
-    msg = stops("older than v0.1.5", punkst=old)
-    assert "update punkst to v0.1.5 or newer" in msg and not os.path.exists(record), msg
-    assert not hasattr(pmtiles_read, "molecule_table"), "the Python reader of molecules is gone"
-
-    keep = pr.ensure
-
-    def no_build(*a, **k):
-        raise pr.PunkstError("Reading the molecules of a Dataset needs punkst, and none was found.")
-
-    pr.ensure = no_build
+    keep = (pr.find, pr.ALLOW_DOWNLOAD)
+    pr.find, pr.ALLOW_DOWNLOAD = (lambda *a, **k: None), False
     try:
-        stops("none was found")
+        stops("cartoagent does not download punkst")
     finally:
-        pr.ensure = keep
+        pr.find, pr.ALLOW_DOWNLOAD = keep
     stops("not an executable file", punkst=os.path.join(tmp, "no-such-punkst"))
     stops("", config={"catalog_id": "toy", "http_base": os.path.join(tmp, "nowhere")})
 
@@ -383,7 +418,7 @@ def check_untitled_and_duplicate_titles(tmp):
 def main():
     tmp = tempfile.mkdtemp(prefix="cartoagent_lite_roi_annotate_test_")
     saved = {k: os.environ.pop(k, None) for k in (pr.ENV, pr.OLD_ENV)}
-    checks = [check_punkst_table, check_stops, check_three_table_forms, check_script,
+    checks = [check_punkst_table, check_python_instead, check_stops, check_three_table_forms, check_script,
               check_alias_fallback_and_cache, check_roi_topology_guard, check_untitled_and_duplicate_titles]
     try:
         for check in checks:

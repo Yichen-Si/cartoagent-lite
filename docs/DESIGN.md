@@ -144,10 +144,11 @@ Design choices, deliberate:
   resolved registry and operations reject a `catalogId` mismatch.
 - **JS modules are injectable, not bundled.** Consumed via Playwright `addScriptTag({path})`
   or pasted; each defines `window._carto*` namespaced functions and returns Promises.
-- **Skills are a host-specific adapter layer** (Claude Code today). They are orchestration
+- **Skills are a host-specific adapter layer** (Claude Code, and Codex through `.agents/skills/`). They are orchestration
   prose — when to call what, call budgets, gotchas — and never define library semantics;
   anything a skill needs twice belongs in `js/`/`cartoagent_lite/`. They ship as the `cartoagent-lite` plugin
-  (`.claude-plugin/`), and repo paths in a skill resolve against `${CLAUDE_PLUGIN_ROOT}`. One exemplar skill ships in
+  (`.claude-plugin/`; `.codex-plugin/` for Codex), and repo paths in a skill resolve against the folder two above
+  the skill's own. One exemplar skill ships in
   Phase 1 to prove the shape; the 2,200-line `annotate-roi` monolith migrates in Phase 3.
   Playwright-MCP harness quirks (>~3 KB `browser_evaluate` serialization limit, the >400 K
   padding/temp-file result route) are documented ONCE, in the exemplar skill — they are

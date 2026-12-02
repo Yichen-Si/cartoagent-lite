@@ -23,9 +23,16 @@ description: >
 A batch change in the user's browser: rules in skill `cartoscope-roi-geojson` (Rules for the user's browser).
 
 > **Paths.** `cartoagent_lite/`, `js/`, `scripts/`, `docs/`, `runbooks/` and `skills/` below are relative to the
-> cartoagent-lite root: `${CLAUDE_PLUGIN_ROOT}` when this skill is loaded from the installed plugin, the
-> repository root in a checkout. Run modules as `python3 "${CLAUDE_PLUGIN_ROOT}/cartoagent_lite/<module>.py"`;
-> in a checkout, first `export CLAUDE_PLUGIN_ROOT="$(git rev-parse --show-toplevel)"`.
+> cartoagent-lite root: the folder that holds `cartoagent_lite/`, two folders above this skill's folder
+> (`<this skill's folder>/../..`), for the installed plugin and for a checkout alike. Your coding agent says where
+> this skill's folder is: Claude Code as the skill's base directory when it loads the skill, Codex as the path of
+> this `SKILL.md` in its list of skills. Set `LITE` once to that root and run modules as
+> `python3 "$LITE/cartoagent_lite/<module>.py"`:
+>
+> ```bash
+> LITE=<that folder>
+> test -f "$LITE/cartoagent_lite/roi_annotate.py" || echo "LITE is not the cartoagent-lite folder"
+> ```
 
 Thin orchestration over the cartoagent-lite JS modules. Library semantics (traversal
 guards, selectors, retry logic, timings) live in `js/` — never inline them here.
@@ -34,9 +41,9 @@ guards, selectors, retry logic, timings) live in `js/` — never inline them her
 
 | Want | Use | Why |
 |---|---|---|
-| Per-ROI factor composition + top genes, for geometry you can export | `python3 "${CLAUDE_PLUGIN_ROOT}"/cartoagent_lite/roi_annotate.py --roi-geojson … --dataset … --factor-model … --output …` | Headless, no session, no timing. Emits `roi, total_transcripts, n_unique_genes, top_factor*, factor_composition, top_genes` |
+| Per-ROI factor composition + top genes, for geometry you can export | `python3 "$LITE"/cartoagent_lite/roi_annotate.py --roi-geojson … --dataset … --factor-model … --output …` | Headless, no session, no timing. Emits `roi, total_transcripts, n_unique_genes, top_factor*, factor_composition, top_genes` |
 | ROI geometry to feed it | `skills/cartoscope-roi-geojson`, Get ROIs out (download), or `cartoagent_lite/xr_boundaries.py` | One browser call, then everything else offline |
-| **Compare > Conditional** per-factor gene attribution, for exportable geometry | `python3 "${CLAUDE_PLUGIN_ROOT}"/cartoagent_lite/conditional.py --roi-geojson … --dataset … --factor-model … --factor … --output …` | Headless parity reached (hard argmax over `{decode}_K1`; see `docs/conditional_parity.md`) — no session state, no SGE dance, no retry logic |
+| **Compare > Conditional** per-factor gene attribution, for exportable geometry | `python3 "$LITE"/cartoagent_lite/conditional.py --roi-geojson … --dataset … --factor-model … --factor … --output …` | Headless parity reached (hard argmax over `{decode}_K1`; see `docs/conditional_parity.md`) — no session state, no SGE dance, no retry logic |
 | Enrichment **FC / p-value** columns | this skill | No headless parity yet (DESIGN §2) |
 | Freshly drawn, un-exported polygons | this skill | Interactive geometry is browser-bound |
 
@@ -47,8 +54,9 @@ live session.
 
 Both scripts read the molecules with punkst. They find it in this order: `--punkst PATH`, the variable
 `CARTOAGENT_PUNKST`, an earlier download in the working folder (`--work`, default `work`), `PATH`; otherwise they
-download the release build for this machine. punkst v0.1.5 or newer is needed; where it cannot be had, they stop
-with one sentence. They need numpy. The old option
+download the release build for this machine. Where no working punkst can be had (no build for this machine, a
+failed download, or a punkst older than v0.1.5), they read the molecules with Python instead: slower, the same
+counts, and one line of the log says so and why. They need numpy. The old option
 `--pmpoint-bin` is accepted and ignored with a note.
 
 ## Session setup

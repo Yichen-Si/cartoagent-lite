@@ -1,6 +1,7 @@
 # cartoagent-lite
 
-cartoagent-lite is a Claude plugin for analysing spatial-omics Datasets deployed in
+cartoagent-lite is a set of skills for coding agents (a plugin for Claude Code, and for OpenAI Codex: *Use with
+Codex* below) for analysing spatial-omics Datasets deployed in
 [CartoStore](https://github.com/seqscope/cartostore) and shown in
 [CartoScope](https://main.cartoscope.app/summary/) (closed-source; public issue tracker at
 [seqscope/cartoscope-issue-only](https://github.com/seqscope/cartoscope-issue-only)). It needs no install and no
@@ -74,8 +75,90 @@ The marketplace is read from GitHub over https. To try a branch before it merges
 - Install from GitHub, not from a working checkout: a local-path marketplace also copies the checkout's ignored
   files (`local/`, with hex tables of 0.1–0.5 GB, and `__pycache__`) into the plugin cache.
 - The install copies the repository into the plugin cache. Each skill finds `cartoagent_lite/`, `js/`, `docs/` and
-  `runbooks/` through `${CLAUDE_PLUGIN_ROOT}`, so the commands work from any folder. Configure an installed copy
-  with the environment variables below: files you add inside the cache are not kept across updates.
+  `runbooks/` two folders above its own folder, so the commands work from any folder and in any coding agent.
+  Configure an installed copy with the environment variables below: files you add inside the cache are not kept
+  across updates.
+
+## Use with Codex
+
+The same skills work in OpenAI Codex (the CLI, the IDE extension and Codex cloud). Codex reads three things of this
+repository: `AGENTS.md` (the ground rules, read at the start of every session), the skills in `.agents/skills/` (one
+link per skill folder in `skills/`), and, for an install as a plugin, `.codex-plugin/plugin.json` with
+`.agents/plugins/marketplace.json`. Pick one of the four ways below; with two of them at once Codex lists every
+skill twice.
+
+**1. In a clone (the simplest).** Start Codex in the clone, or in any folder below it:
+
+```bash
+git clone https://github.com/seqscope/cartoagent-lite.git
+cd cartoagent-lite
+python3 -m pip install numpy scipy pandas matplotlib
+codex
+```
+
+Type `/skills` to see the 19 skills, or ask "Which cartoagent-lite skills do you have?". Codex shows them as
+`cartoagent-lite:<skill>`. Write your results into `local/` of the clone (git ignores it) or start Codex in a project
+folder of your own with way 2 or 4.
+
+**2. For every folder of one user.** Codex also reads `$HOME/.agents/skills`. Link the skills of a clone there. Use
+links, not copies: a skill runs the scripts of the clone it belongs to (`cartoagent_lite/`, two folders above the
+skill's folder), and a copied skill folder has no scripts.
+
+```bash
+git clone https://github.com/seqscope/cartoagent-lite.git "$HOME/cartoagent-lite"
+mkdir -p "$HOME/.agents/skills"
+for d in "$HOME/cartoagent-lite"/skills/*/; do ln -sfn "${d%/}" "$HOME/.agents/skills/$(basename "$d")"; done
+```
+
+`git -C "$HOME/cartoagent-lite" pull` updates them all. To remove them:
+`for d in "$HOME/cartoagent-lite"/skills/*/; do rm "$HOME/.agents/skills/$(basename "$d")"; done`. `AGENTS.md` is not
+read this way; its rules are also in the skills.
+
+**3. Codex cloud.** Choose a repository that holds these files (this one, or your fork) for the cloud environment;
+Codex checks it out, reads `AGENTS.md`, and skills stored in the repository are available in cloud tasks. In the
+environment's configuration:
+
+- install script: `python3 -m pip install numpy scipy pandas matplotlib`;
+- public internet access: either turn on **Enable all public internet access**, or leave it off, allow the
+  **Package managers** preset (it holds `pypi.org`, `github.com` and `release-assets.githubusercontent.com`, the
+  two hosts the punkst release build is downloaded from) and add `cartostore.s3.amazonaws.com` under **Additional
+  allowed domains** (the data, read over https without an account). Without access to that host no Dataset can
+  be read. In the older Codex Cloud settings the same is: agent internet access on, domain allowlist *Common
+  dependencies* plus `cartostore.s3.amazonaws.com` and `release-assets.githubusercontent.com`, methods `GET`,
+  `HEAD` and `OPTIONS`.
+
+The punkst release has a Linux x86_64 build (glibc 2.17 or newer). The skills that drive CartoScope in a browser
+(`cartoscope-roi-geojson`, `cartoscope-annotate-roi`, `cartoscope-burst-draw`, and the uploads of
+`cartoscope-bookmark` and `cartoscope-xr-segmentation`) need the user's own signed-in browser and are not for the
+cloud.
+
+**4. As a plugin.** The repository is its own Codex marketplace, as it is for Claude Code:
+
+```bash
+codex plugin marketplace add seqscope/cartoagent-lite
+codex plugin add cartoagent-lite@cartoagent-lite
+codex plugin marketplace upgrade cartoagent-lite      # later: take new commits
+```
+
+Then start a new session (`/plugins` in Codex lists the plugin and can also install it). The plugin is copied to
+`~/.codex/plugins/cache/cartoagent-lite/cartoagent-lite/`, and the skills run the scripts of that copy from any
+folder. `codex plugin remove cartoagent-lite@cartoagent-lite` and `codex plugin marketplace remove cartoagent-lite`
+undo it. As with Claude Code, add the marketplace from GitHub rather than from a working checkout: a local path is
+copied with its ignored files.
+
+What was checked, and what was not (2026-12-02, Codex CLI 0.173.0 on macOS, without signing in):
+
+- checked: in a copy of this repository Codex lists the 19 skills from `.agents/skills/` and puts `AGENTS.md` into
+  its instructions; with links in `$HOME/.agents/skills` it lists them in an empty folder; `codex plugin marketplace
+  add <a local copy>` followed by `codex plugin add cartoagent-lite@cartoagent-lite` installs the plugin, and the
+  19 skills are then listed in an empty folder. These checks read what Codex would send to the model
+  (`codex debug prompt-input`); no session was run.
+- not checked: a real session (whether the model picks the right skill and runs the scripts), the install from
+  GitHub (`codex plugin marketplace add seqscope/cartoagent-lite`), the plugin browser of the ChatGPT desktop app,
+  Codex cloud, and a workspace where an administrator manages plugins (there an administrator imports the
+  marketplace under Admin > Plugins, and may have switched off marketplaces that users add).
+- On Windows a clone may hold the links of `.agents/skills/` as small text files (git's `core.symlinks`); use the
+  plugin there.
 
 ## Where each skill runs
 
@@ -151,6 +234,7 @@ Each row's full record is in this repository.
 | `data/profiles/` | Dataset profiles: every tuned value with where it came from (`docs/profiles.md`) |
 | `data/domain_partition_ssot/`, `data/factor_vetting*/` | Records of the domain-partition and factor-vetting examples (public Xenium Prime mouse pup, t18 models). Large files are release assets (checksums in `data/domain_partition_ssot/release_assets.sha256`) |
 | `tests/` | Behaviour tests, each a runnable script |
+| `AGENTS.md`, `.agents/skills/`, `.codex-plugin/`, `.agents/plugins/` | For OpenAI Codex: the instructions it reads, one link per skill (`scripts/link-skills.sh` makes them), and the plugin manifest and marketplace beside Claude Code's `.claude-plugin/` |
 | `PROVENANCE.tsv` | Import record (destination, transform, date) |
 | `LICENSE` | MIT |
 
@@ -482,7 +566,15 @@ partition, `docs/domain_partition.md`) the hexagon table.
 factor accounts for inside an ROI; skill `cartoscope-annotate-roi`) read the molecules of the Dataset's
 `genes_all.pmtiles` around the ROIs with punkst and count them in Python.
 
-punkst v0.1.5 or newer is needed.
+punkst v0.1.5 or newer is used. Where no working punkst can be had (the release has no build for this machine, the
+download fails, or the punkst found is older or does not run), the scripts that only need the molecules of a small
+region read them with Python instead (`cartoagent_lite/molecules.py`, `pmtiles_read.molecule_table`): `roi_annotate.py`,
+`conditional.py`, `composition.py`, `crosstab.py`, `marker_shares.py`, `coloc.py`, `axis_profile.py` and
+`region_names.py --genes molecules`. One line of the log says that the slower Python reader is used and why. It
+keeps the molecules punkst keeps (punkst cuts a region on a 0.1 µm grid and counts a molecule on the outline as
+inside; the Python reader follows the same rule), so the results are the same. A path given with `--punkst` that is
+not a program is still a stop. The scripts that need punkst to draw a map or to run a test (`maps.py`, `overlay.py`,
+`regions.py`, `region_de.py`, `sample_de.py`, `dotplot.py --rois`) stop with one sentence, as before.
 
 No script calls pmpoint any more. The old option `--pmpoint-bin` is accepted and ignored with a note, and a molecule
 table kept with `--transcript-cache` by an earlier version is still read. The counts are those of the pmpoint days
@@ -503,8 +595,9 @@ looks for it in this order (`cartoagent_lite/punkst_run.py`):
 4. `punkst` on `PATH`;
 5. a download: the release build for this machine, fetched into `<work>/punkst/` and used only when it matches the
    release's `SHA256SUMS` (`<work>/punkst/RELEASE.txt` then says which release and file it is);
-6. when the release has no build for this machine, the script stops with one sentence: install punkst and set
-   `CARTOAGENT_PUNKST` to it.
+6. when the release has no build for this machine, a script that needs punkst to draw or to test stops with one
+   sentence (install punkst and set `CARTOAGENT_PUNKST` to it), and a script that only counts the molecules of
+   regions reads them with Python (*Molecules inside ROIs*, above).
 
 The download is [punkst v0.1.5](https://github.com/Yichen-Si/punkst/releases/tag/v0.1.5) (2026-12-02). It reads
 files over https behind a proxy (it uses the certificate bundle named by `SSL_CERT_FILE` or `CURL_CA_BUNDLE`, and

@@ -1587,7 +1587,7 @@ def _parser():
 
 def _run(args):
     from cartoagent_lite import composition as C
-    from cartoagent_lite import punkst_run as pr
+    from cartoagent_lite import molecules as M
     from cartoagent_lite import regions as R
     from cartoagent_lite.tables import write_tsv
     labels = parse_labels(args.labels)
@@ -1619,7 +1619,7 @@ def _run(args):
         raise ColocInputError(f"--labels: {', '.join(map(str, bad))} is outside 0 to {layer.n_labels - 1} of "
                               f"{lid}.")
     names = {str(int(k)): str(v) for k, v in (layer.names or {}).items()}
-    binary = pr.require(pr.ensure(args.work, args.punkst, note=lambda m: print(m, flush=True)), ["export-pmtiles"])
+    binary = M.reader(args.work, args.punkst)          # None: the molecules are read with Python (slower)
     table = C.molecule_table(binary, catalog, [lid], regions, args.work, allow=args.allow_partial_labels,
                              note=C._note, say=lambda m: print(m, flush=True))
     for r in table.attrs["empty"]:

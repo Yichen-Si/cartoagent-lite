@@ -490,7 +490,17 @@ def check_version():
     path = os.path.join(TMP, "probe.pmtiles")
     toy.write_archive(path, {(18, 131080, 131060): toy.vector_tile([{"name": "mol", "features": feats}])},
                       metadata={"vector_layers": [{"id": "mol", "fields": fields}]})
-    assert open(path, "rb").read() == pr.LABEL_PROBE, "LABEL_PROBE is not the file this test writes"
+    # compared by content, not by bytes: the same tile packed by another zlib build has other bytes
+    from cartoagent_lite import pmtiles_read as tr
+    kept = os.path.join(TMP, "probe-kept.pmtiles")
+    with open(kept, "wb") as fh:
+        fh.write(pr.LABEL_PROBE)
+
+    def content(file):
+        a = tr.open_archive(file)
+        rows = a.tiles()
+        return a.metadata(), [(tuple(r)[:1], tr.decode_tile(d)) for r, d in zip(rows, a.read(rows))]
+    assert content(path) == content(kept), "LABEL_PROBE is not the file this test writes"
 
     def stand_in(name, first_label):
         return executable(os.path.join(TMP, name, "punkst"),

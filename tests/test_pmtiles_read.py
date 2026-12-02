@@ -702,6 +702,80 @@ def check_script():
         assert len(r.stderr.strip().splitlines()) == 1, r.stderr
 
 
+def check_molecules():
+    """molecule_table: the points of a point file as punkst's table (`#x y gene count ...`, -1 and 0 where a
+    molecule has no label), a box and a region file cut by punkst's rule (a 0.1 µm grid, the outline included,
+    only the 500 µm squares the region reaches), and the stops."""
+    step = T.tile_origin(Z, 0, 0)[2] / 4096
+
+    def point(u, v, **attrs):
+        return {"type": 1, "close": False, "rings": [[(u, v)]], "attrs": attrs}
+
+    west = [point(0, 4095, gene="Aa", count=1, m_K1=3, m_P1=("float", 0.25)),
+            point(2048, 2048, gene="Bb", count=2, m_K1="NA"),
+            point(4095, 0, gene="Cc", count=1, m_K1=("sint", -1), m_P1=1.0)]
+    east = [point(10, 4000, gene="Dd", count=1, m_K1=7, m_P1=("float", 0.5))]
+    fields = {"gene": "String", "count": "Number", "m_K1": "Mixed", "m_P1": "Number", "cell_id": "String"}
+    path = os.path.join(TMP, "points.pmtiles")
+    toy.write_archive(path, {(Z, X0, Y0): toy.vector_tile([{"name": "mol", "features": west}]),
+                             (Z, X0 + 1, Y0): toy.vector_tile([{"name": "mol", "features": east}]),
+                             (Z - 1, X0 // 2, Y0 // 2): toy.vector_tile([{"name": "mol", "features": east}])},
+                      metadata={"vector_layers": [{"id": "mol", "fields": fields}]})
+    ox, oy, size = T.tile_origin(Z, X0, Y0)
+    out = os.path.join(TMP, "points.tsv")
+    res = T.molecule_table(path, out)
+    cols = ["gene", "count", "cell_id", "m_K1", "m_P1"]
+    assert (res["rows"], res["tiles"], res["zoom"], res["columns"]) == (4, 2, Z, cols), res
+    lines = read(out, "r").splitlines()
+    assert lines[0] == "#x\ty\tgene\tcount\tcell_id\tm_K1\tm_P1", lines[0]
+    assert lines[1] == "%.3f\t%.3f\tAa\t1\t\t3\t2.500000e-01" % (ox, oy - 4095 * step), lines[1]
+    assert lines[2].split("\t")[2:] == ["Bb", "2", "", "-1", "0"], lines[2]      # no label: -1 and 0, as punkst
+    assert lines[3].split("\t")[2:] == ["Cc", "1", "", "-1", "1"], lines[3]
+    assert lines[4] == "%.3f\t%.3f\tDd\t1\t\t7\t5.000000e-01" % (ox + size + 10 * step, oy - 4000 * step), lines[4]
+    # boxes: two boxes are their union; a tile no box meets is not read
+    bx, by = ox + 2048 * step, oy - 2048 * step
+    one = T.molecule_table(path, out, boxes=[(bx - 1, by - 1, bx + 1, by + 1)])
+    assert (one["rows"], one["tiles"]) == (1, 1) and read(out, "r").splitlines()[1].split("\t")[2] == "Bb", one
+    two = T.molecule_table(path, out + ".gz", boxes=[(bx - 1, by - 1, bx + 1, by + 1),
+                                                     (ox + size, oy - size, ox + size + 5, oy)])
+    with gzip.open(out + ".gz", "rt") as fh:
+        assert [ln.split("\t")[2] for ln in fh.read().splitlines()[1:]] == ["Bb", "Dd"] and two["rows"] == 2
+    none = T.molecule_table(path, out, boxes=[(ox + 5, oy - 50, ox + 6, oy - 40)])
+    assert none["rows"] == 0 and read(out, "r") == lines[0] + "\n", none      # the header is always written
+    # a region file: the molecules inside its rings
+    roi = os.path.join(TMP, "points.geojson")
+    with open(roi, "w") as fh:
+        json.dump({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": {
+            "type": "Polygon", "coordinates": [[[bx - 2, by - 2], [bx + 2, by - 2], [bx, by + 3],
+                                                [bx - 2, by - 2]]]}}]}, fh)
+    tri = T.molecule_table(path, out, roi_file=roi)
+    assert tri["rows"] == 1 and read(out, "r").splitlines()[1].split("\t")[2] == "Bb", tri
+    assert T.molecule_table(path, out, zoom=Z - 1)["rows"] == 1
+    raises(lambda: T.molecule_table(path, out, zoom=Z + 1), "has no zoom")
+    raises(lambda: T.molecule_table(toy_archive(), out), "not only molecules")
+    raises(lambda: T.molecule_table(path, out, boxes=[(1, 1, 0, 0)]), "four numbers")
+    raises(lambda: T.molecule_table(path, out, boxes=[(0, 0, 1, 1)], roi_file=roi), "not both")
+    raises(lambda: T.molecule_table(path, os.path.join(TMP, "no-such-folder", "x.tsv")), "could not be written")
+
+    # punkst's rule for an outline, on numbers: the square 1100..1400 x 3800..4050 µm
+    sq = np.array([[1100, 3800], [1400, 3800], [1400, 4050], [1100, 4050], [1100, 3800]], dtype=float)
+
+    def inside(x, y, ring=sq):
+        return bool(T._inside_snapped(np.array([x]), np.array([y]), ring)[0])
+
+    assert inside(1250, 3900) and not inside(1099.9, 3900) and not inside(1250, 4050.1)
+    assert inside(1099.96, 3900) and inside(1400.04, 3900)      # within 0.05 µm of an edge: on the outline, kept
+    assert inside(1100, 3800) and inside(1400.04, 4050.04)      # a corner
+    assert not inside(1099.94, 3900) and not inside(1400.06, 3900)
+    slant = np.array([[0, 0], [10, 0], [0, 10], [0, 0]], dtype=float)
+    assert inside(5, 5, slant) and inside(2, 2, slant) and not inside(5.1, 5, slant) and not inside(8, 8, slant)
+    # an edge on a multiple of 500 µm: a point in the square before it is not looked at, as in punkst
+    edge = np.array([[1000, 3800], [1500, 3800], [1500, 4050], [1000, 4050], [1000, 3800]], dtype=float)
+    assert not inside(999.96, 3900, edge) and inside(1000.0, 3900, edge) and inside(1500.04, 3900, edge)
+    many = T._inside_snapped(np.array([1250.0, 1099.96, 1099.94, 1500.0]), np.array([3900.0] * 4), sq)
+    assert many.tolist() == [True, True, False, False], many
+
+
 def check_image():
     """A box of an image archive as an array: which tiles, joined, cut, row 0 at ymin, alpha kept."""
     rows = [[(10 * r + c, 100, 200, 255) for c in range(4)] for r in range(4)]     # red = 10 * row + column
@@ -734,7 +808,7 @@ def check_image():
 def main():
     try:
         for check in (check_tile_numbers, check_directory, check_archive, check_stops, check_network, check_decoder,
-                      check_table, check_fixtures, check_cell_parts, check_image, check_script):
+                      check_table, check_fixtures, check_cell_parts, check_molecules, check_image, check_script):
             check()
             print(f"  ok {check.__name__}")
     finally:
