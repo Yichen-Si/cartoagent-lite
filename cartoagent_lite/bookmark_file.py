@@ -460,8 +460,11 @@ class Catalog:
         return self._pixel
 
 
-def load_catalog(address, fetcher=None):
-    """The Catalog at address (any form parse_address takes), read through fetcher (default: anonymous https)."""
+def load_catalog(address, fetcher=None, sample_of_multi=False):
+    """The Catalog at address (any form parse_address takes), read through fetcher (default: anonymous https).
+    A Catalog of several Samples stops with SeveralSamples, and so does one Sample's Catalog whose models were
+    fitted on several Samples together; sample_of_multi=True takes the second kind (samples.py reads the Samples
+    of a Multi-sample dataset one by one)."""
     addr = parse_address(address)
     fetcher = fetcher or http_fetcher()
     raw = fetcher(addr.catalog_url)
@@ -476,8 +479,9 @@ def load_catalog(address, fetcher=None):
     multi = (data.get("analysis_type") == "multi-sample"
              or (_is_num(data.get("n_samples")) and data["n_samples"] > 1)
              or (isinstance(data.get("samples"), (list, dict)) and len(data["samples"]) > 1)
-             or any(isinstance(f, dict) and f.get("analysis_type") == "multi-sample"
-                    for f in data["assets"].get("factors") or []))
+             or (not sample_of_multi
+                 and any(isinstance(f, dict) and f.get("analysis_type") == "multi-sample"
+                         for f in data["assets"].get("factors") or [])))
     if multi:
         raise SeveralSamples("This Catalog holds several Samples; a Bookmark file is written for one Dataset "
                                 "only: give the address of one Sample's catalog.yaml.")

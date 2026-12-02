@@ -684,6 +684,24 @@ def conditional_de_region_args(source, region_a, region_b, label_a, label_b, out
     return args + ["--out", str(out_prefix)]
 
 
+def multi_conditional_de_args(inputs, source_flags, out_prefix, grid_size=20, min_count=10, min_gene_total=30,
+                              threads=1, min_prob=None, perm=0, seed=1):
+    """The arguments of `punkst multi-conditional-de-pixel` (no program name): within each factor, the genes of
+    one group of inputs against another. inputs: the arguments that name them, `--contrast FILE` (a contrast file,
+    one row per input with its region and -1 / 0 / 1 per contrast column: -1 is side A, 1 side B, Beta > 0 means
+    higher in B) or `--pmtiles A B --labels a b` (whole inputs, every pair). source_flags: how each input is
+    read (pixel_source_args without its first two items). The units, thresholds and output tables are those of
+    conditional_de_region_args; --max-pval is never passed."""
+    args = ["multi-conditional-de-pixel", *inputs, *source_flags,
+            "--grid-size", grid_size, "--min-count", min_count, "--min-count-per-feature", min_gene_total,
+            "--threads", threads]
+    if min_prob is not None:
+        args += ["--min-prob", min_prob]
+    if perm:
+        args += ["--perm", perm, "--seed", seed]
+    return args + ["--out", str(out_prefix)]
+
+
 def de_chisq(binary, counts, out_prefix, log=None):
     """`punkst de-chisq` on a count table with cartoagent's settings (DECHISQ) -> <out_prefix>.tsv (an empty file
     when no gene passed)."""

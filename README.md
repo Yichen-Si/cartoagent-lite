@@ -28,9 +28,9 @@ One line per skill (the skill folders are in `skills/`):
 | `define-regions` | Finds compact structures or hot spots where chosen factors dominate (immune infiltrates, follicles, glomeruli), writes them as CartoScope ROI files with a table and a review figure, and the settings of a Bookmark file to explore them. |
 | `spatial-maps` | Draws a pixel map of the factors of one model, or of up to 4 genes, for an ROI or a box of a deployed Dataset, with the ROI outline, a scale bar and a legend; and stacks several layers in one picture (DAPI or H&E, factors, genes, cell boundaries, ROI outlines). Shared with cartoagent, which draws more kinds of map. |
 | `marker-dotplot` | Draws the marker-gene dot plot of one model of a deployed Dataset (labels in rows, genes in columns), for the whole Sample from the small tables the Dataset publishes or inside ROIs from the molecules punkst reads, with its table and caption. |
-| `compare-models` | Finds which factors of one model match those of another (models of one Dataset or of two), from the model tables the Datasets publish: every pair's similarity, the one-to-one pairs, a heatmap with its caption, and a colour table that gives the second model the first one's colours; for two models of one Dataset also where their factors lie on the same molecules. Shared with cartoagent, which also helps choose K. |
+| `compare-models` | Finds which factors of one model match those of another (models of one Dataset or of two), from the model tables the Datasets publish: every pair's similarity, the one-to-one pairs, a heatmap with its caption, and a colour table that gives the second model the first one's colours; for two models of one Dataset also where their factors lie on the same molecules; and a report on the published models for choosing K (near-empty factors first). Shared with cartoagent, which also judges a larger K on segmented cells. |
 | `compare-conditions` | Says what regions are made of: the share of molecules each factor of one or several pixel models, or each cluster of segmented cells, has inside each ROI or box of a deployed Dataset, with the counts each share rests on, a bar figure and its caption. Tests which genes differ between two regions within each factor (punkst), with a volcano figure, and runs a quick screen of region A against region B. Shared with cartoagent, which also compares Samples. |
-| `compare-annotations` | Puts two layers of one Sample side by side on the same molecules of the same regions (a pixel model against the clusters of segmented cells, or two pixel models): the crosstab, the agreement of the two layers, how much lies in no cell, a heatmap per region with its caption. Shared with cartoagent, which also has the test, marker shares, label groups and Sankey flows. |
+| `compare-annotations` | Puts two layers of one Sample side by side on the same molecules of the same regions (a pixel model against the clusters of segmented cells, or two pixel models): the crosstab, the agreement of the two layers, how much lies in no cell, a heatmap per region with its caption; label groups (the labels of both layers merged into a few named groups), marker shares (where the molecules of marker genes go) and Sankey flows between two layers. Shared with cartoagent, which also has the test and the marker ceiling. |
 | `cartoscope-bookmark` | Keeps a CartoScope view as a Bookmark file: writes one from a settings file with no browser, checks one against the analysis, reads one back into ROI files and settings, and uploads or downloads it in CartoScope with no account. |
 | `cartoscope-burst-draw` | Turns each polygon you draw in CartoScope into a named, numbered ROI, checks the positions with reference ROIs and corrects a drift afterwards. Shared with cartoagent. |
 | `cartoscope-xr-segmentation` | Turns Xenium Ranger cell boundaries into CartoScope ROIs, keeping only cells inside a chosen ROI. |
@@ -229,6 +229,18 @@ which each matched factor takes model A's colour; `maps.py factors --color-table
 `compare-models` and `colors match` use this same code (with scipy's matching; numpy here). The skill is
 `compare-models`.
 
+`cartoagent_lite/k_report.py` helps to choose K among the factor models a Dataset publishes. Rule of thumb: the fits
+saturate, so prefer the larger K and check its near-empty factors. Per model it reports the number of factors, how
+many are near-empty (the top factor of almost no hexagon), coherence, near-duplicate factor pairs and what the two
+K rules of `ksuggest.py` say, with a table per model and per factor, a plain figure, its caption file and a settings
+file. It reads the model tables and the hexagon files; no punkst.
+
+```bash
+python3 cartoagent_lite/k_report.py --dataset s3://<bucket>/<path>/catalog.yaml --out-dir results/k-report
+```
+
+cartoagent's `models qc` applies the same rules with this same code.
+
 For two models of one Dataset, `--spatial --rois <regions>.geojson` (or `--box`) also reads the molecules inside the
 regions with punkst, both models' labels on each molecule, and says where the factors of the two models lie on the
 same molecules: a crosstab table, spatial columns in the two tables and a second heatmap. cartoagent's
@@ -249,8 +261,8 @@ By default a molecule is shared among its up to three most probable factors by t
 counts it once, for the most probable one). It writes the table (per region, model and factor: mass, share,
 molecules, coverage), a summary line per region, a bar figure (`--bars stacked` or `grouped`; PNG, PDF) with a
 caption file, and a settings file with the values used. `--models <model>,<cell model>-cell` also reads the clusters
-of segmented cells (each molecule takes the cluster of its cell). Gene sets, label groups and whole Samples are not
-read yet. cartoagent's `composition` adds up its molecule table with this same code. The skill is
+of segmented cells (each molecule takes the cluster of its cell), and `--groups` merges the labels into label groups
+(below). Whole Samples are not read yet. cartoagent's `composition` adds up its molecule table with this same code. The skill is
 `compare-conditions`.
 
 ## Genes that differ between two regions
@@ -289,6 +301,43 @@ and in a cell without a cluster; a summary per region with the agreement of the 
 per region (PNG, PDF) with a caption file; and a settings file with the values used. The p-values of each pair are
 punkst's and are run by cartoagent only. cartoagent's `crosstab`, `plot crosstab` and its cell-label join use this
 same code. The skill is `compare-annotations`.
+
+## Label groups, marker shares and Sankey flows
+
+A groups table merges the many labels of each layer into a few named groups (immune, tubule, ...), the same for both
+layers. `cartoagent_lite/groups.py <groups>.tsv --dataset ... --models <layer>,<layer>` checks one: it gives every
+label its group and writes the table of them. `--groups <groups>.tsv` on `composition.py`, `crosstab.py` and
+`marker_shares.py` then reports groups instead of labels, with the members of each group.
+
+`cartoagent_lite/marker_shares.py` says where the molecules of marker genes go: for each gene set (given in a small
+table of set, genes and the labels that should own them, or on the command line), the share of its molecules that
+each label of a layer receives inside each ROI or box, with the share in the matching labels, a bar figure and its
+caption file. `cartoagent_lite/sankey.py` draws a crosstab table as flows, the labels of one layer on the left and
+those of the other on the right, one figure per region; it needs no punkst. cartoagent's `groups`, `--groups`,
+`composition --gene-sets` and `sankey` use this same code. The skill is `compare-annotations`.
+
+## The Samples of a Multi-sample dataset
+
+`cartoagent_lite/samples.py` compares the Samples of a Multi-sample dataset from small published tables, with no
+punkst, in seconds. One Sample is one observation.
+
+```bash
+python3 cartoagent_lite/samples.py sheet --dataset <multi-sample dataset id> --out results/samples/sheet.tsv
+python3 cartoagent_lite/samples.py abundance --dataset <multi-sample dataset id> --model <model> \
+    --sheet results/samples/sheet.tsv --order <control>,<disease>
+python3 cartoagent_lite/samples.py profile --dataset <multi-sample dataset id> --model <model>
+```
+
+`sheet` writes a first Sample sheet (one row per Sample; the condition is the disease field of the CartoStore
+index): a draft to check. `abundance` gives, for each factor of a model fitted on all Samples together, its share
+of every Sample's molecules, and compares the groups of the Sample sheet: the fold of the group medians, a
+rank-sum permutation p, a false discovery rate over the factors, the smallest p the design can give, a figure with
+one dot per Sample, its caption file and a settings file. `profile` shows how much of each factor each Sample has
+and which Sample is most like it, to spot an odd one. `cartoagent_lite/sample_de.py` tests which genes differ
+between two groups of Samples within each factor, with one region per Sample (punkst's
+`multi-conditional-de-pixel`); its observations are grid units, not Samples. The tests written in Python are in one
+file, `cartoagent_lite/stat_tests.py` (numpy only). cartoagent's `da samples`, `samples profile`, `plot da` and
+`de samples` use this same code. The skill is `compare-conditions`.
 
 ## Regions
 

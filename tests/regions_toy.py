@@ -3,9 +3,10 @@
 export layout (two dense patches of the target factors over background and noise), and a stand-in for punkst that
 answers export-pmtiles (rows of the toy table inside the region or box), draw-pixel-factors and draw-pixel-features
 (a plain PNG of the right size), de-chisq (the top gene of each label; with two count tables the genes whose share
-differs), conditional-de-region-pixel (made-up tables in punkst's layout) and `<sub-command> --help` (exit 0 for
-these five, as punkst does), so no test needs punkst or the network. An export of a file whose name holds `cells` reads
-the table named by FAKE_PUNKST_CELLS when that is set (a cell model's file of cells)."""
+differs), conditional-de-region-pixel and multi-conditional-de-pixel (made-up tables in punkst's layout) and
+`<sub-command> --help` (exit 0 for these six, as punkst does), so no test needs punkst or the network. An export of a
+file whose name holds `cells` reads the table named by FAKE_PUNKST_CELLS when that is set (a cell model's file of
+cells). toy_multi writes a toy Multi-sample dataset: a multi-catalog.yaml and one Catalog folder per Sample."""
 
 import os
 import stat
@@ -61,7 +62,7 @@ sys.path.insert(0, {repo!r})
 args = sys.argv[1:]
 if "--help" in args:      # the sub-command check of punkst_run.require; not written to the log
     known = ("export-pmtiles", "draw-pixel-factors", "draw-pixel-features", "de-chisq",
-             "conditional-de-region-pixel")
+             "conditional-de-region-pixel", "multi-conditional-de-pixel")
     lacks = os.environ.get("FAKE_PUNKST_LACKS", "").split(",")
     sys.exit(0 if args[0] in known and args[0] not in lacks else 1)
 log = os.environ.get("FAKE_PUNKST_LOG")
@@ -180,6 +181,35 @@ elif cmd == "conditional-de-region-pixel":
         for i, g in enumerate(genes):
             fh.write(f"0\t{a}\t{g}\t{0.0 if i == 0 else 60 + i}\n0\t{b}\t{g}\t{40 + i}\n")
             fh.write(f"1\t{a}\t{g}\t{30 + i}\n1\t{b}\t{g}\t{20 + i}\n")
+elif cmd == "multi-conditional-de-pixel":
+    # a contrast file with one region per row: made-up tables keyed by the rows' labels, one contrast column
+    out = opt("--out")
+    rows = [line.split("\t") for line in open(opt("--contrast")).read().splitlines() if line]
+    hdr, rows = rows[0], rows[1:]
+    assert hdr[:3] == ["pmtiles", "region", "label"] and len(hdr) == 4, hdr
+    for r in rows:
+        assert os.path.isfile(r[1]) and r[3] in ("-1", "1"), r
+    name = hdr[3]
+    genes = open(opt("--features")).read().split()
+    with open(f"{out}.{name}.tsv", "w") as fh:
+        fh.write("Slice\tFeature\tBeta\tlog10p\tPi0\tPi1\tTotalCount\n")
+        for i, g in enumerate(genes):
+            beta = (i - len(genes) / 2) * 0.5
+            fh.write(f"0\t{g}\t{beta:.4e}\t{abs(beta) * 4:.4f}\t0.1\t0.2\t{100 + i}\n")
+            fh.write(f"1\t{g}\t{-beta:.4e}\t{abs(beta) * 2:.4f}\t0.2\t0.1\t{50 + i}\n")
+    with open(f"{out}.{name}.da.tsv", "w") as fh:
+        fh.write("Slice\tCount0\tCount1\tFC\tChi2\tlog10p\n0\t900.0\t300.0\t0.5\t50.0\t12.0\n"
+                 "1\t100.0\t40.0\t2.0\t20.0\t5.0\n")
+    with open(f"{out}.nobs.tsv", "w") as fh:
+        fh.write("Slice\tData\tnUnits\tTotalCount\n")
+        for r in rows:              # factor 0: 20 units per row; factor 1: 6 per A row and 2 per B row
+            fh.write(f"0\t{r[2]}\t20\t450.0\n1\t{r[2]}\t{6 if r[3] == '-1' else 2}\t50.0\n")
+    with open(f"{out}.sums.tsv", "w") as fh:
+        fh.write("Slice\tData\tFeature\tTotalCount\n")
+        for r in rows:
+            for i, g in enumerate(genes):
+                fh.write(f"0\t{r[2]}\t{g}\t{0.0 if (i == 0 and r[3] == '-1') else 30 + i}\n")
+                fh.write(f"1\t{r[2]}\t{g}\t{10 + i}\n")
 else:
     print("Unknown command: " + cmd, file=sys.stderr)
     sys.exit(1)
@@ -193,3 +223,58 @@ def stand_in(folder):
         fh.write(STAND_IN.replace("{python}", sys.executable).replace("{repo!r}", repr(REPO_ROOT)))
     os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     return path
+
+
+MULTI_ADDR = "s3://example-bucket/toy-multi/multi-catalog.yaml"
+MULTI_GENES = ["G0a", "G0b", "G1a", "G1b", "G2a", "G3a", "XIST", "RPS4Y1"]
+# per Sample: (key, the share of factors 0..3 in %, Y-gene count); the first three are the controls
+MULTI_SAMPLES = (("c1", (60, 10, 20, 10), 0), ("c2", (58, 12, 20, 10), 40), ("c3", (62, 9, 19, 10), 0),
+                 ("d1", (30, 40, 20, 10), 35), ("d2", (28, 43, 19, 10), 0), ("d3", (33, 37, 20, 10), 45))
+
+
+def toy_multi(folder, samples=MULTI_SAMPLES):
+    """Write a toy Multi-sample dataset into `folder` (named toy-multi by the caller): multi-catalog.yaml and, per
+    Sample, a Catalog folder toy-multi-<key>/ made from the toy Catalog, with the model toyR marked as fitted on
+    all Samples, the Sample's own count table (`post`, factor shares as given), a raw panel table, and a second
+    model `solo` fitted on that Sample alone. Returns the Sample keys."""
+    import json
+    import shutil
+    os.makedirs(folder, exist_ok=True)
+    base = open(os.path.join(TOY, "catalog.yaml")).read()
+    keys = [k for k, _, _ in samples]
+    with open(os.path.join(folder, "multi-catalog.yaml"), "w") as fh:
+        fh.write("id: toy-multi\nanalysis_type: multi-sample\nn_samples: %d\nsamples:\n" % len(keys))
+        for k in keys:
+            fh.write(f"  {k}: toy-multi-{k}/catalog.yaml\n")
+        fh.write("assets:\n  factors:\n    toyR:\n      post: toyR-model.tsv\n      rgb: toyR-rgb.tsv\n")
+    for f in ("toyR-model.tsv", "toyR-rgb.tsv"):
+        shutil.copy(os.path.join(TOY, f), os.path.join(folder, f))
+    for n, (k, shares, ycount) in enumerate(samples):
+        sub = os.path.join(folder, f"toy-multi-{k}")
+        shutil.copytree(TOY, sub)
+        cat = base.replace("id: toy-regions", f"id: toy-multi-{k}", 1)
+        cat = cat.replace("    all: genes_all.pmtiles\n", "    all: genes_all.pmtiles\n    counts: "
+                                                           "genes_bin_counts.json\n", 1)
+        entry = ("    rgb: toyR-rgb.tsv\n", "    rgb: toyR-rgb.tsv\n    post: toyR-pixel-pseudobulk.tsv\n"
+                 "    shared_post: toyR-model.tsv\n    analysis_type: multi-sample\n")
+        assert entry[0] in cat
+        cat = cat.replace(entry[0], entry[1], 1)
+        cat = cat.replace("  basemap:\n", "  - id: solo\n    name: solo\n    model_id: solo\n    decode_id: "
+                                           "solo-pixel\n    post: toyR-pixel-pseudobulk.tsv\n  basemap:\n", 1)
+        with open(os.path.join(sub, "catalog.yaml"), "w") as fh:
+            fh.write(cat)
+        total = 1000.0 * (n + 1)
+        with open(os.path.join(sub, "toyR-pixel-pseudobulk.tsv"), "w") as fh:
+            fh.write("Feature\t0\t1\t2\t3\n")
+            for g in MULTI_GENES:
+                if g in ("XIST", "RPS4Y1"):
+                    v = [0.0, 0.0, 0.0, float(ycount) if g == "RPS4Y1" else 5.0]
+                else:
+                    f = int(g[1])                      # gene G<f>x belongs to factor f
+                    v = [total * shares[j] / 100 / 2 * (0.9 if j == f else 0.02) for j in range(4)]
+                fh.write(g + "\t" + "\t".join(f"{x:.4f}" for x in v) + "\n")
+        with open(os.path.join(sub, "genes_bin_counts.json"), "w") as fh:
+            json.dump([{"gene": g, "count": (ycount if g == "RPS4Y1" else 5 if g == "XIST" else 100 + 10 * n),
+                        "bin": 1} for g in MULTI_GENES], fh)
+    return keys
+

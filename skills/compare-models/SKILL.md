@@ -2,8 +2,8 @@
 name: compare-models
 description: >
   Find which factors of one model match those of another: different K, other Datasets or platforms, programs
-  vs cell clusters; similarity heatmap, matched colours; with the installed command also agreement in space,
-  serial sections and choosing K. Use for "do these models find the same programs", "match factors across
+  vs cell clusters; similarity heatmap, matched colours, agreement in space, choosing K; with the installed
+  command also serial sections. Use for "do these models find the same programs", "match factors across
   models", "is program X reproduced in Dataset Y", "similarity heatmap", "which K", "serial section".
 ---
 
@@ -26,6 +26,8 @@ Each step below names what to do; the commands page gives the command for it.
 **Where it runs.** Anywhere that can read the Datasets over https: only the small model tables they publish are
 read (the gene-by-factor table, the names and the colours). No punkst, no map file. It takes seconds. The
 agreement in space also reads the molecules inside the regions given, with punkst (seconds to a minute per region).
+Choosing K also reads each model's hexagon file, without punkst (under a minute for a Sample of some ten thousand
+hexagons).
 
 ## What can be done
 
@@ -36,11 +38,13 @@ agreement in space also reads the molecules inside the regions given, with punks
 | colour model B like model A, and draw both maps of one box | yes | yes |
 | agreement in space: where the factors of two models of one Dataset lie on the same molecules, in regions | yes | yes |
 | agreement in space for models of two Datasets of the same tissue, and with a test of each pair | not yet | yes |
-| choosing K among the published models | not yet | yes |
+| choosing K among the published models: near-empty factors, coherence, near-duplicate pairs, the two K rules | yes | yes |
+| choosing K with repeated fits of one K, artefact genes, or each step to a larger K judged on segmented cells | not yet | yes |
 | serial sections: two Samples put in one frame | no | yes |
 
 When the user asks for a "not yet" row and only the scripts are there, say so in one sentence: the scripts do not
-choose K. Offer the gene-profile comparison, and the agreement in space when both models belong to one Dataset.
+judge a larger K on segmented cells, for example. Offer what the scripts do: the report on the published models,
+the gene-profile comparison, and the agreement in space when both models belong to one Dataset.
 Do not compute the missing part with code of your own.
 
 ## 0 · What to settle first
@@ -96,12 +100,35 @@ mass on each B factor.
 - A factor with no mass in the regions cannot be judged there (`empty_factor`): choose regions that hold it.
 - The shares are those of the regions read, not of the Sample. Say which regions.
 
-## 4 · Check that it holds
+## 4 · Which K
+
+A Dataset often publishes several factor models, one per K. The report on the published models reads each model's
+gene table and its hexagon file (the top factor of every hexagon) and writes one row per model, one row per factor,
+a plain figure and a settings file. The models must lie on the same hexagons (one hexagon width).
+
+- **Rule of thumb first.** The fits saturate, so a larger K is almost always the better fit. What a larger K costs
+  is near-empty factors: factors that are the top factor of almost no hexagon. Prefer the largest K, and check its
+  near-empty factors: how many there are, which ones (the table per factor), and how many factors stay in use.
+- **Then the measures.** Coherence is the share of hexagons whose top factor is the most frequent one among their
+  nearest hexagons; it falls as K grows. A scattered factor is one whose hexagons seldom agree with their
+  neighbours: a thin structure, or single cells spread through the tissue, read as scattered too, so look at a map
+  of the factor before calling it noise. A near-duplicate pair is two factors of one model with almost the same
+  gene profile.
+- **Then the two rules.** Both stop at the first K where too many factors are near-empty or scattered, and take the
+  largest K that passes. The region rule (the K for tissue regions) also asks for coherence close to the best and
+  for few near-duplicate pairs. The programs rule (the K for programs) asks only for coherence, with a looser
+  tolerance. Coherence falls with K, so both rules lean to a small K. When they disagree with the rule of thumb,
+  report both and say which condition failed.
+- The values behind near-empty, scattered and the two rules were set on one or two other studies. The settings file
+  states the values used: quote it.
+- The report suggests. The user chooses K, and a factor is dropped or renamed only on the user's word.
+
+## 5 · Check that it holds
 
 Run once more with another transform (clr or sqrt) or metric. Report whether the clear pairs stay. When they do
 not, show both results and let the user decide; do not pick silently.
 
-## 5 · Show it
+## 6 · Show it
 
 - The heatmap: model A in rows, model B in columns, the one-to-one pairs on the diagonal and boxed. It has no
   caption inside it: give the text of its caption file with it.
@@ -114,6 +141,7 @@ not, show both results and let the user decide; do not pick silently.
 ## Ask the user when
 
 - The goal is unclear: one-to-one, the split of a coarse model, or one program.
+- The rule of thumb and the two K rules point to different K.
 - Few genes are shared, or the pairs change with the transform or the metric.
 - A match would rename a factor.
 
@@ -124,7 +152,9 @@ not, show both results and let the user decide; do not pick silently.
 - the clear pairs with their similarity and shared top genes, the ambiguous ones with both partners, the weak and
   unmatched factors;
 - the heatmap with its caption text, and the maps with matched colours when they were drawn;
-- that the similarities describe and are not tests, and whether the names are drafts.
+- that the similarities describe and are not tests, and whether the names are drafts;
+- for a choice of K: per model the number of factors, the near-empty ones and those in use, coherence, the
+  near-duplicate pairs and what each rule says, with the values from the settings file; the choice is the user's.
 
 To draw the maps, use the skill `spatial-maps`; for the marker genes of a factor, the skill `marker-dotplot`; to find
 the Datasets and their models, the skill `find-datasets`.

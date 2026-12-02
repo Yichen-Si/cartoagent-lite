@@ -2,9 +2,9 @@
 name: compare-annotations
 description: >
   Compare annotation layers of one Sample in regions: pixel programs, cell clusters; crosstabs with
-  agreement, composition; with the installed command also marker shares, Sankey, label groups. Use for
-  "segmentation vs pixel factors", "compare cell types with programs", "what does segmentation miss",
-  "crosstab", "Sankey", "label groups".
+  agreement, composition, label groups, marker shares, Sankey flows. Use for "segmentation vs pixel
+  factors", "compare cell types with programs", "what does segmentation miss", "crosstab", "Sankey",
+  "label groups".
 ---
 
 <!-- This file is kept in cartoagent-lite (skills/compare-annotations/; lite/skills/compare-annotations/ in a
@@ -15,7 +15,8 @@ description: >
 One Sample often carries several sets of labels for the same molecules: the factors of a pixel model, the clusters
 of segmented cells, the same cluster profiles decoded per pixel, labels projected from a reference. Each is a
 **layer**. This skill puts two layers side by side on the same molecules of the same regions: which label of one
-goes with which label of the other, how well the two agree, and what each leaves without a label.
+goes with which label of the other, how well the two agree, what each leaves without a label, where the molecules of
+known marker genes go, and the same comparisons with the labels merged into a few named groups.
 
 **Commands.** If `reference/cartoagent.md` is in this folder, follow it. Otherwise follow `reference/lite.md`.
 Each step below names what to do; the commands page gives the command for it.
@@ -32,14 +33,15 @@ scripts.
 | crosstab of two layers in regions (a pixel model against the clusters of segmented cells, or two pixel models), with the agreement of the two layers and a heatmap | yes | yes |
 | how much of a region, and of each factor, lies in no cell | yes | yes |
 | composition of the same regions by each layer, with the coverage | yes | yes |
+| label groups: the labels of both layers merged into a few named groups, for the composition and the crosstab | yes | yes |
+| marker shares: where the molecules of marker genes go, label by label | yes | yes |
+| Sankey flows between the labels of two layers | yes | yes |
 | a test of each pair of labels (p-values from punkst) | not yet | yes |
-| marker shares of gene sets, and the marker ceiling | not yet | yes |
-| label groups: both layers mapped to shared groups | not yet | yes |
-| Sankey flows between the labels of two or three layers | not yet | yes |
-| the dot-style crosstab, several regions as one, whole Samples, one colour table for all layers | not yet | yes |
+| the marker ceiling (the most one label per cell can reach) | not yet | yes |
+| Sankey flows across three layers, the dot-style crosstab, several regions as one, whole Samples, one colour table for all layers | not yet | yes |
 
-When the user asks for a "not yet" row and only the scripts are there, say so in one sentence and offer the
-crosstab. Do not compute a missing part, and no p-value, with code of your own: a test of your own would treat
+When the user asks for a "not yet" row and only the scripts are there, say so in one sentence and offer what
+the scripts do. Do not compute a missing part, and no p-value, with code of your own: a test of your own would treat
 every molecule as an independent observation, and its p-values would be far too small.
 
 ## 0 · What to settle first
@@ -77,7 +79,44 @@ misses in that region.
 A large `cell without a cluster` share is usually a reading problem, not biology: the commands page says how to
 see it and what to do.
 
-## 3 · Read the result
+## 3 · Label groups
+
+Many labels make a crosstab hard to read, and two layers rarely name their labels alike. A groups table merges the
+labels of each layer into a few named groups (immune, tubule, vessel, ...), the same groups for both layers, so the
+two can be compared group by group. A molecule's labels that fall in one group are added up; molecules with no label
+stay without one.
+
+- **The groups are the user's decision.** Draft the table from the label names and, better, from each label's marker
+  genes (skill `characterize-programs`); show it and wait for the user's word before you read any number.
+- **Map labels by number, not by a name pattern, when the names were written by an AI**: such names are wrong often
+  enough that a pattern puts a label in the wrong group. Read the table of every label with its group (the commands
+  page says how) before you use it.
+- A label that holds two biologies gets a group of its own; never force it into one to fit an expectation. One
+  catch-all group (`other`, marked as background) takes what no group claims.
+- Report the groups table with the numbers: every share of a group rests on which labels went into it.
+
+## 4 · Marker shares
+
+For a few marker genes of one cell type (a gene set), the share of their molecules that each label of a layer
+receives inside the regions: a label that should own these molecules but receives few of them is a sign of a wrong
+call, a mixed label, or molecules the layer leaves without a label (`No call`).
+
+- **Fix the gene sets and their matching labels before you read any share**: propose the genes and, for each layer,
+  the labels that should own them; show them to the user and wait. Never choose them after seeing the numbers. Give
+  each layer the same kind of matching labels, or say why not.
+- Quote the share in the matching labels with the coverage (the share of the set's molecules that have a label of
+  the layer), and the same share of the labelled molecules when the coverage is below 1.
+- A few hundred molecules give a rough share; say how many molecules each share rests on.
+- Molecules of one gene set are not independent observations: the shares describe, they are not tests.
+
+## 5 · Sankey flows
+
+The crosstab as flows: the labels of one layer on the left, those of the other on the right, a band as wide as the
+molecules that carry both. It shows at a glance which labels split and which merge. Draw it from the crosstab of one
+region; with label groups first when there are many labels. With a layer of cell clusters, the molecules in no cell
+and in a cell without a cluster are nodes of their own, so both columns hold the same molecules.
+
+## 6 · Read the result
 
 - **Quote the coverage first**: the molecules of the region, the share labelled in both layers, and the share in
   no cell. Shares of the labelled molecules mean little when a third of the region has no label in one layer.
@@ -90,7 +129,7 @@ see it and what to do.
 - **Names.** Published names are often written by an AI and not reviewed (the caption file says so). Two layers
   can carry the same name for different things. Describe a label by its marker genes when the name matters.
 
-## 4 · What not to conclude
+## 7 · What not to conclude
 
 - The numbers describe; none is a test and none carries a p-value.
 - One region is an anecdote: run every comparable region and give the range.
@@ -99,11 +138,13 @@ see it and what to do.
 - Missing is not a class: molecules with no label are left out of the shares, not counted as "other".
 - Do not compare the shares of two layers whose coverage differs much without saying so.
 
-## 5 · Show it
+## 8 · Show it
 
 - The heatmap, one per region: layer A in rows, layer B in columns, the heaviest rows first and each column under
   the row that holds most of it; the rows for molecules with no cell cluster are set apart at the bottom. It has no
   caption inside it: give the text of its caption file with it.
+- The bars of the marker shares, one block per layer; the Sankey of one region. Neither has a caption inside it:
+  give the text of its caption file with it.
 - A map of each region with each layer shows where the labels lie (skill `spatial-maps`).
 - Open every figure and look at it before you describe it.
 
@@ -112,7 +153,8 @@ see it and what to do.
 - it is unclear which layers and methods belong in the comparison;
 - the regions were chosen with one layer's labels;
 - a large share of a region has no cell cluster;
-- a result would call a cluster misassigned, or a layer wrong.
+- a result would call a cluster misassigned, or a layer wrong;
+- the label groups, the gene sets or their matching labels are to be chosen.
 
 ## Report back
 
@@ -121,7 +163,8 @@ see it and what to do.
 - per region: the molecules, the share labelled in both layers, the share in no cell and in a cell without a
   cluster, NMI and ARI;
 - the pairs that carry most mass, the rows that split and the columns that are shared, with their shares;
-- the heatmap with its caption text;
+- the heatmap with its caption text; with groups, the groups table; with marker shares, the gene sets, their matching
+  labels and each share with its molecules and coverage;
 - that the numbers describe one Sample and are not tests, and whether the names are drafts.
 
 To find or draw the regions, use the skill `define-regions`; for the composition of regions, the skill

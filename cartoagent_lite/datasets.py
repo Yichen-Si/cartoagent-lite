@@ -249,6 +249,22 @@ def multi_samples(data):
     return out
 
 
+def sample_addresses(addr, data):
+    """[{key, id, address}, ...] of a multi-catalog.yaml at `addr`: multi_samples plus the address of each Sample's
+    own catalog.yaml (the file gives it relative to its own folder, or as a full address)."""
+    samples = data.get("samples")
+    out = []
+    for s in multi_samples(data):
+        v = str(samples.get(s["key"]) or "").strip() if isinstance(samples, dict) else ""
+        if not v:
+            v = f"{s['id']}/catalog.yaml"
+        if not re.search(r"\.ya?ml$", v, re.I):
+            v = v.rstrip("/") + "/catalog.yaml"
+        full = v if re.match(r"^(s3|https?)://", v, re.I) else f"{addr.uri}/{v.lstrip('/')}"
+        out.append(dict(s, address=full))
+    return out
+
+
 def gene_counts(addr, data, fetcher):
     """{gene: molecule count or None} of the panel, from the Catalog's gene count table."""
     counts = ((data.get("assets") or {}).get("sge") or {}).get("counts")

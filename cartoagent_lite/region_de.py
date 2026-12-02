@@ -100,23 +100,9 @@ def safe_name(s):
 # ---------------------------------------------------------------- the tidy tables of the test
 
 def fdr_from_log10p(log10p):
-    """Benjamini-Hochberg q-values from -log10 p, in log space. NaN and -inf are missing (q NaN); +inf (a p that
-    underflowed to 0) is the smallest p. A correction over the rows of one table, not a test."""
-    lp = np.asarray(log10p, dtype=float)
-    out = np.full(len(lp), np.nan)
-    ok = ~np.isnan(lp) & (lp != -np.inf)
-    m = int(ok.sum())
-    if m == 0:
-        return out
-    v = lp[ok]
-    order = np.argsort(-v, kind="mergesort")
-    with np.errstate(invalid="ignore"):
-        lq = -v[order] + np.log10(m / np.arange(1, m + 1))
-    lq = np.minimum.accumulate(lq[::-1])[::-1]
-    q = np.empty(m)
-    q[order] = 10.0 ** np.minimum(lq, 0.0)
-    out[ok] = q
-    return out
+    """Benjamini-Hochberg q-values from -log10 p, in log space: stat_tests.bh_from_log10p (the one copy)."""
+    from cartoagent_lite import stat_tests
+    return stat_tests.bh_from_log10p(log10p)
 
 
 def filter_max_pval(t, max_pval):

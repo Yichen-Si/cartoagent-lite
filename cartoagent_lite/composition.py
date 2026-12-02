@@ -31,6 +31,10 @@ mass = the summed weight of factor K; fraction = mass / labeled_mass (the share 
 all factors; total_count = the molecules of the region; coverage = labeled_mass / total_count; n_molecules = the
 molecules whose most probable factor is K. Every share rests on these counts: read them with the share.
 
+--groups GROUPS.tsv merges the labels into label groups first (groups.py has the file's form): a molecule's labels
+that fall in one group are added up, and the table has one row per group (K = the group's number, name and colour
+the group's) with the columns groups, members (the layer's own K in the group) and background.
+
 Other results (plain files in --out-dir): <name>.composition.summary.tsv (per region and model the top factors),
 <name>.composition.{png,pdf} (bars, no caption text in the figure), <name>.composition.caption.md and
 <name>.composition.settings.txt (the values used). Working files (punkst's tables) go to --work.
@@ -534,7 +538,8 @@ def draw_bars(comp, prefix, kind="stacked", top=DEFAULT_TOP, min_fraction=DEFAUL
     """The bar figure of a composition table, one block per model. stacked: one horizontal bar per region, its
     segments the factors' shares of the labelled molecules, the factors beyond `top` or below `min_fraction` as
     one grey segment, the region's molecule count at the right, the factors' key beside the bars. grouped: one
-    group of bars per factor kept, one bar per region. No title and no caption text in the figure. Writes
+    group of bars per factor kept, one bar per region. A segment holds its factor's number where it fits, unless
+    label_mode is 'name' (label groups). No title and no caption text in the figure. Writes
     <prefix>.png and .pdf; returns (paths, info) with info = {kept, lumped, rois, layers}."""
     import matplotlib
     matplotlib.use("Agg")
@@ -590,7 +595,7 @@ def draw_bars(comp, prefix, kind="stacked", top=DEFAULT_TOP, min_fraction=DEFAUL
                 for k, w in ss:
                     c = fs.OTHER_COLOR if isinstance(k, str) else cmap.get(k, MISSING_HEX)
                     ax.barh(i, 100 * w, left=100 * x, height=bar_h / step, color=c, edgecolor="white", lw=0.4)
-                    if not isinstance(k, str) and w * plot_w >= 3.5:
+                    if not isinstance(k, str) and w * plot_w >= 3.5 and label_mode != "name":
                         ax.text(100 * (x + w / 2), i, str(k), ha="center", va="center", fontsize=small,
                                 color=_text_color(c))
                     x += w
@@ -625,15 +630,16 @@ def draw_bars(comp, prefix, kind="stacked", top=DEFAULT_TOP, min_fraction=DEFAUL
                    "layers": layers, "width_mm": round(W, 1), "height_mm": round(H, 1)}
 
 
-def caption(comp, info, kind, hard, top, min_fraction, dataset=None, names_note=None):
-    """The caption of the bar figure, plain text."""
+def caption(comp, info, kind, hard, top, min_fraction, dataset=None, names_note=None, numbers=True):
+    """The caption of the bar figure, plain text. numbers: the segments hold their factor's number."""
     rois, layers = info["rois"], info["layers"]
     weight = ("each molecule counted once, for its most probable factor" if hard else
               "each molecule shared among its up to three most probable factors by their probabilities")
     n = comp.drop_duplicates("roi")
     counts = "; ".join(f"{r}: {float(v):,.0f} molecules" for r, v in zip(n["roi"].astype(str), n["total_count"]))
-    shape = ("One bar per region; a segment is a factor's share, with the factor's number in it where it fits."
-             if kind == "stacked" else "One group of bars per factor and one bar per region.")
+    shape = (("One bar per region; a segment is a factor's share"
+              + (", with the factor's number in it where it fits." if numbers else ".")) if kind == "stacked" else
+             "One group of bars per factor and one bar per region.")
     lump = [f"{len(info['lumped'][lay])} of {lay}" for lay in layers if info["lumped"].get(lay)]
     text = (f"Composition of {len(rois)} region{'s' if len(rois) != 1 else ''} ({', '.join(rois)})"
             + (f" of {dataset}" if dataset else "") + f" by the factors of {', '.join(layers)}: the share of the "
@@ -660,14 +666,14 @@ def cell_lines(table, region):
     return out
 
 
-def settings_text(dataset, layers, regions, hard, top, min_fraction, kind, table, punkst=None):
-    """The settings file: the values used, one per line."""
+def settings_text(dataset, layers, regions, hard, top, min_fraction, kind, table, punkst=None, extra=()):
+    """The settings file: the values used, one per line (`extra`: more lines, such as the groups)."""
     lines = [f"dataset: {dataset}",
              "models: " + ", ".join(f"{ly.id} ({ly.n_labels} factors)" for ly in layers),
              "weights: " + ("hard (count, for the most probable factor K1 only)" if hard else
                             "weighted (count x P over the up to three most probable factors K1..K3; the default, "
                             "as in cartoagent's composition)"),
-             f"punkst: {punkst}" if punkst else "punkst: not run"]
+             f"punkst: {punkst}" if punkst else "punkst: not run"] + list(extra)
     for name, feats in regions:
         ex = table.attrs.get("exports", {}).get(name)
         lab = table.attrs.get("labelled", {}).get(name, {})
@@ -686,7 +692,7 @@ def settings_text(dataset, layers, regions, hard, top, min_fraction, kind, table
 
 def write_results(comp, table, out_dir, name, layers, regions, dataset, hard=False, kind="stacked", top=DEFAULT_TOP,
                   min_fraction=DEFAULT_MIN_FRACTION, draw=True, label_mode="K:name", font_size=None, dpi=300,
-                  punkst=None, names_note=None, summary_top=3):
+                  punkst=None, names_note=None, summary_top=3, extra_settings=()):
     """Write the result files into out_dir; returns their paths in order."""
     from cartoagent_lite.tables import write_tsv
     out = Path(out_dir)
@@ -699,12 +705,13 @@ def write_results(comp, table, out_dir, name, layers, regions, dataset, hard=Fal
                                font_size=font_size, dpi=dpi)
         paths += figs
         cap = Path(f"{stem}.caption.md")
-        cap.write_text(caption(comp, info, kind, hard, top, min_fraction, dataset, names_note) + "\n",
+        cap.write_text(caption(comp, info, kind, hard, top, min_fraction, dataset, names_note,
+                               numbers=label_mode != "name") + "\n",
                        encoding="utf-8")
         paths.append(str(cap))
     st = Path(f"{stem}.settings.txt")
-    st.write_text(settings_text(dataset, layers, regions, hard, top, min_fraction, kind, table, punkst),
-                  encoding="utf-8")
+    st.write_text(settings_text(dataset, layers, regions, hard, top, min_fraction, kind, table, punkst,
+                                extra_settings), encoding="utf-8")
     paths.append(str(st))
     return paths
 
@@ -738,8 +745,10 @@ def _parser():
     p.add_argument("--min-fraction", type=float, default=DEFAULT_MIN_FRACTION,
                    help=f"a factor below this share in every region is not drawn on its own (default "
                         f"{DEFAULT_MIN_FRACTION})")
-    p.add_argument("--label-mode", choices=("K", "name", "K:name"), default="K:name",
-                   help="factor labels in the key (default K:name)")
+    p.add_argument("--groups", metavar="GROUPS.tsv",
+                   help="merge the labels into label groups first (a groups table; groups.py checks one)")
+    p.add_argument("--label-mode", choices=("K", "name", "K:name"), default=None,
+                   help="factor labels in the key (default K:name; name with --groups)")
     p.add_argument("--no-plot", action="store_true", help="no figure")
     p.add_argument("--allow-partial-labels", action="store_true",
                    help="go on when most molecules of a region came back without a label (say so in the report)")
@@ -780,6 +789,10 @@ def _run(args):
     if not models or len(set(models)) != len(models):
         raise CompositionError("Give each model once in --models, separated by commas.")
     regions = plan(args.rois, [parse_box(b) for b in args.box])
+    groups = None
+    if args.groups:
+        from cartoagent_lite import groups as G
+        groups = G.load_groups(args.groups, note=_note)
     catalog, dataset = _open(args.dataset, args.catalog_dir)
     layers, alias_ai = [], []
     for m in models:
@@ -794,14 +807,23 @@ def _run(args):
                            note=_note, say=lambda m: print(m, flush=True), fill_cells=args.fill_cell_labels)
     for r in table.attrs["empty"]:
         _note("region %s holds no molecule of this Dataset: no rows for it", r)
-    comp = composition(table, layers, hard=args.hard, note=_note)
     names_note = (f"The factor names of {' and '.join(alias_ai)} come from the Dataset's alias_ai table: written "
                   "by an AI, not reviewed (draft names).") if alias_ai else None
-    name = args.name or "_".join(_safe(m) for m in models)
+    extra = []
+    if groups is not None:
+        table, layers, maps = G.remap(table, layers, groups)
+        extra = G.settings_lines(groups, maps)
+        names_note = (f"The labels are merged into the groups of {Path(args.groups).name}; the settings file lists "
+                      "the labels of each group." + (" " + names_note if names_note else ""))
+    comp = composition(table, layers, hard=args.hard, note=_note)
+    if groups is not None:
+        comp = G.annotate_composition(comp, groups, maps)
+    name = args.name or "_".join(_safe(m) for m in models) + ("_groups" if groups is not None else "")
     paths = write_results(comp, table, args.out_dir, name, layers, regions, dataset, hard=args.hard, kind=args.bars,
                           top=args.top, min_fraction=args.min_fraction, draw=not args.no_plot,
-                          label_mode=args.label_mode, font_size=args.font_size, dpi=args.dpi, punkst=binary,
-                          names_note=names_note)
+                          label_mode=args.label_mode or ("name" if groups is not None else "K:name"),
+                          font_size=args.font_size, dpi=args.dpi, punkst=binary, names_note=names_note,
+                          extra_settings=extra)
     print(f"composition ({'hard: most probable factor only' if args.hard else 'weighted over the three most probable factors'})")
     for (roi, lid), g in comp.groupby(["roi", "layer"], sort=False):
         t = g.nlargest(3, "mass")
@@ -834,7 +856,7 @@ def main(argv=None):
     except (CompositionError, dp.DotplotError, bf.BookmarkFileError) as e:
         msg = str(e)
     except (ValueError, RuntimeError) as e:      # PunkstError, RegionsError, TilesError: one sentence each
-        if type(e).__name__ not in ("PunkstError", "RegionsError", "TilesError"):
+        if type(e).__name__ not in ("PunkstError", "RegionsError", "TilesError", "GroupsError"):
             raise
         msg = str(e)
     sys.stdout.flush()

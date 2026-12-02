@@ -1,14 +1,18 @@
 # Compare conditions: the cartoagent-lite script
 
-No install is needed: two scripts run with `python3`. They need the Python packages numpy, pandas and matplotlib
+No install is needed: four scripts run with `python3`. They need the Python packages numpy, pandas and matplotlib
 (when one is missing a script stops and says so; install them with `python3 -m pip install numpy pandas
-matplotlib`) and the program punkst, which reads the molecules inside the regions and runs the tests. They write
-plain files into one results folder and keep no record of how a result was made.
+matplotlib`) and the program punkst, which reads the molecules inside the regions and runs the tests (`samples.py`
+needs no punkst). They write plain files into one results folder and keep no record of how a result was made.
 
 - `composition.py`: the composition of regions by the factors of pixel models or by the clusters of segmented
   cells.
 - `region_de.py`: the genes that differ between two regions within each factor (punkst's test, with a volcano
   figure), and the quick screen of region A against region B.
+- `samples.py`: the Samples of a Multi-sample dataset from small published tables: a first Sample sheet, the
+  share of each factor in every Sample compared between groups of Samples, and the profile of every Sample.
+- `sample_de.py`: the genes that differ between two groups of Samples within each factor, with one region per
+  Sample (punkst's test).
 
 What they do not do yet is listed under *Not done by the scripts yet*.
 
@@ -28,11 +32,12 @@ test -f "$LITE/cartoagent_lite/composition.py" || echo "LITE is not the cartoage
 ```
 
 `python3 "$LITE/cartoagent_lite/composition.py" --help` and `python3 "$LITE/cartoagent_lite/region_de.py" --help`
-list every option.
+list every option; so do `sample_de.py --help` and `samples.py sheet --help`, `samples.py abundance --help` and
+`samples.py profile --help`.
 
 ## punkst
 
-Both scripts look for punkst in this order: `--punkst PATH`; the variable `CARTOAGENT_PUNKST`; an earlier download
+The scripts that need punkst look for it in this order: `--punkst PATH`; the variable `CARTOAGENT_PUNKST`; an earlier download
 in the working folder (`<work>/punkst/bin/punkst`); `punkst` on `PATH`; when there is none, they download the punkst
 release build for this machine into `<work>/punkst/` and use it only when it matches the release's checksums;
 when the release has no build for this machine, they stop with one sentence. The skill `spatial-maps` (its
@@ -69,7 +74,8 @@ molecule table).
 | `--bars` | `stacked` | `stacked`: one bar per region; `grouped`: one group of bars per factor |
 | `--top` | 10 | factors drawn per model; the rest is one grey segment (0 = all) |
 | `--min-fraction` | 0.01 | a factor below this share in every region is not drawn on its own |
-| `--label-mode` | `K:name` | factor labels in the key: `K:name`, `name` or `K` |
+| `--groups FILE` | | merge the labels into label groups first (a groups table; skill `compare-annotations`); one row per group, with its members |
+| `--label-mode` | `K:name` | factor labels in the key: `K:name`, `name` or `K` (`name` with `--groups`) |
 | `--no-plot` | | no figure |
 | `--allow-partial-labels` | | go on when most molecules of a region came back without a label; say so in the report |
 | `--fill-cell-labels` | | for a `-cell` layer: read in Python the clusters of the cells that punkst returned without one (slower) |
@@ -187,9 +193,113 @@ label_a label_b count_a count_b factor_total_a factor_total_b direction low_n`),
 `<name>.<A>.counts.tsv` and `<name>.<B>.counts.tsv` (genes by factors), and `<name>.screen.settings.txt` with every
 threshold used. The screen draws no figure.
 
+## The Samples of a Multi-sample dataset
+
+`samples.py` has three commands. Each takes `--dataset MULTI`: the CartoStore id of a Multi-sample dataset, or the
+address of its `multi-catalog.yaml` (find one with the skill `find-datasets`). It reads only small tables, with no
+punkst, in seconds. `--catalog-dir DIR` reads the Dataset's files from a local copy of its folder instead of the
+network.
+
+### A first Sample sheet
+
+```bash
+python3 "$LITE/cartoagent_lite/samples.py" sheet --dataset <multi-sample dataset id> --out results/samples/sheet.tsv
+```
+
+`--out FILE` is the sheet to write: one row per Sample with the columns `sample`, `condition` (the disease field of
+the CartoStore index, empty when the index has none), `name`, `dataset_id` and `basis`. `--index DIR|URL` reads the
+index from another place. The sheet is a draft. Show it to the user, correct it, and write in `basis` where each
+value came from. Any tab-separated file with a `sample` column and one column per field is a Sample sheet; a row
+names a Sample by its key or its Dataset id; an empty cell, `TODO`, `TBD` and `?` mean "not given".
+
+### Factors across Samples
+
+```bash
+python3 "$LITE/cartoagent_lite/samples.py" abundance --dataset <multi-sample dataset id> --model <model> \
+    --sheet results/samples/sheet.tsv --group-by condition --order <control>,<disease> --out-dir results/samples
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--model` | required | a model fitted on all Samples together; the script stops for a model fitted on each Sample alone |
+| `--sheet` | required | the Sample sheet |
+| `--group-by` | `condition` | the column of the sheet that gives the groups; Samples with no value are left out, with a note |
+| `--order` | as they appear | the groups in order, separated by commas: contrasts are A_vs_B with A earlier; Samples of other groups are left out |
+| `--pair-by` | none | a column naming paired Samples (a donor): adds the fold change within each pair |
+| `--replicates-by` | none | a column naming the unit the Samples are replicates of (a donor): adds the ICC of each factor by unit and a class per factor |
+| `--covariate` | none | factors whose summed share is a covariate of the ICC (with `--replicates-by`) |
+| `--descriptive` | off | fold changes and flags only, no test; needed when two groups have one Sample each |
+| `--q-max`, `--min-log2fc` | 0.05, 1 | what a contrast needs to count for `pattern` |
+| `--min-share`, `--min-fold` | 0.02, 2 | with `--descriptive`: what flags a factor |
+| `--icc-min`, `--icc-p` | 0.5, 0.05 | what makes a factor consistent within units |
+| `--section-fold`, `--covariate-r`, `--replicate-min-pct` | 5, 0.8, 0.1 | the other classes of `--replicates-by`; each value was chosen on one study |
+| `--n-perm`, `--icc-perm`, `--seed` | 20000, 5000, 0 | shuffles of the rank-sum test, permutations of the ICC, the random seed |
+| `--factors` | by q | the factors to draw, in this order |
+| `--top` | 12 | without `--factors`: how many factors to draw (smallest q first, then the largest fold) |
+| `--contrast` | first vs last group | the contrast that ranks the factors |
+| `--stats` | off | print the contrast's log2 fold and q above each panel |
+| `--pairs` | off | join the two Samples of each pair with a line |
+| `--ncol`, `--log-y`, `--label-mode`, `--font-size`, `--dpi` | 4, off, `K:name`, 6.5, 300 | panels per row, a log axis, panel titles, text size, resolution |
+| `--no-plot` | off | write the tables only |
+| `--name`, `--out-dir` | the model, `results/samples` | the first part of the file names, the results folder |
+
+Result files: `<name>.abundance.tsv` (`K name contrast group_a group_b n_a n_b mean_pct_a mean_pct_b median_pct_a
+median_pct_b log2fc min_p_design p q test pattern`; **log2fc above 0 means higher in B**), `<name>.abundance.shares.tsv`
+(one row per Sample and factor), with the options above `.pairs.tsv` and `.replicates.tsv`, the figure
+`<name>.abundance.png` and `.pdf` (one dot per Sample; its caption is `<name>.abundance.caption.md`), and
+`<name>.abundance.settings.txt`. The defaults are the installed command's values; the settings file states every
+one used, the Samples used and left out, and the smallest p the design can give. For the same Samples, model and
+Sample sheet the installed command writes the same numbers.
+
+### The profile of every Sample
+
+```bash
+python3 "$LITE/cartoagent_lite/samples.py" profile --dataset <multi-sample dataset id> --model <model> \
+    --out-dir results/samples
+```
+
+Result files: `<name>.profile.shares.tsv` (Sample by factor, in %), `<name>.profile.samples.tsv` (per Sample: its
+molecules, its largest factors, the Sample most like it and their correlation), `.similarity.tsv`, `.markers.tsv`,
+`.enriched.tsv`, `.sex.tsv`, a bar figure (`<name>.profile.png`, one bar per Sample, with its caption file) and
+`<name>.profile.settings.txt`. The last line printed names the Sample least like any other.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--source` | `post` | the gene profile of a Sample: its count table summed over factors (`post`), or the raw panel counts (`raw`) |
+| `--markers` | a pan-tissue panel | marker genes of the markers table, separated by commas |
+| `--top` | 20 | genes listed per Sample in the enriched table |
+| `--min-per10k` | 2 | least counts per 10,000 of an enriched gene (chosen on one study) |
+| `--male-y-cpm`, `--female-y-cpm` | 5, 0.5 | Y-gene counts per million for the sex call (chosen on one study) |
+| `--y-relative` | none | a relative sex call for panels with a probe background; it has no default because it differs by platform |
+| `--top-factors` | 12 | factors drawn before the rest becomes one grey segment |
+
+### Genes within each factor, across Samples
+
+```bash
+python3 "$LITE/cartoagent_lite/sample_de.py" --dataset <multi-sample dataset id> --model <model> \
+    --sheet results/samples/sheet.tsv --a <control> --b <disease> \
+    --roi <sample 1>=<region 1>.geojson <sample 2>=<region 2>.geojson --box "<sample 3>=<x0>,<y0>,<x1>,<y1>" \
+    --out-dir results/sample-de --work work
+```
+
+`--a` and `--b` are two values of the `--group-by` column (default `condition`). Every Sample compared needs one
+region: `--roi SAMPLE=FILE` (all ROIs of the file together) or `--box SAMPLE=xmin,ymin,xmax,ymax`. Samples of the
+two groups with no region are left out, with a note. The script runs `punkst multi-conditional-de-pixel`; whole
+Samples are not read. Thresholds and figure options are those of `region_de.py` above (`--grid-size`,
+`--min-count`, `--min-gene-total`, `--min-prob`, `--max-pval`, `--min-units`, `--factors`, `--max-factors`, `--fdr`,
+`--keep-low-n`, `--label-top`, `--genes`), with `--threads`, `--punkst`, `--work` and `--name` as there.
+
+Result files: `<name>.sample-de.tsv` (the columns of `region_de.py`; **beta > 0 means higher in B**; the units of a
+group's Samples are added up for `low_n`), `<name>.sample-de.abundance.tsv`, `<name>.sample-de.contrast.tsv` (the
+design given to punkst: one row per Sample), the volcano figure with its caption file, and
+`<name>.sample-de.settings.txt`, which lists each Sample's region and its number of grid units. The observations of
+this test are grid units, not Samples: the settings file and the caption say so, and so must the report.
+
 ## Not done by the scripts yet
 
-Composition by gene sets or by label groups, and the composition of a whole Sample; one region against the whole
-Sample; the genes that differ between two regions with no model; the abundance of factors across Samples; the
-genes that differ between Samples or within one cell type; the dot plot of the genes that differ. They are done by
+The composition of a whole Sample (label groups: `--groups`, and marker shares of gene sets: `marker_shares.py`, are
+on the commands page of the skill `compare-annotations`); one region against the whole
+Sample; the genes that differ between two regions with no model; the test across Samples over spatial blocks, or
+from composition tables of regions; the genes that differ between whole Samples or within one cell type; the dot
+plot of the genes that differ. They are done by
 the installed command only. Say so in one sentence when asked, and compute no p-value with code of your own.

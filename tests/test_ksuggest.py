@@ -153,7 +153,7 @@ def test_sweep(tmp):
     T = T.set_index("k")
     assert (k_low, k_fine) == (4, 8), (k_low, k_fine, T)
     assert T.loc[2, "low"] == "ok" and T.loc[4, "low"] == "ok", T.low
-    assert T.loc[8, "low"].startswith("twin pairs 4 > max(1, 0.1 * K 8)") and T.loc[8, "max_cos"] > 0.8, T.loc[8]
+    assert T.loc[8, "low"].startswith("near-duplicate factor pairs 4 > max(1, 0.1 * K 8)") and T.loc[8, "max_cos"] > 0.8, T.loc[8]
     assert T.loc[[2, 4, 8], "twins"].tolist() == [0, 0, 4], T.twins          # the 4 sibling pairs at K = 8
     assert T.loc[8, "fine"] == "ok" and T.loc[8, "matched_frac"] == 1.0, T.loc[8]
     assert "noise share > 0.25 from K=16" in T.loc[16, "low"] and "noise share > 0.25 from K=16" in T.loc[16, "fine"], T.loc[16]
@@ -173,8 +173,8 @@ def test_sweep(tmp):
     assert F16.artefact_share[roles.index("artefact")] > 0.9
     J = json.load(open(f"{tmp}/ks.json"))
     assert J["k_low"] == 4 and J["k_fine"] == 8 and J["suggestion_only"] and len(J["fits"]) == 12, J.keys()
-    assert "twin pairs (cosine >= 0.8) <= max(1, 0.1 * K)" in J["rules"]["low"] and "matched_frac >= best - 0.1" in J["rules"]["fine"]
-    assert "noise layers exceed max(1, 0.25 * K)" in J["rules"]["fine"] and "twin" not in J["rules"]["fine"], J["rules"]
+    assert "near-duplicate factor pairs (cosine >= 0.8) <= max(1, 0.1 * K)" in J["rules"]["low"] and "matched_frac >= best - 0.1" in J["rules"]["fine"]
+    assert "noise layers exceed max(1, 0.25 * K)" in J["rules"]["fine"] and "near-duplicate" not in J["rules"]["fine"], J["rules"]
     assert J["settings"]["noise_max_share"] == 0.25 and J["settings"]["twin_max_share"] == 0.1, J["settings"]
     assert any(l.startswith("K_low rule:") and l.endswith("-> 4") for l in logs), logs
     # relaxed distinctness: the twins no longer block K_low
@@ -206,7 +206,7 @@ def test_suggest():
     assert k == 4 and why[1].startswith("ari_mean 0.700 < 0.850") and why[2].startswith("coherence 0.800 < 0.900"), why
     T3 = T.assign(noise=0, twins=[2, 2, 4, 8])
     k, why = KS.suggest(T3, "ari_mean", 0.05, 0.05, twin_max_share=0.1, profile=PUP)
-    assert k is None and all(w.startswith("twin pairs") for w in why), why
+    assert k is None and all(w.startswith("near-duplicate factor pairs") for w in why), why
     # one noise layer at the smallest K (1/3 > 0.25 as a share) does not end the sweep; two at K=6 (0.33) still do
     T4 = pd.DataFrame([dict(base, k=k, noise=n) for k, n in ((3, 1), (6, 0), (12, 0), (24, 1))])
     k, why = KS.suggest(T4, "ari_mean", 0.05, 0.05, noise_max_share=0.25)
@@ -223,7 +223,7 @@ def test_suggest():
     assert k == 40 and why == ["ok", "ok"], why
     k, why = KS.suggest(T6.assign(noise=[5, 10.5], twins=[2.5, 4]), "ari_mean", 0.05, 0.05, noise_max_share=0.25,
                         twin_max_share=0.1)
-    assert k is None and why[0].startswith("twin pairs 2.5") and why[1] == "noise share > 0.25 from K=40", why
+    assert k is None and why[0].startswith("near-duplicate factor pairs 2.5") and why[1] == "noise share > 0.25 from K=40", why
     # a NaN, infinite, negative or > 1 share setting is refused instead of switching its rule off
     for bad in (float("nan"), float("inf"), -0.1, 1.5):
         _refuses(lambda: KS.suggest(T, "ari_mean", 0.05, 0.05, noise_max_share=bad), ValueError, "noise_max_share")
@@ -252,7 +252,7 @@ def test_share_rules():
     # ... but many do: 10 pairs at K=48 (0.21 per factor) and 30 at K=96 reject those K
     T2 = T.assign(noise=0, twins=[1, 2, 10, 30])
     k, why = KS.suggest(T2, "ari_mean", 0.05, 0.05, twin_max_share=0.1, profile=PUP)
-    assert k == 24 and why[2] == "twin pairs 10 > max(1, 0.1 * K 48)" and why[3].startswith("twin pairs 30"), why
+    assert k == 24 and why[2] == "near-duplicate factor pairs 10 > max(1, 0.1 * K 48)" and why[3].startswith("near-duplicate factor pairs 30"), why
     # the fine rule ignores twins (programs may be near-duplicates)
     assert KS.suggest(T2, "matched_frac", 0.1, 0.1, profile=PUP)[0] == 96
 

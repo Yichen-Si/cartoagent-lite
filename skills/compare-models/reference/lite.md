@@ -1,6 +1,6 @@
 # Compare models: the cartoagent-lite scripts
 
-No install is needed: two scripts run with `python3`. They need the Python packages numpy, pandas and matplotlib;
+No install is needed: three scripts run with `python3`. They need the Python packages numpy, pandas and matplotlib;
 when one is missing they stop and say so, and they are installed with `python3 -m pip install numpy pandas
 matplotlib`. They write plain files into one results folder and keep no record of how a result was made. No punkst
 is run, except for the agreement in space (`--spatial`), which reads the molecules of the regions with punkst.
@@ -137,8 +137,49 @@ python3 "$LITE/cartoagent_lite/maps.py" factors --dataset s3://<bucket>/<path>/c
 The maps need punkst (skill `spatial-maps`, *Where it runs*). A factor that the colour table lacks keeps the
 Dataset's colour.
 
+## Which K: the report on the published models
+
+```bash
+python3 "$LITE/cartoagent_lite/k_report.py" --dataset s3://<bucket>/<path>/catalog.yaml --out-dir results/k-report
+```
+
+It reads every factor model of the Dataset that has a hexagon file: the model's gene-by-factor table and the
+hexagon file (the centre and the top factor of each hexagon), anonymously over https. No punkst, no molecules, no
+cells. It prints the table, the rule of thumb, how many factors of the largest K are near-empty, and what each of
+the two rules takes.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--dataset` | | the Dataset's Catalog address, or its CartoStore id |
+| `--models M1,M2,..` | `auto` | the models to report; `auto` is every factor model with a hexagon file. Models of several hexagon widths stop the script: give those of one width |
+| `--box x0,y0,x1,y1` | | only the hexagons whose centre is in this box (µm) |
+| `--near-empty-share` | 0.001 | a factor is near-empty when it is the top factor of a smaller share of the hexagons |
+| `--incoh` | 0.2 | a factor is scattered when a smaller share of its hexagons agree with their neighbours |
+| `--neighbours` | 6 | the nearest hexagons a hexagon is compared with |
+| `--distinct-max` | 0.8 | two factors of one model at or above this cosine are a near-duplicate pair |
+| `--noise-max-share` | 0.25 | both rules stop at the first K with more near-empty or scattered factors than the larger of 1 and this × K |
+| `--twin-max-share` | 0.1 | region rule: at most the larger of 1 and this × K near-duplicate pairs |
+| `--low-coh-tol` | 0.05 | region rule: coherence within this of the best model's |
+| `--fine-coh-tol` | 0.1 | programs rule: coherence within this of the best model's |
+| `--no-plot`, `--font-size`, `--dpi` | , 6.5, 300 | no figure; font size in pt; PNG resolution |
+| `--out-dir DIR`, `--name NAME` | `results/k-report`, `k-report` | where the files go and their first part |
+
+`--catalog-dir DIR` reads the Dataset from a local copy of its folder. The defaults of the values are starting
+values set on one or two other studies, not on this Dataset.
+
+| File | What |
+|---|---|
+| `<name>.tsv` | one row per model, smallest K first: `model k hexagons near_empty in_use scattered noise_layers coherence max_similarity near_duplicate_pairs region_rule programs_rule`. `noise_layers` counts the factors that are near-empty or scattered; a rule cell is `ok` or the conditions that failed |
+| `<name>.factors.tsv` | one row per factor: `model factor name hexagon_share coherence near_empty scattered near_duplicate_of` |
+| `<name>.png`, `.pdf` | left, the factors of each model, in use and near-empty; right, coherence. No caption text in it |
+| `<name>.caption.md` | the caption, with the rule of thumb and what each rule takes |
+| `<name>.settings.txt` | the values used, the rules in words, and where the defaults came from |
+
+The rules are those of `ksuggest.py` (the K suggestion from repeated fits, skill `spatial-annotation`), here with one
+published model per K, so without the stability of repeated fits. The installed command applies the same rules.
+
 ## Not done by the scripts yet
 
 Agreement in space for models of two Datasets of the same tissue, and the test of each pair of factors; choosing K
-among the published models; serial sections. They are done by the installed command only. Say so in one sentence
-when asked.
+with repeated fits of one K, with artefact genes, or with each step to a larger K judged on segmented cells; serial
+sections. They are done by the installed command only. Say so in one sentence when asked.

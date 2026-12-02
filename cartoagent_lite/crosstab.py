@@ -32,6 +32,10 @@ the other side it is the share of ALL the region's molecules of that label (so i
 outside cells); expected and log2oe are empty, and these rows are not part of total, of the shares of the other
 rows or of the agreement.
 
+--groups GROUPS.tsv merges the labels of both layers into label groups first (groups.py has the file's form): the
+table then has one row per pair of groups (K = the group's number, name and colour the group's), with the columns
+groups, members_a, members_b (the layer's own K in each group), background_a and background_b.
+
 Other results (plain files in --out-dir): <name>.crosstab.summary.tsv (per region: molecules, the shares labelled in
 both, in no cell and in a cell without a cluster, and the agreement of the two layers, NMI and ARI),
 <name>.<region>.crosstab.{png,pdf} (a heatmap, no caption text in it), <name>.<region>.crosstab.caption.md and
@@ -498,8 +502,8 @@ def caption(ct, summ, info, hard, min_share, dataset=None, names_note=None):
     return text
 
 
-def settings_text(dataset, la, lb, regions, hard, table, summ, value, min_share, punkst=None):
-    """The settings file: the values used, one per line."""
+def settings_text(dataset, la, lb, regions, hard, table, summ, value, min_share, punkst=None, extra=()):
+    """The settings file: the values used, one per line (`extra`: more lines, such as the groups)."""
     lines = [f"dataset: {dataset}",
              f"layer A (rows): {la.id} ({la.n_labels} labels)",
              f"layer B (columns): {lb.id} ({lb.n_labels} labels)",
@@ -508,7 +512,7 @@ def settings_text(dataset, la, lb, regions, hard, table, summ, value, min_share,
                             "the default, as in cartoagent's crosstab)"),
              f"log2oe pseudocount: {PSEUDO:g}",
              "log10p: not computed (punkst's test is run by the installed command only)",
-             f"punkst: {punkst}" if punkst else "punkst: not run"]
+             f"punkst: {punkst}" if punkst else "punkst: not run"] + list(extra)
     for name, feats in regions:
         ex = table.attrs.get("exports", {}).get(name)
         lab = table.attrs.get("labelled", {}).get(name, {})
@@ -532,7 +536,7 @@ def settings_text(dataset, la, lb, regions, hard, table, summ, value, min_share,
 
 def write_results(ct, summ, table, out_dir, name, la, lb, regions, dataset, hard=False, value="frac_of_a",
                   min_share=DEFAULT_MIN_SHARE, draw=True, label_mode="K:name", font_size=FONT_SIZE, cell_mm=CELL_MM,
-                  dpi=300, punkst=None, names_note=None, note=_quiet):
+                  dpi=300, punkst=None, names_note=None, note=_quiet, extra_settings=()):
     """Write the result files into out_dir; returns their paths in order."""
     from cartoagent_lite.tables import write_tsv
     out = Path(out_dir)
@@ -553,8 +557,8 @@ def write_results(ct, summ, table, out_dir, name, la, lb, regions, dataset, hard
             cap.write_text(caption(d, summ, info, hard, min_share, dataset, names_note) + "\n", encoding="utf-8")
             paths += figs + [str(cap)]
     st = Path(f"{stem}.settings.txt")
-    st.write_text(settings_text(dataset, la, lb, regions, hard, table, summ, value, min_share, punkst),
-                  encoding="utf-8")
+    st.write_text(settings_text(dataset, la, lb, regions, hard, table, summ, value, min_share, punkst,
+                                extra_settings), encoding="utf-8")
     paths.append(str(st))
     return paths
 
@@ -587,8 +591,11 @@ def _parser():
                         "column) or log2oe (log2 observed / expected)")
     p.add_argument("--min-share", type=float, default=DEFAULT_MIN_SHARE,
                    help=f"a label below this share of the joint mass is not drawn (default {DEFAULT_MIN_SHARE})")
-    p.add_argument("--label-mode", choices=("K", "name", "K:name"), default="K:name",
-                   help="labels on the heatmap (default K:name)")
+    p.add_argument("--groups", metavar="GROUPS.tsv",
+                   help="merge the labels of both layers into label groups first (a groups table; groups.py checks "
+                        "one)")
+    p.add_argument("--label-mode", choices=("K", "name", "K:name"), default=None,
+                   help="labels on the heatmap (default K:name; name with --groups)")
     p.add_argument("--no-plot", action="store_true", help="no figure")
     p.add_argument("--allow-partial-labels", action="store_true",
                    help="go on when most molecules of a region came back without a label (say so in the report)")
@@ -616,6 +623,10 @@ def _run(args):
     if a == b:
         raise CrosstabError("Give two different layers in --a and --b.")
     regions = C.plan(args.rois, [C.parse_box(x) for x in args.box])
+    groups = None
+    if args.groups:
+        from cartoagent_lite import groups as G
+        groups = G.load_groups(args.groups, note=_note)
     catalog, dataset = C._open(args.dataset, args.catalog_dir)
     layers, alias_ai, cell_sides = [], [], []
     for side, m in (("a", a), ("b", b)):
@@ -633,15 +644,24 @@ def _run(args):
                              note=_note, say=lambda m: print(m, flush=True), fill_cells=args.fill_cell_labels)
     for r in table.attrs["empty"]:
         _note("region %s holds no molecule of this Dataset: no rows for it", r)
-    ct, summ = with_outside(table, la, lb, tuple(cell_sides), hard=args.hard, note=_note)
-    ct = add_colors(ct, la.colors, lb.colors)
     names_note = (f"The names of {' and '.join(alias_ai)} come from the Dataset's alias_ai table: written by an "
                   "AI, not reviewed (draft names).") if alias_ai else None
-    name = args.name or f"{C._safe(a)}_x_{C._safe(b)}"
+    extra, maps = [], None
+    if groups is not None:
+        table, (la, lb), maps = G.remap(table, [la, lb], groups)
+        extra = G.settings_lines(groups, maps)
+        names_note = (f"The labels are merged into the groups of {Path(args.groups).name}; the settings file lists "
+                      "the labels of each group." + (" " + names_note if names_note else ""))
+    ct, summ = with_outside(table, la, lb, tuple(cell_sides), hard=args.hard, note=_note)
+    ct = add_colors(ct, la.colors, lb.colors)
+    if groups is not None:
+        ct = G.annotate_crosstab(ct, groups, maps)
+    name = args.name or f"{C._safe(a)}_x_{C._safe(b)}" + ("_groups" if groups is not None else "")
     paths = write_results(ct, summ, table, args.out_dir, name, la, lb, regions, dataset, hard=args.hard,
                           value=args.value, min_share=args.min_share, draw=not args.no_plot,
-                          label_mode=args.label_mode, font_size=args.font_size, cell_mm=args.cell_mm, dpi=args.dpi,
-                          punkst=binary, names_note=names_note, note=_note)
+                          label_mode=args.label_mode or ("name" if groups is not None else "K:name"),
+                          font_size=args.font_size, cell_mm=args.cell_mm, dpi=args.dpi, punkst=binary,
+                          names_note=names_note, note=_note, extra_settings=extra)
     print(f"crosstab {a} x {b} ({'hard: most probable label only' if args.hard else 'weighted over the three most probable labels'})")
     for r in summ.itertuples():
         d = ct[(ct["roi"] == r.roi) & (ct["K_a"] >= 0) & (ct["K_b"] >= 0)].nlargest(3, "joint")
@@ -677,7 +697,7 @@ def main(argv=None):
     except (CompositionError, dp.DotplotError, bf.BookmarkFileError) as e:
         msg = str(e)
     except (ValueError, RuntimeError) as e:      # PunkstError, RegionsError, TilesError: one sentence each
-        if type(e).__name__ not in ("PunkstError", "RegionsError", "TilesError"):
+        if type(e).__name__ not in ("PunkstError", "RegionsError", "TilesError", "GroupsError"):
             raise
         msg = str(e)
     sys.stdout.flush()

@@ -2,7 +2,8 @@
 # Provenance: authored for cartoagent-lite 2026-12-01 (one SKILL.md shared with cartoagent, ADR 0022 of cartoagent).
 #   Transform: author. Offline (the --help checks need numpy, pandas and matplotlib).
 """The compare-models skill: SKILL.md names no command of either tool, says which commands page to follow, where it
-runs, what the scripts do and do not do yet (agreement in space, choosing K), and what not to conclude;
+runs, what the scripts do and do not do yet (agreement in space, choosing K: the rule of thumb before the rules),
+and what not to conclude;
 reference/lite.md names only options the scripts have and explains every one; the skill stays generic; cartoagent's
 own pages are not in lite.
 
@@ -61,7 +62,12 @@ def check_skill_md():
     table = [ln for ln in text.splitlines() if ln.startswith("| ") and ln.count("|") == 4]
     yes = [ln for ln in table if re.search(r"\|\s*yes\s*\|\s*yes\s*\|$", ln)]
     later = [ln for ln in table if re.search(r"\|\s*(not yet|no)\s*\|\s*yes\s*\|$", ln)]
-    assert len(yes) == 4 and any("agreement in space" in ln for ln in yes), yes
+    assert len(yes) == 5 and any("agreement in space" in ln for ln in yes), yes
+    assert any("choosing K among the published models" in ln for ln in yes), yes
+    thumb, rules = text.index("**Rule of thumb first.**"), text.index("**Then the two rules.**")
+    assert text.index("## 4 · Which K") < thumb < rules, "the rule of thumb comes before the rules"
+    for words in ("a larger K is almost always the better fit", "near-empty factors", "The user chooses K"):
+        assert words in text, words
     for kind in ("agreement in space", "choosing K", "serial sections"):
         assert any(kind in ln for ln in later), f"{kind} is not done by the scripts: the table must say so"
     for words in ("Do not compute the missing part with code of your own.", "not a correspondence",
@@ -83,17 +89,19 @@ def check_options():
     cmp_ = options("compare_models.py")
     col = options("match_colors.py")
     fac = options("maps.py", "factors")
+    kre = options("k_report.py")
     lite = read("reference", "lite.md")
     for block in re.findall(r"```bash\n(.*?)```", lite, re.S):
         for cmd in block.replace("\\\n", " ").splitlines():
             if not re.search(r"python3?\s+\S*\.py", cmd):
                 continue
-            have = cmp_ if "compare_models.py" in cmd else col if "match_colors.py" in cmd else fac
+            have = (cmp_ if "compare_models.py" in cmd else col if "match_colors.py" in cmd else
+                    kre if "k_report.py" in cmd else fac)
             bad = sorted(set(OPT.findall(cmd)) - have)
             assert not bad, f"no option {bad}: {cmd.strip()}"
-    bad = sorted(set(OPT.findall(lite)) - cmp_ - col - fac)
+    bad = sorted(set(OPT.findall(lite)) - cmp_ - col - fac - kre)
     assert not bad, f"reference/lite.md names options that no script has: {bad}"
-    missing = sorted((cmp_ | col) - set(OPT.findall(lite)) - {"--help"})
+    missing = sorted((cmp_ | col | kre) - set(OPT.findall(lite)) - {"--help"})
     assert not missing, f"reference/lite.md does not explain {missing}"
     assert "--color-table" in lite and "## Not done by the scripts yet" in lite
     for words in ("Agreement in space", "choosing K"):

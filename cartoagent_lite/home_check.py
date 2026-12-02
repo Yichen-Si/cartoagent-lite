@@ -765,12 +765,10 @@ def v1_null(band, idx, w, pools, k, n=V1_N, n2=V1_N2, ch=V1_CH, seed=V1_SEED):
 
 def bh(p):
     """Benjamini-Hochberg q over all values of p (flattened). A nan p refuses (it would make every q nan)."""
+    from cartoagent_lite import stat_tests
     p = np.asarray(p, np.float64).ravel()
     assert not np.isnan(p).any(), "bh: a nan p value (an undrawable null must enter as p = 1)"
-    o = np.argsort(p)
-    q = np.empty_like(p)
-    q[o] = np.minimum.accumulate((p[o] * len(p) / np.arange(1, len(p) + 1))[::-1])[::-1]
-    return np.minimum(q, 1)
+    return stat_tests.bh(p)          # the one copy of the correction (stat_tests.py)
 
 
 def background_floor(comp, dens, floor, profile=None):

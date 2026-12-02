@@ -3,9 +3,10 @@
 #   Transform: author. Offline (the --help check needs numpy, pandas and matplotlib).
 """The compare-annotations skill: SKILL.md names no command of either tool, says which commands page to follow,
 where it runs, what the scripts do (the crosstab of two layers with the agreement, the molecules in no cell,
-composition) and do not do yet (the test, marker shares, label groups, Sankey), and what not to conclude;
-reference/lite.md names only options the scripts have and explains every option of the crosstab script; the skill
-stays generic; cartoagent's own pages are not in lite.
+composition, label groups, marker shares, Sankey flows; since 2026-12-01 the last three too) and do not do yet (the
+test, the marker ceiling, three layers in one Sankey), and what not to conclude; reference/lite.md names only options
+the scripts have and explains every option of the crosstab, marker shares and Sankey scripts; the skill stays generic;
+cartoagent's own pages are not in lite.
 
 Run: python3 tests/test_skill_compare_annotations.py
 """
@@ -63,12 +64,14 @@ def check_skill_md():
     table = [ln for ln in text.splitlines() if ln.startswith("| ") and ln.count("|") == 4]
     yes = [ln for ln in table if re.search(r"\|\s*yes\s*\|\s*yes\s*\|$", ln)]
     later = [ln for ln in table if re.search(r"\|\s*not yet\s*\|\s*yes\s*\|$", ln)]
-    assert len(yes) == 3 and "crosstab of two layers" in yes[0] and "in no cell" in yes[1], yes
-    for kind in ("p-values", "marker shares", "marker ceiling", "label groups", "Sankey", "whole Samples"):
+    assert len(yes) == 6 and "crosstab of two layers" in yes[0] and "in no cell" in yes[1], yes
+    assert "label groups" in yes[3] and "marker shares" in yes[4] and "Sankey" in yes[5], yes
+    for kind in ("p-values", "marker ceiling", "three layers", "whole Samples"):
         assert any(kind in ln for ln in later), f"{kind} is not done by the scripts: the table must say so"
     for words in ("no p-value, with code of your own", "none is a test", "One region is an anecdote",
                   "settings file", "Open every figure", "caption file", "both_coverage", "no cell",
-                  "cell without a\ncluster", "NMI", "ARI", "Missing is not a class"):
+                  "cell without a\ncluster", "NMI", "ARI", "Missing is not a class", "The groups are the user's decision",
+                  "Fix the gene sets and their matching labels before you read any share"):
         assert words in text, words
 
 
@@ -82,21 +85,22 @@ def check_generic():
 
 
 def check_options():
-    xt, comp = options("crosstab.py"), options("composition.py")
+    have = {n: options(f"{n}.py") for n in ("crosstab", "composition", "groups", "marker_shares", "sankey")}
     lite = read("reference", "lite.md")
     for block in re.findall(r"```bash\n(.*?)```", lite, re.S):
         for cmd in block.replace("\\\n", " ").splitlines():
-            if re.search(r"python3?\s+\S*\.py", cmd) and "datasets.py" not in cmd:
-                have = comp if "composition.py" in cmd else xt
-                bad = sorted(set(OPT.findall(cmd)) - have)
+            m = re.search(r"python3?\s+\S*?(\w+)\.py", cmd)
+            if m and m.group(1) in have:
+                bad = sorted(set(OPT.findall(cmd)) - have[m.group(1)])
                 assert not bad, f"no option {bad}: {cmd.strip()}"
-    bad = sorted(set(OPT.findall(lite)) - xt - comp)
+    bad = sorted(set(OPT.findall(lite)) - set().union(*have.values()))
     assert not bad, f"reference/lite.md names options that no script has: {bad}"
-    missing = sorted(xt - set(OPT.findall(lite)) - {"--help"})
-    assert not missing, f"reference/lite.md does not explain {missing}"
+    for n in ("crosstab", "marker_shares", "sankey"):
+        missing = sorted(have[n] - set(OPT.findall(lite)) - {"--help", "--catalog-dir", "--dataset"})
+        assert not missing, f"reference/lite.md does not explain {missing} of {n}.py"
     tail = lite.split("## Not done by the scripts yet", 1)
     assert len(tail) == 2
-    for words in ("p-values", "marker shares", "label groups", "Sankey", "whole Samples", "no p-value"):
+    for words in ("p-values", "marker ceiling", "three layers", "whole Samples", "no p-value"):
         assert words in tail[1], words
     for words in ("column\n  `topK`", "plus 60 µm", "joined to the molecules on the cell id", "`no cell`",
                   "`cell without a cluster`"):

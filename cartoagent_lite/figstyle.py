@@ -1,6 +1,7 @@
 # Provenance: ported 2026-11-28 from cartoagent/plotting.py (seqscope/cartoagent, Apache-2.0) at
 #   26b996937491e5cc1a30452ecc20cb24cb23ffa6; the names below moved word for word (cartoagent now takes them from
-#   here through cartoagent/lite.py). MISSING_HEX and save_figure are new. Transform: port. See PROVENANCE.tsv.
+#   here through cartoagent/lite.py). MISSING_HEX and save_figure are new. add_axes_mm, renderer and swatch_edge
+#   (_swatch_edge) moved from cartoagent/plotting.py at 5aa9141 (2026-12-01). Transform: port. See PROVENANCE.tsv.
 """figstyle — the figure style and the small drawing helpers several plots share (matplotlib, numpy).
 
 Conventions: sizes in mm (`mm(w, h)` -> inches); fonts 6-7 pt Arial (Helvetica, then Liberation Sans and DejaVu
@@ -232,3 +233,26 @@ def dot_matrix(ax, color, size, vmax=None, smax=1.0, cell_mm=3.0, cmap_name=DIV_
         for i in range(nr):
             ax.axhline(i + 0.5, color="#eeeeee", lw=0.3, zorder=0)
     return sc, to_s, vmax
+
+
+# ---------------------------------------------------------------- layout in mm (moved from cartoagent/plotting.py)
+
+def add_axes_mm(fig, x, y, w, h, **kw):
+    """Axes at (x, y) mm from the figure's lower-left corner, size w x h mm."""
+    W, H = (v / MM for v in fig.get_size_inches())
+    return fig.add_axes([x / W, y / H, w / W, h / H], **kw)
+
+
+def renderer(fig):
+    """The figure's renderer after a draw (to measure text)."""
+    fig.canvas.draw()
+    return fig.canvas.get_renderer()
+
+
+def swatch_edge(c):
+    """A thin grey edge for near-white swatches (e.g. #FFFFFF), which vanish on a white background; else 'none'."""
+    try:
+        r, g, b = matplotlib.colors.to_rgb(c)
+    except ValueError:
+        return "none"
+    return "#999999" if 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.92 else "none"

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # Provenance: cartoagent-lite (new file). Authored 2026-10-18 for the spatial annotation loop (step 2: label-free setup QC, the K
 #   suggestion from a sweep). No dataset value, K list or gene list: the fits and the artefact genes are always arguments.
+#   2026-12-02: the rules also judge one published model per K (seed stability optional: suggest, rule_text, k_rules),
+#   the near-duplicate pairs of one model are a function of their own (twin_pairs), and the 6 nearest rows are found in
+#   numpy (nearest.knn), so that k_report.py and cartoagent's `models qc` use these rules and keep no copy.
 #   See PROVENANCE.tsv.
 """ksuggest — suggest K_low (tissue regions) and K_fine (programs) from a sweep of punkst fits, label-free: no factor name,
 region label or home verdict is read. It suggests; the user chooses each K and logs the choice with the rule printed here.
@@ -38,6 +41,11 @@ region label or home verdict is read. It suggests; the user chooses each K and l
                 (never a fallback). The tolerances are starting values, not derived from a slide: coherence and stability
                 usually fall as K grows, so a tolerance sets how much of them you trade for resolution; set them before reading
                 the table, and log them with the K you choose
+
+One published model per K (k_report.py, and cartoagent's `models qc`): the same functions without seeds. fit_stats and
+twin_pairs score one model; k_rules applies both rules to a table with one row per model, and where no stability was
+measured (no seeds: the column is absent or NaN) a rule has no stability condition. The reasons call a twin pair a
+"near-duplicate factor pair".
 
 Outputs: <out> (one row per K: the columns above, `low` and `fine` = "ok" or the failed conditions), <out stem>_factors.tsv
 (one row per factor per seed: share, coherence, artefact_share, the noise flags) and <out stem>.json (fits, settings, rule
@@ -153,12 +161,13 @@ def _check_sweep(fits):
 # ------------------------------------------------------------------ 3 coherence -------------------------------------
 def neighbours(xy, k=None, profile=None):
     """(N, k) indices of each row's k nearest other rows. k: explicit, else the profile's ksuggest.coherence_neighbours (6 on
-    a hexagonal lattice: kit's 6-NN); neither refuses."""
-    from scipy.spatial import cKDTree
+    a hexagonal lattice: kit's 6-NN); neither refuses. Found in numpy (nearest.knn): rows at the same distance are taken
+    in the order of their coordinates."""
+    from cartoagent_lite.nearest import knn
     k = int(_setting(k, profile, "coherence_neighbours"))
     xy = np.asarray(xy, np.float64)
     assert len(xy) > k, f"{len(xy)} rows: a {k}-NN neighbourhood needs more"
-    return cKDTree(xy).query(xy, k=k + 1)[1][:, 1:]
+    return knn(xy, k)[0]
 
 
 def agreement(lab, nbr):
@@ -175,13 +184,25 @@ def agreement(lab, nbr):
 
 
 # ------------------------------------------------------------------ one fit -----------------------------------------
+def twin_pairs(B, distinct_max):
+    """(max_cos, number of pairs, [(a, b, cos)]) of one model's beta B (G, K): the largest cosine between two of its
+    factors (NaN when K = 1) and the factor pairs at cosine >= distinct_max (near-duplicate pairs, a < b). The cosine is
+    qc_checks.program_match's, of the model with itself: each column divided by its sum, then L2-normalised."""
+    from cartoagent_lite.qc_checks import _unit_cols
+    U = _unit_cols(B)
+    C = U.T @ U
+    np.fill_diagonal(C, -1.0)
+    a, b = np.nonzero(np.triu(C >= distinct_max, 1))
+    return (float(C.max()) if C.shape[0] > 1 else float("nan"), len(a),
+            [(int(i), int(j), float(C[i, j])) for i, j in zip(a, b)])
+
+
 def fit_stats(lab, nbr, genes, B, art_idx, tiny_share=None, incoh=None, art_share=None, distinct_max=None, profile=None):
     """(factor rows [dict per factor], coherence, max_cos, twins) of one fit: argmax labels lab (N,), neighbours nbr, beta
     B (G, K). art_idx: row indices of the artefact genes in B (empty = no artefact check: each row's artefact_share and
     artefact are profiles.UNMEASURED and noise = tiny or incoherent). twins: factor pairs at cosine >=
-    distinct_max. tiny_share / incoh / distinct_max (and art_share, read only with artefact genes): explicit, else the
-    profile's ksuggest keys; neither refuses."""
-    from cartoagent_lite.qc_checks import program_match
+    distinct_max (twin_pairs). tiny_share / incoh / distinct_max (and art_share, read only with artefact genes): explicit,
+    else the profile's ksuggest keys; neither refuses. genes is not read (kept for the callers that pass it)."""
     tiny_share = _setting(tiny_share, profile, "tiny_share")
     incoh = _setting(incoh, profile, "incoh")
     distinct_max = _setting(distinct_max, profile, "distinct_max")
@@ -196,8 +217,7 @@ def fit_stats(lab, nbr, genes, B, art_idx, tiny_share=None, incoh=None, art_shar
     col = B.sum(0)
     measured = bool(len(art_idx))                        # no artefact genes: the check did not run -> UNMEASURED, not 0 / False
     art = B[art_idx].sum(0) / np.where(col > 0, col, 1.0) if measured else None
-    C = program_match(genes, B, genes, B)["cos"].copy()
-    np.fill_diagonal(C, -1.0)
+    max_cos, n_twins, _ = twin_pairs(B, distinct_max)
     rows = []
     for f in range(K):
         t, i = bool(share[f] < tiny_share), bool(coh[f] < incoh)
@@ -205,7 +225,7 @@ def fit_stats(lab, nbr, genes, B, art_idx, tiny_share=None, incoh=None, art_shar
         rows.append(dict(factor=f, share=float(share[f]), coherence=float(coh[f]),
                          artefact_share=float(art[f]) if measured else profiles.UNMEASURED, tiny=t, incoherent=i, artefact=a,
                          noise=t or i or (a if measured else False)))   # noise = tiny or incoherent, + artefact only when measured
-    return rows, float(ag.mean()), float(C.max()), int(np.triu(C >= distinct_max, 1).sum())
+    return rows, float(ag.mean()), max_cos, n_twins
 
 
 def _read_fit(k, seed, res, mod):
@@ -282,8 +302,12 @@ def sweep_table(fits, artefact=(), tiny_share=None, incoh=None, art_share=None, 
 
 # ------------------------------------------------------------------ 6 rule ------------------------------------------
 def rule_text(stab, stab_tol, coh_tol, noise_max_share, distinct_max=None, twin_max_share=None):
-    s = (f"largest K with {stab} >= best - {stab_tol:g}, coherence >= best - {coh_tol:g}"
-         + (f", twin pairs (cosine >= {distinct_max:g}) <= max(1, {twin_max_share:g} * K)" if twin_max_share is not None else "")
+    """The rule in one sentence. stab None: no stability condition (one published model per K, no seeds)."""
+    s = ("largest K with "
+         + (f"{stab} >= best - {stab_tol:g}, " if stab else "")
+         + f"coherence >= best - {coh_tol:g}"
+         + (f", near-duplicate factor pairs (cosine >= {distinct_max:g}) <= max(1, {twin_max_share:g} * K)"
+            if twin_max_share is not None else "")
          + f", below the first K whose noise layers exceed max(1, {noise_max_share:g} * K)")
     return s
 
@@ -298,31 +322,66 @@ def check_shares(noise_max_share, twin_max_share=None):
 
 def suggest(T, stab, stab_tol, coh_tol, noise_max_share=None, twin_max_share=None, profile=None):
     """(suggested K or None, [reason per row of T sorted by k]) under the rule of the module docstring (step 6). A reason is
-    "ok" or the failed conditions joined by "; ". T needs k, the stab column, coherence, noise and (with twin_max_share)
-    twins; the shares are noise / k and twins / k, and a count of at most one (one noise layer, one look-alike pair)
-    never trips either rule, whatever K. noise_max_share: explicit, else the profile's ksuggest.noise_max_share; neither
-    refuses. twin_max_share None = no twin rule (the K_fine rule), never read from the profile here."""
+    "ok" or the failed conditions joined by "; ". T needs k, coherence, noise, the stab column when stab is given and (with
+    twin_max_share) twins; the shares are noise / k and twins / k, and a count of at most one (one noise layer, one
+    near-duplicate pair) never trips either rule, whatever K. stab None, or a row whose stab value is NaN: no stability
+    condition for that row (one published model per K has no seeds; "best" is taken over the measured rows).
+    noise_max_share: explicit, else the profile's ksuggest.noise_max_share; neither refuses. twin_max_share None = no
+    near-duplicate rule (the K_fine rule), never read from the profile here."""
     noise_max_share = _setting(noise_max_share, profile, "noise_max_share")
     check_shares(noise_max_share, twin_max_share)
     T = T.sort_values("k", kind="mergesort").reset_index(drop=True)
-    best_s, best_c = float(T[stab].max()), float(T.coherence.max())
+    best_s = None
+    if stab:
+        vals = pd.to_numeric(T[stab], errors="coerce")
+        best_s = float(vals.max()) if vals.notna().any() else None
+    best_c = float(T.coherence.max())
     stop_at, out, pick = None, [], None
     for r in T.itertuples(index=False):
         if stop_at is None and r.noise > max(1.0, noise_max_share * r.k):
             stop_at = int(r.k)
         fail = []
-        if getattr(r, stab) < best_s - stab_tol:
-            fail.append(f"{stab} {getattr(r, stab):.3f} < {best_s - stab_tol:.3f}")
+        sv = getattr(r, stab) if stab else None
+        if best_s is not None and sv is not None and np.isfinite(sv) and sv < best_s - stab_tol:
+            fail.append(f"{stab} {sv:.3f} < {best_s - stab_tol:.3f}")
         if r.coherence < best_c - coh_tol:
             fail.append(f"coherence {r.coherence:.3f} < {best_c - coh_tol:.3f}")
         if twin_max_share is not None and r.twins > max(1.0, twin_max_share * r.k):
-            fail.append(f"twin pairs {r.twins:g} > max(1, {twin_max_share:g} * K {r.k:g})")
+            fail.append(f"near-duplicate factor pairs {r.twins:g} > max(1, {twin_max_share:g} * K {r.k:g})")
         if stop_at is not None:
             fail.append(f"noise share > {noise_max_share:g} from K={stop_at}")
         out.append("; ".join(fail) or "ok")
         if not fail:
             pick = int(r.k)
     return pick, out
+
+
+REGION_RULE = "region (K_low) rule"
+PROGRAMS_RULE = "programs (K_fine) rule"
+
+
+def k_rules(T, s, region_stab="seed_ari", programs_stab="seed_matched"):
+    """Both rules on a table with one row per model -> {"region": r, "programs": r}, each r = {rule, pick (the largest
+    passing model, or None), reasons {model: "ok" | the failed conditions}, text}. T: model, k, coherence, twins, noise
+    and, optional, the two stability columns (absent or NaN = not measured). s: low_coh_tol, fine_coh_tol, low_stab_tol
+    and fine_stab_tol (needed only with a stability column), noise_max_share, twin_max_share, distinct_max. region = K_low (stability with low_stab_tol, coherence
+    with low_coh_tol, the near-duplicate rule); programs = K_fine (stability with fine_stab_tol, coherence with
+    fine_coh_tol, no near-duplicate rule). A rule whose stability column holds no value has no stability condition."""
+    T = T.sort_values(["k", "model"], kind="mergesort").reset_index(drop=True)
+    for c in (region_stab, programs_stab):
+        T[c] = pd.to_numeric(T[c], errors="coerce") if c in T else np.nan
+    out = {}
+    for key, name, col, st, ct, tw in (
+            ("region", REGION_RULE, region_stab, s.get("low_stab_tol"), s["low_coh_tol"], s["twin_max_share"]),
+            ("programs", PROGRAMS_RULE, programs_stab, s.get("fine_stab_tol"), s["fine_coh_tol"], None)):
+        stab = col if T[col].notna().any() else None
+        _k, why = suggest(T, stab, st, ct, s["noise_max_share"], tw)
+        reasons = dict(zip(T["model"], why))
+        ok = [m for m in T["model"] if reasons[m] == "ok"]
+        out[key] = {"rule": name, "pick": ok[-1] if ok else None, "reasons": reasons,
+                    "text": rule_text(stab, st, ct, s["noise_max_share"], s["distinct_max"] if tw is not None else None,
+                                      tw)}
+    return out
 
 
 def run(fits, out, artefact=(), low_stab_tol=None, low_coh_tol=None, fine_stab_tol=None, fine_coh_tol=None,
