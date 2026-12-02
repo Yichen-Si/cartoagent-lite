@@ -552,9 +552,11 @@ def evidence(view_dir, name, catalog, universe, round_no, out, verdicts=None, st
 
 
 # ---------------------------------------------------------------------------------------------------- 5 merge -----------
-def proposals_to_labels(packets, proposals):
+def proposals_to_labels(packets, proposals, approved=(), reserved=()):
     """Check a proposals document against its packets (module docstring, step 5) -> (annotview labels dict, {kind: [ids
-    left provisional]}). Every error refuses together (ValueError)."""
+    left provisional]}). Every error refuses together (ValueError). approved: factor ids a person approved; a proposal
+    for one refuses. reserved: further confidence values only the caller's tools write. Both are empty for the lite
+    loop; the installed cartoagent command passes its own."""
     from cartoagent_lite.anatomy_gate import GATE
     from cartoagent_lite.subfactor import COMBINED, STALE
     errs = []
@@ -563,6 +565,7 @@ def proposals_to_labels(packets, proposals):
     for k in ("name", "build", "round"):
         if proposals.get(k) != packets.get(k):
             errs.append(f"{k} {proposals.get(k)!r}, the packets are {packets.get(k)!r}")
+    approved = {str(a) for a in approved}
     labels, prov = {}, {}
     for kind, ent in proposals["proposals"].items():
         if kind not in packets["items"]:
@@ -583,6 +586,9 @@ def proposals_to_labels(packets, proposals):
             if not isinstance(lab, str) or not lab.strip():
                 errs.append(f"{kind} {i}: empty or missing label")
                 continue
+            if kind == "factor" and str(i) in approved:
+                errs.append(f"{kind} {i}: approved by the user (record a check with --independent, or ask the user)")
+                continue
             genes = e.get("genes", [])
             if not isinstance(genes, list) or not all(isinstance(g, str) and g.strip() for g in genes):
                 errs.append(f"{kind} {i}: genes must be a list of gene names")
@@ -594,7 +600,7 @@ def proposals_to_labels(packets, proposals):
                 continue
             cited = [ev[g.strip().upper()] for g in genes]
             conf = str(e.get("confidence") or "proposed").strip()
-            if conf in (STALE, COMBINED) or conf.startswith(GATE):
+            if conf in (STALE, COMBINED) or conf in reserved or conf.startswith(GATE):
                 errs.append(f"{kind} {i}: confidence {conf!r} is reserved for the tools (subfactor, anatomy_gate)")
                 continue
             src = _cell_list(e.get("sources"))

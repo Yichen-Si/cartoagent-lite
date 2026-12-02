@@ -794,7 +794,13 @@ def _run(args):
             title = f"{cid}: {', '.join(genes)}"
             legend_title, more = None, None
         else:
+            from cartoagent_lite import region_counts as rc
             from cartoagent_lite.tables import read_header
+            try:      # punkst can leave the label column empty for whole tiles: stop rather than draw a black map
+                rc.check_export_labels(rc.label_shares(rc.read_export(tsv, ["count", f"{decode_id}_K1"]),
+                                                       [decode_id]), tsv, note=_note)
+            except R.RegionsError as e:
+                raise MapsError(str(e)) from None
             rs = R.result_set(read_header(tsv), decode_id)
             extra["pixel_mode"] = "top" if args.top_only else "blend"
             if chosen is not None and not others:

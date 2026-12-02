@@ -274,18 +274,32 @@ def decode_id(catalog, model):
 
 
 def cell_model(catalog, layer):
-    """The cell model of the layer '<model>-cell', or None for another layer. Stops when the Catalog names no file
-    of cells for that model."""
+    """The cell or square-bin model of the layer '<model>-cell', or None for another layer. Stops when the Catalog
+    names no file of cells for that model (a square-bin model needs its file of squares, `boundaries`)."""
+    from cartoagent_lite import position_labels as PL
     lid = str(layer)
     if not lid.endswith(CELL_SUFFIX):
         return None
     mid = lid[:-len(CELL_SUFFIX)]
     entry = catalog.factor(mid)
     pm = entry.get("pmtiles") if isinstance(entry.get("pmtiles"), dict) else {}
-    if not pm.get("cells"):
+    have = pm.get("boundaries") if PL.family(entry) == "square" else (pm.get("cells") or pm.get("boundaries"))
+    if not have:
         raise CompositionError(f"The Catalog names no file of cells for model {mid}, so the layer {lid} cannot be "
                                "read here.")
     return mid
+
+
+def by_position(catalog, model, has_cell_ids):
+    """True when the clusters of a '-cell' layer reach the molecules by position (position_labels): always for a
+    square-bin model, and for a cell model when the molecules carry no cell id (Visium HD) or the Catalog names no
+    file of cells. Otherwise they are joined on the molecule's cell id."""
+    from cartoagent_lite import position_labels as PL
+    entry = catalog.factor(model)
+    pm = entry.get("pmtiles") if isinstance(entry.get("pmtiles"), dict) else {}
+    if PL.family(entry) == "square":
+        return True
+    return bool(pm.get("boundaries")) and (not has_cell_ids or not pm.get("cells"))
 
 
 def layer_of(catalog, model):
@@ -455,9 +469,11 @@ def molecule_table(binary, catalog, models, regions, work, allow=False, note=_qu
     (region_counts.check_export_labels) stops when a model's labels came back empty, unless allow.
     attrs: layers (the models), exports {region: file}, labelled {region: {model: share}}, empty [regions with no
     molecule], cells {region: {layer: the counts of attach_cells and cell_labels}}."""
+    from cartoagent_lite import position_labels as PL
     from cartoagent_lite import punkst_run as pr
     from cartoagent_lite import region_counts as rc
     from cartoagent_lite import regions as R
+    from cartoagent_lite.tables import read_header
     models = [str(m) for m in models]
     cell_layers = {m: cell_model(catalog, m) for m in models}
     cell_layers = {m: c for m, c in cell_layers.items() if c}
@@ -495,6 +511,7 @@ def molecule_table(binary, catalog, models, regions, work, allow=False, note=_qu
         if not len(df):
             empty.append(name)
             continue
+        has_ids = "cell_id" in {rc.RENAME.get(h, h) for h in read_header(path)}
         if cell_layers and "cell_id" not in df.columns:
             raise CompositionError("The molecules of this Dataset carry no cell ids, so the clusters of cells "
                                    "cannot be joined to them here.")
@@ -505,7 +522,28 @@ def molecule_table(binary, catalog, models, regions, work, allow=False, note=_qu
         except R.RegionsError as e:
             raise CompositionError(str(e)) from None
         labelled[name] = {m: shares.get(d) for m, d in decodes.items()}
+        placed = False
         for lid, c in cell_layers.items():
+            if by_position(catalog, c, has_ids):
+                if say:
+                    say(f"reading the outlines of {c} around {name}")
+                try:
+                    polys = PL.boundary_polygons(catalog, c, region_box(feats, 1.0))
+                except PL.PositionError as e:
+                    raise CompositionError(str(e)) from None
+                idx, st = PL.attach(df, lid, polys)
+                if not has_ids and not placed:     # the first layer placed by position stands for 'in a cell'
+                    ids = np.asarray(polys["ids"] + ["UNASSIGNED"], dtype=object)
+                    df["cell_id"] = pd.Categorical(ids[np.where(idx >= 0, idx, len(polys["ids"]))])
+                    placed = True
+                cells.setdefault(name, {})[lid] = st
+                if say:
+                    say(f"{lid} [{name}]: {st['how']}; {st['positions_inside']:,} of {st['n_positions']:,} "
+                        f"positions inside, {st['labeled']:,} of {st['n_molecules']:,} molecules labelled")
+                continue
+            if not has_ids:
+                raise CompositionError(f"The molecules of this Dataset carry no cell id and the Catalog names no "
+                                       f"cell outlines for model {c}, so the layer {lid} cannot be read here.")
             if say:
                 say(f"reading the cells of {c} around {name} with punkst")
             lab, info = cell_labels(binary, catalog, c, region_box(feats, CELL_MARGIN),
@@ -657,6 +695,15 @@ def cell_lines(table, region):
     """The settings lines of the cell layers of one region: what was joined, and what was lost."""
     out = []
     for lid, c in (table.attrs.get("cells", {}).get(region) or {}).items():
+        if "how" in c:            # placed by position (position_labels)
+            out.append(f"region {region}, {lid}: clusters placed by position, {c['how']}, from the outlines in "
+                       f"{c['source']} (column topK; outlines that meet the region's box); {c['positions_inside']:,} "
+                       f"of {c['n_positions']:,} molecule positions lie inside one, {c['labeled']:,} of "
+                       f"{c['n_molecules']:,} molecules got a cluster ({100 * c['labeled_count_frac']:.1f} % of the "
+                       f"count), {c['unlabeled_polygon_molecules']:,} lie in one without a cluster"
+                       + (f"; {c['positions_in_conflicting_polygons']:,} positions lie in two outlines of different "
+                          "clusters (the first one listed was kept)" if c["positions_in_conflicting_polygons"] else ""))
+            continue
         out.append(f"region {region}, {lid}: cell clusters read with punkst from {c['source']} (column topK, box of "
                    f"the region plus {CELL_MARGIN:g} µm; joined on cell_id); {c['in_cell']:,} of "
                    f"{c['n_molecules']:,} molecules lie in a cell, {c['labeled']:,} got a cluster, "
@@ -777,7 +824,9 @@ def _open(dataset, catalog_dir):
     def reading(url, start=None, length=None):
         print(f"read {url}", flush=True)
         return fetch(url, start, length)
-    return bf.load_catalog(addr, reading), dataset
+    catalog = bf.load_catalog(addr, reading)
+    catalog.local_dir = catalog_dir or None       # position_labels reads outline files from here when they are there
+    return catalog, dataset
 
 
 def _run(args):

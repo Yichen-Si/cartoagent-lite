@@ -1,184 +1,229 @@
 ---
 name: tissue-domains
 description: >
-  Build the three-layer tissue-domain map of a punkst (FICTURE 2) slide headlessly: peel-and-refit
-  beds as the coarse layer, thin-tier fine units below it, coarse families beside it, each fine unit
-  and family kept only when its own pair is 'program supported' under presence rule v1 (the home check). One config per
-  slide drives cartoagent_lite/tissue_domains.py through sections -> domain kit (three K=24 seed fits) ->
-  peel (two draws, draw of record) -> coarse -> thin tier -> home check, with resume and SLURM
-  templates. Multi-section slides are fitted slide-wide and judged per section. Trigger phrases:
-  "tissue domains", "domain map", "peel and refit", "run the peel", "draw of record", "domain kit",
-  "K=24 seed fits", "thin tier", "fine units", "fragment pools", "coarse families", "home check",
-  "presence census", "run the tissue-domain pipeline on a new dataset", "port the domain map to
-  this slide", "multi-section domains".
+  Map the tissue domains of one Sample in three layers: Tissue regions, and Large and Small program domains, each
+  program checked by the home check; a quick route with no new fit, from the hexagons a Dataset publishes, and a
+  full route with seed fits on a server. Use for "tissue domains", "domain map", "partition the tissue", "tissue
+  regions", "thin structures under the floor", "home check".
 ---
 
-<!-- provenance: authored 2026-10-06 with cartoagent_lite/tissue_domains.py (tissue-domains port plan items 7-9); the rules are
-     cartoagent_lite/kit.py, peel.py, thin_tier.py and home_check.py, ported from
-     earlier analysis code by the same author (not distributed). Import record: PROVENANCE.tsv. Procedure and failure catalogue: runbooks/tissue_domains.md. -->
+<!-- This file is kept in cartoagent-lite (skills/tissue-domains/; lite/skills/tissue-domains/ in a cartoagent
+     checkout). A copy elsewhere is made by a build step: do not edit a copy.
+     Provenance: the full route was authored 2026-10-06 by ChangHee Lee with the tissue-domain pipeline of
+     cartoagent-lite; rewritten 2026-12-02 as the one skill both packages share, with the quick route and the
+     report rules of cartoagent's skill of the same name. Import record: PROVENANCE.tsv. -->
 
 # Tissue domains
 
-> **Paths.** `cartoagent_lite/`, `js/`, `scripts/`, `docs/`, `runbooks/` and `skills/` below are relative to the
-> cartoagent-lite root: `${CLAUDE_PLUGIN_ROOT}` when this skill is loaded from the installed plugin, the
-> repository root in a checkout. Run modules as `python3 "${CLAUDE_PLUGIN_ROOT}/cartoagent_lite/<module>.py"`;
-> in a checkout, first `export CLAUDE_PLUGIN_ROOT="$(git rev-parse --show-toplevel)"`.
+A domain map answers four questions about one Sample: where each tissue is, which programs dominate contiguous
+areas, which thin structures lie inside or between those areas, and whether each program carries its own genes
+there. There are two routes. The quick route cuts the hexagons of a factor model the Dataset already publishes into
+domains and classes; it takes minutes and needs no new fit. The full route fits a small-K domain model several
+times and gives all three layers with their checks; it takes hours and needs a server.
 
-The procedure, the stage outputs, the sizing and every known failure are in `runbooks/tissue_domains.md`.
-Read it before the first run on a new slide. This skill gives the contract, the order of operations and
-the points where you stop for the user.
+**Commands.** If `reference/cartoagent.md` is in this folder, follow it. Otherwise follow `reference/lite.md`.
+Each step below names what to do; the commands page gives the command for it.
 
-## Where this sits: names are built, not given
+**Where it runs.** The quick route runs anywhere that can read the Dataset over https (it reads the model's
+hexagon file with Python; no punkst). The full route needs a server and local data: the Sample's molecules on
+hexagons as local files, the fine model's fit, and punkst for the seed fits. It cannot run in a hosted session, and
+never on the login node of a cluster.
 
-A fine factorization arrives with provisional program names only, guessed from top genes. This pipeline
-is the localization and confirmation step of an iterative loop: guess a name from the genes, localize the
-program (tissue region, large or small program domain, fragments or dispersed cells), confirm it with its
-own specific genes and check it is not a background catch-all, revise the name in the project's alias
-table, and repeat on the next section or dataset. Treat every alias you read as the current state of that
-loop, not as ground truth, and report which names are still provisional.
+Every value of the steps (floors, bands, bars, K) was set on one study. It is an option or a declared setting, never
+a silent default: say which values a run used. Every name stays a draft until the user approves it.
 
-**Two models.** Tissue regions come from the small-K peel (K=24 refits); they are mixtures, named by tissue
-from their composition in the fine programs (`home/region_composition.tsv`). Large and small program
-domains come from the fine model (high K, the annotated one); each is one program's territory, at or above
-the area floor or below it. Regions and large program domains are not nested, and no domain is 100 % one program.
+## What can be done
 
-**Dataset profile.** Every gate number below (K = 24, Jaccard 0.70, the C1–C5 bars, the area floor 56,120 µm² /
-≥ 20 hexagons, the gap-rule band [0.50, 0.999] with ≥ 20 domains, the descent rungs 1/2 and 1/4, A23 item 1's top 50,
-the 100 µm / 1 mm² section split, the `presence_rule` default "3x", the A23 / A24 switch defaults) is the **pup's**
-value of a key of the declared dataset profile the config names (`"profile": "pup_xenium5k"`; `data/profiles/<name>/`
-`kit.json`, `peel.json`, `thin_tier.json`, `home_check.json`, `sections.json`, `tissue_domains.json`; key map and
-provenance classes in `runbooks/tissue_domains.md` and `docs/profiles.md`). `mosta_stereoseq` declares the same values
-as INHERITED (not validated on MOSTA) except `units_per_um` 2.0. A config with **no profile** refuses
-(`ProfileRequired` naming `module.key`) for every value it does not state; a new dataset declares its own profile.
-
-## The contract (what the map claims)
-
-| Layer | What | Kept by |
+| Task | No install (the scripts) | The installed command |
 |---|---|---|
-| **Tissue regions** (peel beds `P<b>`; small-K peel) | Tissue classes stable across three K=24 seed fits (union Jaccard ≥ 0.70), peeled round by round with residue refits (Amendment 9: rim, merge, gate, kit-class veto); every in-tissue row ends in one bed, the last one RESIDUE | Seed stability, and two draws: the draw with the larger stable share is the draw of record; a bed that needed more than one attempt or returns < 0.70 in the other draw is draw-dependent |
-| **Small program domains** (fine units `T<f>`; fine model) | Thin coherent structures under the coarse floor (sheaths, epithelia, vessel walls, fronts): per-program membership components passing C1–C4, ownership and both nulls | The home check: the unit's own pair (program f, bed T<f>) is 'program supported' (presence rule v1; config `presence_rule: "v1"`, GENUINE under the default pre-v1 `"3x"`) and f is not on the known-noise list |
-| **Large program domains** (coarse domains as beds `L<f>`; fine model) | Every coarse domain at the area floor as its program's territory; **rescued** = a coarse family `CF<f>`, a program its peel bed's average hides (Amendment 18 §3) | The home check: own pair (f, L<f>) 'program supported' (rule v1; GENUINE under the pre-v1 `"3x"`), f not known noise |
+| quick route: domains and classes from a published model's hexagons, as CartoScope ROIs, with a map and its caption file | yes | yes |
+| the groups under the size floor, ranked (the sub-floor sweep) | yes, written with every partition | yes |
+| class labels from the user (drafts), merged classes | yes | yes |
+| the quick route inside ROIs or a box | yes | yes (ROIs) |
+| the class tree as a page, and ROI sets at mixed granularity (a coarse cut with some classes opened up) | not yet | yes |
+| molecules per hexagon in the sub-floor table | not yet | yes, from a local prep |
+| full route: Tissue sections, Tissue regions (peel or tree), Large and Small program domains, fragment pools, the home check, figures | yes, on a server with local data | yes, on a server or a laptop with local fits |
+| the full route from a deployed Dataset (the prep of the Sample's molecules is made for you) | no: the prep and the fits are yours | yes |
+| values from a Parameter file, stops that ask the user, a Record of each run | no (a declared dataset profile and one config) | yes |
 
-The census scores every peel bed (P<b>), fine bed and family bed in one pass; the keep rule applies to
-the two layers that have an own program. A fine unit or family that is not kept stays in the tables
-with its verdict: never drop rows silently and never report a not-kept unit as a structure.
+When the user asks for a "not yet" row and only the scripts are there, say so in one sentence and offer what the
+scripts do. Do not compute a missing part with code of your own.
 
-**Fragment pools are PROPOSALS only.** A program's sub-minimum fragments pooled over the slide
-(`thin/fragment_pools.tsv`, `fragment_assignments.tsv.gz`) are reported apart, are never units, never
-enter the home check and never count as a layer. Cross-section recurrence (`sections_with`,
-`n_sections`) has no admission rule yet, and serial sections need registration before "the same place"
-means anything.
+## The three-layer contract
 
-**Sections: slide-wide fits, per-section judgements.** The seed fits, the kit's domains, cut value and
-classes, the peel's fits, classes and stop rule are slide-wide. The kit's nearest-neighbour search for the
-gap rule (Amendment 23 item 6), the peel's in-tissue cut, the thin tier's program means, permutation
-strata, shift null and satellites, and the census references are per section. One section is the no-section path of every module, output for output.
+| Layer | What it is | Drawn from | Kept when |
+|---|---|---|---|
+| **Tissue regions** | areas of similar overall gene make-up that return across seed fits; every in-tissue hexagon ends in exactly one region, and what no stable region takes is "unassigned tissue". Regions belong to slide-wide **Tissue classes** | a small-K domain model, fitted with several seeds (peel: the residue is refitted round by round, in two draws; or tree: a per-section tree cut by a penalty) | the region returns across seeds; of the two peel draws, the draw of record is the one with the larger stable share; a region that needed more than one attempt or does not return in the other draw is "draw-dependent" |
+| **Large program domains** | contiguous areas at or above the area floor where one program of the fine model dominates; "rescued" ones belong to programs that their Tissue region's average hides | the fine model (the high-K fit being named) | the home check: the program's own pair (the program, its domains) is 'program supported' and the program is not on the known-noise list |
+| **Small program domains** | thin or small coherent structures of one program under the floor (a sheath, an epithelium, a vessel wall, a nerve) | the fine model | admitted by coherence, a shape test, a distinct gene profile, ownership and two nulls; then kept by the home check as above |
 
-**Amendment 23 switches** (config `a23`; FROZEN 2026-10-06). `specific` (item 1) is **on by default** for
-new runs: GENUINE needs ≥ 1 core gene in the program's top 50 by β fold change in the rung-2 PASS band,
-otherwise INCONCLUSIVE ("insufficient specific support"), never removal (pre-v1 rescue rule; not part of presence
-rule v1, ruling pending). Set `"a23": {"specific": false}`
-only for an identity run against Amendment 21 / 22 outputs (all three false = Amendment 22's thin tier and
-verdicts). `enrichment_remainder` (item 2: enrichment and membership against the section minus the
-candidate) and `molecules_report` (item 3, report-only `thin_units_extra.tsv` / `fragment_pools_extra.tsv`)
-default off; turn them on only when the user asks. The defaults (item 1 on, item 2 off) are neither run the
-amendment defines (switches off = Amendment 22; the frozen "A23 run" = items 1 and 2 on); dry-run warns, and
-the defaults await the user's ruling. Say in every report which switches were on. Item 6 (the
-kit's nearest neighbour within each section) is always on and is the old rule on one section.
+- **Regions and program domains are not nested.** One Tissue region can hold several Large program domains, and one
+  Large program domain can cross region borders. No domain is 100 % one program: one program dominates it.
+- **Fragment pools are proposals.** Pieces of one program too small to be a Small program domain are pooled over the
+  Sample. A pool is never a domain, never enters the home check and never counts as a layer. Serial sections need an
+  alignment before "the same place" means anything.
+- **Nothing is dropped silently.** A unit or rescued domain that is not kept stays in the tables with its label.
+  Never report one as a structure.
+- **Slide-wide fits, per-section judgements.** The seed fits, the domains, the class cut and the classes are
+  slide-wide, so one tissue is one Tissue class on every Tissue section. The in-tissue cut, every enrichment, the
+  nulls and the references of the home check are per section. One section gives exactly the no-section result.
+- **The quick route gives only part of the contract.** Its domains are Large program domains of the model used, and
+  its classes group them by the similarity of their factor make-up. The classes are not Tissue regions (no seed
+  stability), and there are no Small program domains and no home check. Say so in every report built on it.
 
-## 0 · Before running
+## 1 · Choose the route and the models with the user
 
-- Inputs per slide: the punkst prep (hex file, its `.json`, the hex build's own `feature.stats.tsv`), the
-  fine program fit (`results.tsv` + `model.tsv`), the lattice pitch in µm and the coordinate units per µm.
-  Known-noise / declared / controls lists are TSV files from the user's project, never constants.
-- Write the config from `scripts/tissue_domains/example_config.json` and name the dataset's profile in it
-  (`"profile": "pup_xenium5k"` for the P1 pup, `"mosta_stereoseq"` for MOSTA; a new dataset needs its own
-  `data/profiles/<name>/` first: never borrow the pup's silently), then validate it:
+| | Quick route | Full route |
+|---|---|---|
+| needs | a published factor model with a hexagon file | the Sample's molecules on hexagons as local files, seed fits of a small-K domain model, the fine model |
+| time | minutes | hours per Sample; a cluster for large Samples |
+| gives | classes and domains as one CartoScope ROI file, a map, the groups under the floor | Tissue sections, Tissue regions and classes, Large and Small program domains, fragment pools, home-check labels, region composition, figures |
 
-```bash
-python3 "${CLAUDE_PLUGIN_ROOT}"/cartoagent_lite/tissue_domains.py dry-run --config slide.json
-```
+- The fine model is the factor model whose programs are being named. For the quick route the model sets the
+  granularity: a lower-K model gives tissue-scale domains, a higher-K one program-scale patches.
+- The K of the domain model of the full route has no default: ask.
+- Where the values come from (the user's own choice, or another study's) is the user's call. Never make up a value
+  to get past a stop, and never borrow another Dataset's values silently.
 
-  `DRY_RUN OK` is required. Read every WARNING to the user (a features count that differs from the meta, a
-  floor area that differs from the kit's, Amendment 23 switches off their defaults).
-- Run on compute nodes only (never on an HPC login node); raw data stays where the user's project keeps it.
+## 2 · The quick route
 
-## 1 · Seed fits
+1. **Partition** with the chosen model and values. Open the map and look at it yourself, then show it to the user.
+   The printed numbers (coverage, the share under the floor, boundary density, the number of domains) advise; they
+   do not pick a run. Change the model, the smoothing and the floor as the user directs; the user decides from the
+   maps.
+2. **Read the groups under the floor, always.** A size floor can leave out every instance of a small tissue. A
+   program whose mass under the floor sits in a few groups needs a follow-up (overlap with ROIs, the composition
+   of the neighbourhood, marker counts) before any count or conclusion built on the partition is trusted. A group
+   under the floor is a candidate, never a finding.
+3. **Label the classes with the user.** Show one table of the classes (their leading factors, with the model's draft
+   names) beside the map; look closer only at the unclear classes. Write the user's labels into a labels file and
+   run the partition again with it. Two classes given one label merge. The labels are drafts until the user
+   approves them.
+4. **CartoScope, only when asked.** The ROI file is uploaded through skill `cartoscope-roi-geojson` and kept in a
+   Bookmark through `cartoscope-bookmark`, with the approvals those skills ask for.
 
-```bash
-sbatch --export=ALL,CONFIG=slide.json,CARTOAGENT_LITE="${CLAUDE_PLUGIN_ROOT}" scripts/tissue_domains/k24_fit.sbatch
-```
+## 3 · The full route
 
-Three array tasks write the config's seed results. Existing results are reused.
+1. **Inputs and a dry run.** The prep of the Sample, the fine model's fit and the seed fits are named in one
+   config. The dry run must pass before anything runs; read every warning to the user and record the answer.
+2. **Seed fits** of the domain model (several seeds; the peel needs at least two).
+3. **Tissue sections.** Look at the section review figure and its table with the user. A wrong grouping is fixed
+   with skill `section-identification` (a pinned grouping), never by tuning the detection to one slide.
+4. **Kit, then peel or tree.** The kit cuts the domains of the first seed into Tissue classes with a gap rule; the
+   peel (two draws) or the tree turns them into Tissue regions.
+5. **Thin tier, then the home check.** Small program domains and fragment pools, then the label of every pair.
+6. **Figures**: the overview (regions, Large program domains with rescued ones outlined, Small program domains, a
+   composite) and the zoom windows. Look at both (below).
 
-## 2 · Sections, kit and peel
+Stops that are results or need the user's ruling:
 
-```bash
-for d in 1 2; do sbatch --export=ALL,CONFIG=slide.json,CARTOAGENT_LITE="${CLAUDE_PLUGIN_ROOT}",DRAW=$d scripts/tissue_domains/peel.sbatch; done
-```
+| Stop | What to do |
+|---|---|
+| a value is missing | it is named; ask the user where the value comes from |
+| the Tissue sections need review | show the review figure and the table; the user accepts, pins a grouping, or says there is one section |
+| NO-CLEAN-CUT | a completed result, not an error: the gap rule found no clean cut between Tissue classes, so there are no Tissue regions and the later stages do not run. Report it with the gap lines of the kit report. Never set a cut by hand or borrow another Dataset's |
+| a descended kit | too few domains reached the gap rule's band at the area floor, so the kit cut at a lower floor. Show the kit report and the two class tables it wrote (classes by section, classes by seed). Go on only on the user's ruling |
+| a stale or damaged stage | say which stage and why. Never delete a stage directory yourself; remove it and everything after it only on the user's word |
 
-**Gate: sections.** Read `out/sections/sections.tsv` (count, area and µm extent per section) with the user.
-If the grouping is wrong, stop. Build a section file with the `section-identification` skill and set
-`sections` to it. Never tune `auto` to one slide.
+## 4 · Names in reports
 
-**Gate: the kit cut.** `out/kit/kit_report.txt` `cut None` is NO-CLEAN-CUT, a frozen outcome. The run
-stops before the peel. Report it with the gap lines from the log. When fewer than 20 domains reach the gap rule's
-band, the kit first descends to 1/2, then 1/4 of the area floor (`floor_rung` in `kit_report.txt`); a descended kit
-also stops before the peel: show the user `kit/class_sections.tsv` and `kit/class_seed_ari.tsv` and set
-`descended_kit_proceed` only on their ruling (runbook, "Descended kits and batch-split classes"). Do not set a cut by hand or borrow
-another dataset's. On a slide of several sections the kit searches each domain's nearest neighbour within its
-own section (Amendment 23 item 6) and clusters the classes slide-wide; `kit_report.txt` `nn_sections` gives the
-section count it used; an existing kit (config `kit`) without that line used the slide-wide rule, and dry-run
-warns on a slide of several sections. If the cut still fails or the classes split by section, report it: that needs a ruling
-from the user, not a workaround (runbook, "Sections and multi-section slides").
+Use the plain names in anything a person reads, and say what each layer is the first time it appears. The code's
+terms stay in file names and tables.
 
-## 3 · Thin tier, then the home check
+| In the code and files | Name in reports |
+|---|---|
+| peel bed `P<b>`, tree class | Tissue region |
+| RESIDUE bed; `draw_dependent` | unassigned tissue; draw-dependent region |
+| kit class | Tissue class |
+| coarse domain, bed `L<f>`; coarse family `CF<f>` (`rescued`) | Large program domain; rescued Large program domain |
+| thin unit `T<f>` | Small program domain (with its kind) |
+| kind `satellite` / `background` | flagged by the nulls; not a structure |
+| `kept`; `presence_v1` | program supported; the rule's own words for the other labels |
+| fragment pool `kind`: `structure_fragments` / `dispersed` | structure fragments / dispersed cells of program X (proposals) |
+| `background_flag` | background-flagged program (rare-gene catch-all) |
+| `DOM.<LABEL>` / `DOM.<LABEL>/D###` of the quick route | class / domain of the partition |
 
-```bash
-sbatch --export=ALL,CONFIG=slide.json,CARTOAGENT_LITE="${CLAUDE_PLUGIN_ROOT}" scripts/tissue_domains/thin.sbatch
-sbatch --export=ALL,CONFIG=slide.json,CARTOAGENT_LITE="${CLAUDE_PLUGIN_ROOT}" scripts/tissue_domains/census.sbatch
-```
+## 5 · The naming loop
 
-Each template sits at its measured size for the pup. Pass the per-dataset values the template header
-lists on the `sbatch` line. Read `sacct` MaxRSS, Elapsed and TotalCPU after the first run of a new
-dataset, and fold the values back into the submit lines of the user's project.
+Program names are built, not given. A fine model arrives with guesses from top genes; this skill is the
+localization and test step of the loop.
 
-## 4b · Figures
+1. **Guess** from the genes (the names a Dataset publishes are AI-generated drafts; skill `characterize-programs`).
+2. **Localize**: Large or Small program domains, structure fragments, dispersed cells, or nowhere coherent; which
+   Tissue regions hold it (the region composition table of the home check).
+3. **Test**: is the program's own pair 'program supported', and is the program background-flagged?
+4. **Revise** the draft names: a cell type that sits as dispersed cells, a program that lines a known structure, a
+   name withdrawn when its tissue is absent or the program is background. Region names, read from program names,
+   are revised with them.
+5. **Repeat** on the next Tissue section, Sample or Dataset: a name that holds across them is a finding.
 
-After the home stage, draw the run: `python -m cartoagent_lite.tissue_domains figures --config cfg.json`. It writes
-`figures/overview.png` (A tissue regions, B large program domains with rescued ones outlined red, C small
-program domains, D composite; ids R / L / S numbered by area, legends with molecule shares) and
-`figures/zooms.png` (up to four windows where the most distinct programs meet, picked automatically). Set
-`figures.orient` so the section reads in its usual orientation, `figures.alias` for program names and
-`figures.model_label` for the fine model. Open both images and look before reporting: check the
-orientation, that the unassigned tissue (solid plum) is not most of the section, and that the zooms land on
-real anatomy. Runbook, "Figures".
+Name Tissue regions by tissue, from their composition in the fine programs, never from their top genes by raw
+count: ubiquitous genes lead nearly every region. The user gives the tissue name; keep the suggestion beside it.
+The loop over regions, domains and factors with its gate and stop rule is skill `spatial-annotation`.
 
-## 4 · Resume and changes
+## 6 · Honest labels
 
-Finished stages skip only when their key is current and their outputs still match the manifest in
-`STAGE.json`. A stage built from a different config, from an input whose content changed (even at the
-same size) or on an upstream stage rebuilt since refuses to run (`stale`); one whose outputs were deleted,
-truncated or rewritten refuses as `DAMAGED` (`damaged`); so does an UNFINISHED stage directory left by a
-job that died under another config, and a peel draw of another config is never compared with a current
-one. Do not delete any directory on your own: tell the user which stage is stale or damaged (`dry-run`
-prints it, each peel draw separately). Remove it and everything after it only once they agree. `punkst`
-and `threads` never rebuild anything, and moving the whole slide directory (config plus inputs, relative
-paths) keeps every key.
+- Write the home check's labels as they are: **program supported**; **genes only**, always naming the passing
+  genes; **no qualifying core evidence** (never 'absent'); **unassessable** (no measurable core gene, or no program
+  mass in the bed). A program on the declared list reads AMBIENT-DECLARED: it was declared ambient before any test
+  and has no presence label. The descriptive record codes (GENUINE, MIDDLE, INCONCLUSIVE, NOTPROG-...) never mean
+  'program supported' and stay out of figures.
+- Every name you quote says its standing: provisional (named from its genes) or supported (localized, and its own
+  pair 'program supported'). A figure that shows draft names says "draft names" in its caption file.
+- Read the calibration of the home check before reporting any label. Without a controls file it is UNDERPOWERED,
+  and every label is descriptive: say so. MISCALIBRATED (a control misbehaved) means the kept programs cannot be
+  relied on.
+- A background-flagged program gets no biological name ("background (rare-gene catch-all)") until the user rules.
+  The flag removes nothing.
+- Spill-over from a neighbouring home has no confirmed case: call it a "boundary-pattern candidate".
+- A Tissue region is not an anatomical label, a Small program domain is a claim about its program only when its
+  own pair is program supported, and an admitted fragment pool is a proposal whatever its null ratio.
+- A quick partition is a description of one model's map: no test stands behind its classes.
+
+## 7 · Look at the figures
+
+Open every image and look at it yourself before reporting it: the map of each partition, the section review
+figure, the overview and the zooms. Check the orientation against how the user sees the Sample in CartoScope,
+that unassigned tissue or the area under the floor is not most of the Sample, that the zoom windows land on real
+anatomy, and that draft names are said to be drafts. Report what you saw, not what the figure was meant to show.
+
+## Done when
+
+Quick route:
+
+- the model and values were chosen by the user from the maps, and are written down with their reasons;
+- the groups under the floor were read, and every program they flag got its follow-up or is reported as open;
+- class labels are drafts unless the user approved them.
+
+Full route:
+
+- the dry run passed, and every warning was read to the user and answered;
+- the Tissue sections were reviewed by the user (or set by a file, or said to be one);
+- the kit has a cut, or NO-CLEAN-CUT is reported as the outcome with no override; a descended kit was ruled on by
+  the user before the peel ran on it; on the tree route the penalty, the rule that set its cut and the excluded
+  technical factors are reported;
+- peel route: both draws are done, the draw of record is chosen and the draw-dependent share is reported;
+- Small program domains kept, rescued Large program domains kept and fragment pools are reported as three separate
+  numbers, the pools labelled proposals;
+- the calibration is reported; the figures were drawn and looked at;
+- on a cluster: every job's memory and time were read back; the first run on a new Dataset is a pilot.
 
 ## Report back
 
-Use the plain names in anything a person reads (tissue region, tissue class, large and small program
-domains, program supported, structure fragments, dispersed cells). The table and the naming rules
-are in the runbook, "Names: how to call each layer in reports and figures". Say whether each program
-name you quote is provisional (named from its gene list) or supported (localized; own pair 'program
-supported' under rule v1). Report pair labels with the v1 words; echo = 'boundary-pattern candidate'.
+Quick route: the model and values, the printed numbers, the classes (with draft labels) and domains, the
+candidates under the floor and their follow-ups, the files written, and one sentence that the classes are not
+Tissue regions.
 
-State: sections (count, source); kit cut, floor, domains and classes; per draw the stable share; the
-draw of record and the draw-dependent share; coarse domains; fine units admitted and kept by the home
-check; coarse families kept; fragment pools reported and admitted, labelled as proposals, with their
-kind (structure fragments / dispersed cells) and how many are borderline; the background-flagged programs
-(`home/background_flags.tsv`, report only); the suggested composition of each tissue region
-(`home/region_composition.tsv`) for the naming step; the figures (`figures/overview.png`, `figures/zooms.png`); the Amendment 23 switches; and the cartoagent-lite commit (`STAGE.json` `cartoagent_lite`). For a dataset with outputs
-of record, also give the result of its identity gate (`scripts/equiv_*.py`, runbook "Identity gates"). Without that
-gate the run is a port run, not a reproduction.
+Full route: the Tissue sections (count, source); the kit's cut, floor and number of domains and classes (or
+NO-CLEAN-CUT); per draw the stable share, the draw of record and the draw-dependent share (tree route: the penalty,
+the classes, the cut rule); the number of Large program domains; Small program domains admitted and kept; rescued
+domains kept; fragment pools reported and admitted, labelled proposals, with their kind and how many are
+borderline; the background-flagged programs; the calibration; the suggested composition of each Tissue region for
+naming; the figure paths; and the values used, with where each came from.
+
+## Ask the user when
+
+- choosing the route, the fine model, the domain model's K, or a value;
+- the Tissue sections, a descended kit, the tree's penalty or a stale stage stop the run;
+- naming a Tissue class, region or program, or approving any name;
+- before a long cluster run, or anything uploaded to CartoScope.

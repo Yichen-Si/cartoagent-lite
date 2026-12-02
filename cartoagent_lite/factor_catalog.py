@@ -423,12 +423,18 @@ def _now():
 
 
 # ---------------------------------------------------------------------------------------------------- 6 stop ------------
+def _id_order(i):
+    """Sort key of an id: whole numbers by value, then any other id as text (an installed cartoagent store has such ids)."""
+    s = str(i)
+    return (0, int(s), "") if re.fullmatch(r"-?\d+", s) else (1, 0, s)
+
+
 def label_changes(a, b):
     """{kind: [ids]} whose label differs between two snapshots' labels (added, removed or retyped)."""
     out = {}
     for kind in sorted(set(a) | set(b)):
         x, y = a.get(kind, {}), b.get(kind, {})
-        ids = sorted((i for i in set(x) | set(y) if x.get(i) != y.get(i)), key=int)
+        ids = sorted((i for i in set(x) | set(y) if x.get(i) != y.get(i)), key=_id_order)
         if ids:
             out[kind] = ids
     return out

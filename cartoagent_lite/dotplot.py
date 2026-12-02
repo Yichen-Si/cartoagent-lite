@@ -1137,6 +1137,7 @@ class Published:
     names_key: str | None = None
     colours: dict = field(default_factory=dict)
     cells: bool = False
+    squares: bool = False
 
     @property
     def labels(self):
@@ -1264,7 +1265,8 @@ def published_tables(catalog, model, table=None):
     nkey = next((k for k in NAME_KEYS if entry.get(k)), None)
     names = _alias_names(catalog.table(entry[nkey])) if nkey else {}
     return Published(model=str(model), counts=counts, counts_key=key, counts_from=link, fold=fold_changes(de), de=de,
-                     de_from=de_from, names=names, names_key=nkey, colours=colours, cells="cells_id" in entry)
+                     de_from=de_from, names=names, names_key=nkey, colours=colours, cells="cells_id" in entry,
+                     squares="square_id" in entry)
 
 
 def local_tables(counts, markers=None, names=None, colors=None, model=""):
@@ -1336,6 +1338,8 @@ def _counts_words(pub):
     if pub.counts_key == "model":
         return "the model's gene-by-label count table"
     if pub.counts_key == "post":
+        if pub.squares:
+            return "the published per-cluster counts of the square bins"
         return ("the published per-cluster cell counts" if pub.cells else
                 "the published pixel count table, in which overlapping pixels count a molecule more than once")
     return "the count table given"

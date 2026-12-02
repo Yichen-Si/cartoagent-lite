@@ -6,6 +6,10 @@
 #   `pmpoint export-polygon`; same bytes, so the same partition. load_hex_table reads NA (a posterior the
 #   hexagon file leaves out) as 0. The hexagon file is the one the Catalog names (hex, else hex_coarse; never
 #   hex_fine), no longer the guessed name `{model}.pmtiles`.
+#   2026-12-02: shared with seqscope/cartoagent (cartoagent/domains.py calls these functions). components() and the
+#   `stable` argument of connected_domains (components of one size keep the order of their first hexagon),
+#   the empty-table guard of partition_metrics and the vectorised triangle test of alpha_shape_polys (the same
+#   rings, checked on 672 point sets) come from there. The default order of connected_domains is unchanged.
 """Domain partition: FICTURE hexagon argmax map -> smoothed contiguous domains
 -> two-level (class/domain) GeoJSON for CartoScope upload.
 
@@ -213,10 +217,10 @@ def smooth_majority(lab, nbr, iters, nlab=None, block=200_000):
     which at f192 x 710k hexes would be ~1.1 GB per iteration unblocked.
     """
     require_deps()
-    cur = lab.copy()
+    cur = np.asarray(lab).copy()
     N = len(cur)
     nlab = nlab or int(cur.max()) + 1
-    for _ in range(iters):
+    for _ in range(int(iters)):
         nxt = np.empty_like(cur)
         for s in range(0, N, block):
             e = min(s + block, N)
@@ -245,17 +249,43 @@ def domain_settings(profile, given=None, keys=DOMAIN_KEYS):
     return {k: (given[k] if given.get(k) is not None else prof.get("domains", k)) for k in keys}
 
 
-def connected_domains(lab, xy, tree, min_size=None, link_factor=None, pitch=None, *, profile=None):
+def components(lab, xy, tree, link_factor, pitch=None):
+    """Connected components of same-label hexagons linked within link_factor x pitch -> (comp (N,) 0..C-1 numbered
+    by descending size, sizes (C,)). Components of one size keep the order of their first hexagon, so the numbers
+    do not depend on how the sort breaks ties."""
+    require_deps()
+    pitch = pitch or median_pitch(xy, tree)
+    pairs = tree.query_pairs(r=pitch * float(link_factor), output_type="ndarray")
+    if len(pairs):
+        same = pairs[lab[pairs[:, 0]] == lab[pairs[:, 1]]]
+    else:
+        same = np.zeros((0, 2), np.int64)
+    G = csr_matrix((np.ones(len(same)), (same[:, 0], same[:, 1])), shape=(len(lab),) * 2)
+    _, comp = connected_components(G, directed=False)
+    sizes = np.bincount(comp)
+    order = np.argsort(-sizes, kind="stable")
+    rank = np.empty(len(sizes), np.int32)
+    rank[order] = np.arange(len(sizes), dtype=np.int32)
+    return rank[comp], sizes[order]
+
+
+def connected_domains(lab, xy, tree, min_size=None, link_factor=None, pitch=None, *, profile=None, stable=False):
     """Connected components of same-label hexagons -> (dom (N,), n_kept).
 
     dom is a compact 0..n_kept-1 relabeling ordered by descending size;
     hexagons in components < min_size get -1 (dropped as fragments).
     min_size / link_factor None -> the declared dataset profile's domains.min_hex / domains.link_factor
     (no profile: profiles.ProfileRequired).
+    stable=True: domains of one size keep the order of their first hexagon (components()); the default leaves
+    that order to the sort, as the runs of record were made.
     """
     require_deps()
     s = domain_settings(profile, dict(min_hex=min_size, link_factor=link_factor), keys=("min_hex", "link_factor"))
     min_size, link_factor = s["min_hex"], s["link_factor"]
+    if stable:
+        comp, sizes = components(lab, xy, tree, link_factor, pitch)
+        n_kept = int((sizes >= int(min_size)).sum())   # sizes descend, so the kept ones are the first n_kept
+        return np.where(comp < n_kept, comp, -1).astype(np.int32), n_kept
     pitch = pitch or median_pitch(xy, tree)
     pairs = tree.query_pairs(r=pitch * link_factor, output_type="ndarray")
     same = pairs[lab[pairs[:, 0]] == lab[pairs[:, 1]]]
@@ -273,13 +303,14 @@ def partition_metrics(lab, dom, nbr):
     """The advisor numbers printed per candidate run (not an auto-picker)."""
     require_deps()
     n = len(lab)
-    cov = float((dom >= 0).mean())
-    sizes = np.bincount(dom[dom >= 0]) if (dom >= 0).any() else np.array([0])
-    diff = (lab[:, None] != lab[nbr]).mean()
+    kept = dom >= 0
+    cov = float(kept.mean()) if n else 0.0
+    sizes = np.bincount(dom[kept]) if kept.any() else np.array([0])
+    diff = (lab[:, None] != lab[nbr]).mean() if n else 0.0
     return {
-        "n_hex": n,
+        "n_hex": int(n),
         "n_labels_used": int(len(np.unique(lab))),
-        "n_domains": int(dom.max()) + 1 if (dom >= 0).any() else 0,
+        "n_domains": int(dom.max()) + 1 if kept.any() else 0,
         "coverage": round(cov, 4),
         "fragment_frac": round(1 - cov, 4),
         "boundary_density": round(float(diff), 4),
@@ -298,6 +329,7 @@ def alpha_shape_polys(pts, alpha):
     ring — the source behaved the same for all 265 reviewed pup domains.
     """
     require_deps()
+    pts = np.asarray(pts, np.float64)
     if len(pts) < 4:
         return []
     try:
@@ -306,26 +338,23 @@ def alpha_shape_polys(pts, alpha):
         if type(e).__name__ != "QhullError":
             raise
         return []
-    keep = []
-    for s in tri.simplices:
-        a, b, c = pts[s[0]], pts[s[1]], pts[s[2]]
-        la, lb, lc = np.linalg.norm(b - c), np.linalg.norm(a - c), np.linalg.norm(a - b)
-        sp = (la + lb + lc) / 2
-        ar = max(sp * (sp - la) * (sp - lb) * (sp - lc), 1e-12) ** 0.5
-        if la * lb * lc / (4 * ar) < alpha:
-            keep.append(s)
-    if not keep:
+    s = tri.simplices                        # the circumradius test and the edge count for all triangles at once
+    a, b, c = pts[s[:, 0]], pts[s[:, 1]], pts[s[:, 2]]
+    la, lb, lc = np.linalg.norm(b - c, axis=1), np.linalg.norm(a - c, axis=1), np.linalg.norm(a - b, axis=1)
+    sp = (la + lb + lc) / 2
+    ar = np.maximum(sp * (sp - la) * (sp - lb) * (sp - lc), 1e-12) ** 0.5
+    keep = s[la * lb * lc / (4 * ar) < alpha]
+    if not len(keep):
         return []
-    edges = {}
-    for s in keep:
-        for i, j in ((s[0], s[1]), (s[1], s[2]), (s[2], s[0])):
-            e = (min(i, j), max(i, j))
-            edges[e] = edges.get(e, 0) + 1
-    bnd = [e for e, n in edges.items() if n == 1]
-    if not bnd:
+    e = np.stack([keep[:, [0, 1]], keep[:, [1, 2]], keep[:, [2, 0]]], axis=1).reshape(-1, 2)
+    e = np.sort(e, axis=1)
+    uniq, first, counts = np.unique(e, axis=0, return_index=True, return_counts=True)
+    bnd = uniq[counts == 1]
+    if not len(bnd):
         return []
+    bnd = bnd[np.argsort(first[counts == 1], kind="stable")]   # first-seen order, as a loop over the triangles gives
     adj = {}
-    for i, j in bnd:
+    for i, j in bnd.tolist():
         adj.setdefault(i, []).append(j)
         adj.setdefault(j, []).append(i)
     rings, seen = [], set()
@@ -502,6 +531,7 @@ def class_tokens(dom, cls_of, n_domains):
     `--labels` the two coincide.
     """
     require_deps()
+    dom = np.asarray(dom)
     dom_sizes = np.bincount(dom[dom >= 0], minlength=n_domains)
     cls_sizes = {}
     for d in range(n_domains):
