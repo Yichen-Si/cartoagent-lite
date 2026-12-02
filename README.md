@@ -530,3 +530,33 @@ packages have is kept once, here; cartoagent copies it and adds its own commands
 ## Licence and author
 
 MIT (`LICENSE`), the same licence as cartoagent. Primary author: ChangHee Lee.
+
+## Punkst input and export recipes
+
+Use the published Catalog summary tables when they answer a whole-sample
+question. For a one-off bounded molecule ROI, the composition, region counts,
+and region DE commands use the highest-zoom PMTiles when the selected Punkst
+supports the required operation. Bounded composition can summarize several
+stored molecule models in one scan.
+
+If you expect several supported analyses on the same ROI and models, prepare
+a weighted cache before running them. Start with three expected scans when
+you have no measured break-even. The same command explicitly saves an ROI at
+a user's request.
+
+```bash
+python -m cartoagent_lite.cache_roi --dataset <CATALOG> --roi <ROI.geojson> \
+  --models <MODEL> --work <WORK>
+```
+
+Repeat `--roi` to save the union of two regions for conditional DE. Use the same
+`--work`, ROI geometry, and model selection for later analyses. Keep the
+reported `.bin` and `.index` files together. Reuse checks the source archive
+version, geometry, models and factor counts in order, zoom, field settings, and
+Punkst build. Use `--refresh` to export a fresh pair. The managed build is
+v0.1.5. Select a local build with `tiles2rois --roi-max-rank` and
+`--factor-model` using `--punkst` for weighted composition.
+
+Use the indexed TSV fallback for workflows that need molecule rows and
+`punkst export-pmtiles --generic` for embedding points or polygon geometry.
+An embedding ROI must use the embedding archive's coordinate frame.

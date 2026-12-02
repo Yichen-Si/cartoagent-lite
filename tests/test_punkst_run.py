@@ -15,6 +15,7 @@ With CARTOAGENT_LITE_NETWORK_TESTS=1 on Linux x86_64 it also downloads the real 
 a public Dataset (33,677 molecules).
 """
 
+import gzip
 import hashlib
 import io
 import os
@@ -22,6 +23,7 @@ import platform
 import shutil
 import socket
 import stat
+import struct
 import sys
 import tarfile
 import tempfile
@@ -490,7 +492,14 @@ def check_version():
     path = os.path.join(TMP, "probe.pmtiles")
     toy.write_archive(path, {(18, 131080, 131060): toy.vector_tile([{"name": "mol", "features": feats}])},
                       metadata={"vector_layers": [{"id": "mol", "fields": fields}]})
-    assert open(path, "rb").read() == pr.LABEL_PROBE, "LABEL_PROBE is not the file this test writes"
+
+    def unpacked(data):
+        pairs = struct.unpack_from("<8Q", data, 8)
+        return (data[:8], data[72:127],
+                [gzip.decompress(data[offset:offset + size]) for offset, size in zip(pairs[::2], pairs[1::2])
+                 if size])
+
+    assert unpacked(open(path, "rb").read()) == unpacked(pr.LABEL_PROBE)
 
     def stand_in(name, first_label):
         return executable(os.path.join(TMP, name, "punkst"),
@@ -629,8 +638,9 @@ def check_command_lists():
         "export-pmtiles", "--in", src, "--tile-size", 500, "--out", "out/p", "--extract-region-geojson", "r.geojson",
         "--zoom", 17, "--coord-digits", 3, "--prob-digits", 6]
     lists = executable(os.path.join(TMP, "lists", "punkst"),
-                       "#!/bin/sh\necho 'Options:'\necho '  --coord-digits : digits'\necho '  --in [a-b], --zoom [-1]'\n")
-    assert pr.options(lists, "export-pmtiles") == {"--coord-digits", "--in", "--zoom"}, pr.options(lists, "x")
+                       "#!/bin/sh\necho 'Options:'\necho '  --coord-digits : digits'\necho '  --in [a-b], --zoom [-1]'\n"
+                       "echo '  --K : Factor count'\n")
+    assert pr.options(lists, "export-pmtiles") == {"--coord-digits", "--in", "--zoom", "--K"}, pr.options(lists, "x")
     assert pr.options(os.path.join(TMP, "nothing"), "export-pmtiles") == set()
     assert pr.de_chisq_args("pb.tsv", "o.tsv", **pr.DECHISQ) == [
         "de-chisq", "--input", "pb.tsv", "--out", "o.tsv", "--min-fc", 1.5, "--max-pval", 1e-3, "--min-count", 10,

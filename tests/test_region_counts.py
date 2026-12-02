@@ -126,7 +126,27 @@ def check_pooled_equals_sum():
         raise AssertionError("a repeated title must stop")
 
 
-CHECKS = [check_read_export, check_counts, check_label_check, check_pooled_equals_sum]
+def check_holes_and_count_alias():
+    outer = [[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]]
+    hole = [[1, 1], [1, 2], [2, 2], [2, 1], [1, 1]]
+    geometry = {"type": "Polygon", "coordinates": [outer, hole]}
+    feature = {"type": "Feature", "properties": {"title": "donut"}, "geometry": geometry}
+    source = os.path.join(TMP, "donut.geojson")
+    with open(source, "w") as stream:
+        json.dump(feature, stream)
+    stripped = rc._region_file(rc.read_roi_features(source), os.path.join(TMP, "punkst-donut.geojson"))
+    with open(stripped) as stream:
+        saved = json.load(stream)["features"][0]["geometry"]
+    assert saved["coordinates"] == [[outer, hole]]
+
+    table = os.path.join(TMP, "ct.tsv")
+    with open(table, "w") as stream:
+        stream.write("#x\ty\tgene\tct\tm_K1\n0\t0\tA\t5\t0\n")
+    data = rc.read_export(table, ["gene", "count", "m_K1"])
+    assert rc.counts(data, "m_K1")["0"].tolist() == [5.0]
+
+
+CHECKS = [check_read_export, check_counts, check_label_check, check_pooled_equals_sum, check_holes_and_count_alias]
 
 
 def main():

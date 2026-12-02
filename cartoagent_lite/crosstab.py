@@ -106,10 +106,11 @@ def joint_matrix(df, a, b, na, nb, hard=False):
     """(na x nb) joint mass of the layers with column prefixes a and b: the sum over molecules of count * P_a(k) *
     P_b(l) over the label slots of both (hard: count for K1_a x K1_b). Only molecules labelled in both count."""
     J = np.zeros(na * nb)
+    paired = (df[f"{a}_K1"].to_numpy() >= 0) & (df[f"{b}_K1"].to_numpy() >= 0)
     sb = C.slots(df, b, hard)
     for ka, wa in C.slots(df, a, hard):
         for kb, wb in sb:
-            ok = (ka >= 0) & (kb >= 0)
+            ok = paired & (ka >= 0) & (kb >= 0)
             if not ok.any():
                 continue
             # w_a * w_b / count = count * P_a * P_b (hard: count)

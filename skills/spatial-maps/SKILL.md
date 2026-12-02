@@ -160,3 +160,14 @@ Give the caption file's text with the figure when you show it; do not write the 
 
 To find or define the region first, use the skill `define-regions`; for the marker genes of the factors on the
 map, the skill `marker-dotplot`; to explore the region in CartoScope, the skill `cartoscope-bookmark`.
+
+## Choose the input for a punkst analysis
+
+Use the map and marker-dotplot modules. They choose a PMTiles analysis route when the selected punkst supports it and the requested output can be generated from it.
+Use published catalog summary tables when they answer the whole-sample question.
+For a one-off ROI calculation, prefer a punkst command that accepts the vector PMTiles
+and the ROI. Use the archive's highest zoom and the catalog's model prefix and full factor
+count for molecular analyses. Set the worker count on operations that support it.
+
+For repeated molecule analyses and for embedding or polygon exports, follow
+the [Punkst input and export recipes](reference/lite.md).

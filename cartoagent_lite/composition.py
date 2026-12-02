@@ -543,6 +543,59 @@ def molecule_table(binary, catalog, models, regions, work, allow=False, note=_qu
     return out
 
 
+def aggregate_composition(binary, catalog, models, layers, regions, work, hard=False, allow=False, note=_quiet,
+                          threads=4):
+    """Build composition from one Punkst scan over the named ROIs."""
+    from tempfile import TemporaryDirectory
+    from cartoagent_lite import punkst_run as pr, region_counts as rc, regions as R, roi_cache, roi_summaries
+
+    required = {"--pmtiles-factor-prefix", "--roi-top-rank", "--roi-max-rank"}
+    if not required <= pr.options(binary, "tiles2rois") or not all(ly.n_labels for ly in layers):
+        return None
+    decodes = [(decode_id(catalog, model), int(ly.n_labels)) for model, ly in zip(models, layers)]
+    overrides = [roi_cache.catalog_fields(catalog.factor(m)) for m in models]
+    if len({d for d, _ in decodes}) != len(decodes) or any(fields != overrides[0] for fields in overrides[1:]):
+        return None
+    source = R.molecules_source(catalog)
+    work = Path(work)
+    work.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="composition-rois.", dir=work) as tmp:
+        geo = rc._region_file([item for _, members in regions for item in members], Path(tmp) / "cache-roi.geojson")
+        hit = roi_cache.cached_roi(binary, source, geo, decodes, work, fields=overrides[0])
+        shapes = [(name, {"type": "MultiPolygon", "coordinates": [
+            poly for _, feature in members
+            for poly in (feature["geometry"]["coordinates"] if feature["geometry"]["type"] == "MultiPolygon"
+                         else [feature["geometry"]["coordinates"]])
+        ]}) for name, members in regions]
+        summary, genes, _ = roi_summaries.run_summary(
+            source, shapes, decodes, tmp, lambda cmd: pr.run(binary, cmd), threads,
+            cached=hit, fields=overrides[0])
+    rows, labelled, empty = [], {}, []
+    for name, _ in regions:
+        labelled[name] = {}
+        for ly, (decode, k) in zip(layers, decodes):
+            mass, records, total, assigned, _ = roi_summaries.model_summary(summary, name, decode, k, hard)
+            if not total:
+                break
+            checked = rc.check_export_labels({decode: (assigned, total)}, hit or source, allow=allow, note=note)
+            labelled[name][ly.id] = checked.get(decode)
+            names, colors = names_colors(ly, k)
+            lab = mass.sum()
+            rows.append(pd.DataFrame({
+                "roi": name, "layer": ly.id, "K": np.arange(k), "name": names, "color": colors,
+                "mass": mass, "n_molecules": records, "fraction": mass / lab if lab else np.nan,
+                "coverage": lab / total, "total_count": float(total), "labeled_mass": lab}))
+        else:
+            continue
+        empty.append(name)
+    if not rows:
+        raise CompositionError("punkst found no molecule inside the regions given; check their coordinates (µm).")
+    meta = pd.DataFrame()
+    meta.attrs.update(labelled=labelled, empty=empty, roi_genes={name: len(g) for name, g in genes.items()},
+                      roi_summary_source=str(hit or source), roi_summary_cached=bool(hit))
+    return pd.concat(rows, ignore_index=True), meta
+
+
 # ---------------------------------------------------------------- the figure
 
 def _text_color(hexcolor):
@@ -706,7 +759,10 @@ def settings_text(dataset, layers, regions, hard, top, min_fraction, kind, table
     for name, feats in regions:
         ex = table.attrs.get("exports", {}).get(name)
         lab = table.attrs.get("labelled", {}).get(name, {})
-        lines.append(f"region {name}: {len(feats)} outline(s); molecule table {ex}; labelled share "
+        src = (table.attrs.get("roi_summary_source") or ex)
+        kind_read = ("weighted ROI" if table.attrs.get("roi_summary_cached") else "PMTiles ROI summary"
+                     if table.attrs.get("roi_summary_source") else "molecule table")
+        lines.append(f"region {name}: {len(feats)} outline(s); {kind_read} {src}; labelled share "
                      + (", ".join(f"{m} {v:.4f}" for m, v in lab.items() if v is not None) or "none read"))
         lines += cell_lines(table, name)
     lines += [f"bars: {kind}",
@@ -728,7 +784,8 @@ def write_results(comp, table, out_dir, name, layers, regions, dataset, hard=Fal
     out.mkdir(parents=True, exist_ok=True)
     stem = out / f"{name}.composition"
     paths = [str(write_tsv(comp, f"{stem}.tsv")),
-             str(write_tsv(summary(comp, table, top=summary_top), f"{stem}.summary.tsv"))]
+             str(write_tsv(summary(comp, table, top=summary_top, roi_genes=table.attrs.get("roi_genes")),
+                           f"{stem}.summary.tsv"))]
     if draw:
         figs, info = draw_bars(comp, stem, kind=kind, top=top, min_fraction=min_fraction, label_mode=label_mode,
                                font_size=font_size, dpi=dpi)
@@ -786,6 +843,7 @@ def _parser():
     p.add_argument("--out-dir", default="results/composition", metavar="DIR",
                    help="the results folder (default results/composition)")
     p.add_argument("--work", default="work", metavar="DIR", help="the working folder (default work)")
+    p.add_argument("--threads", type=int, default=4, help="Punkst workers for ROI summaries")
     p.add_argument("--name", help="first part of the file names (default: the models, joined by _)")
     p.add_argument("--punkst", metavar="PATH", help="the punkst program (default: $CARTOAGENT_PUNKST, an earlier "
                                                     "download, PATH, else the release build is downloaded)")
@@ -831,8 +889,15 @@ def _run(args):
         if R.names_colours(catalog, cm or m)[1] == "alias_ai":
             alias_ai.append(m)
     binary = pr.require(pr.ensure(args.work, args.punkst, note=lambda m: print(m, flush=True)), ["export-pmtiles"])
-    table = molecule_table(binary, catalog, models, regions, args.work, allow=args.allow_partial_labels,
-                           note=_note, say=lambda m: print(m, flush=True))
+    aggregated = (aggregate_composition(binary, catalog, models, layers, regions, args.work,
+                                        hard=args.hard, allow=args.allow_partial_labels, note=_note,
+                                        threads=max(1, args.threads))
+                  if groups is None and not any(cell_model(catalog, m) for m in models) else None)
+    if aggregated is not None:
+        comp, table = aggregated
+    else:
+        table = molecule_table(binary, catalog, models, regions, args.work, allow=args.allow_partial_labels,
+                               note=_note, say=lambda m: print(m, flush=True))
     for r in table.attrs["empty"]:
         _note("region %s holds no molecule of this Dataset: no rows for it", r)
     names_note = (f"The factor names of {' and '.join(alias_ai)} come from the Dataset's alias_ai table: written "
@@ -843,7 +908,8 @@ def _run(args):
         extra = G.settings_lines(groups, maps)
         names_note = (f"The labels are merged into the groups of {Path(args.groups).name}; the settings file lists "
                       "the labels of each group." + (" " + names_note if names_note else ""))
-    comp = composition(table, layers, hard=args.hard, note=_note)
+    if aggregated is None:
+        comp = composition(table, layers, hard=args.hard, note=_note)
     if groups is not None:
         comp = G.annotate_composition(comp, groups, maps)
     name = args.name or "_".join(_safe(m) for m in models) + ("_groups" if groups is not None else "")

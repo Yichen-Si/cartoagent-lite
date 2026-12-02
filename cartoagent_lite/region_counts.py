@@ -23,7 +23,7 @@ import pandas as pd
 from cartoagent_lite.regions import RegionsError, _quiet
 from cartoagent_lite.tables import read_header, read_tsv
 
-RENAME = {"X": "x", "Y": "y", "feature": "gene", "Feature": "gene"}   # tool header -> table column
+RENAME = {"X": "x", "Y": "y", "feature": "gene", "Feature": "gene", "ct": "count"}   # tool header -> table column
 GENES_ALL_WARN = 0.95       # labelled share below this: a note
 GENES_ALL_FAIL = 0.50       # labelled share below this: a stop (unless allowed)
 LABEL_MIN_UNLABELLED = 10   # an export with fewer unlabelled molecules than this is never flagged
@@ -194,13 +194,9 @@ def _safe(s):
 
 
 def _region_file(features, path):
-    """A FeatureCollection of the features (exterior rings only, nudged so punkst accepts them) at path."""
-    from cartoagent_lite import regions as R
-    feats = []
-    for title, f in features:
-        rings = R.tool_rings(f["geometry"], title)
-        feats.append({"type": "Feature", "properties": {"title": title},
-                      "geometry": {"type": "MultiPolygon", "coordinates": R._coords(rings)}})
+    """Write the same polygon rings for Punkst aggregations and molecule exports."""
+    feats = [{"type": "Feature", "properties": {"title": title}, "geometry": f["geometry"]}
+             for title, f in features]
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text(json.dumps({"type": "FeatureCollection", "features": feats}) + "\n")
     return str(path)
@@ -223,6 +219,38 @@ def plan_regions(roi_files, pool=True):
     return [(t, [(t, f)]) for t, f in feats]
 
 
+def _aggregate_tables(binary, src, decode, plan, base, pool, k, note, log, *, work=None, fields=None):
+    """Build the existing gene-by-hard-label tables from one ROI aggregation."""
+    import tempfile
+    from cartoagent_lite import punkst_run as pr, roi_cache, roi_summaries
+    base.mkdir(parents=True, exist_ok=True)
+    base = Path(tempfile.mkdtemp(prefix="roi-aggregate.", dir=base))
+    models = [(decode, k)]
+    features = [item for _, group in plan for item in group]
+    hit = None
+    if work is not None:
+        geo = _region_file(features, base / "cache-roi.geojson")
+        hit = roi_cache.cached_roi(binary, src, geo, models, work, fields=fields)
+    factors, region_genes, prefix = roi_summaries.run_summary(
+        src, [(title, f["geometry"]) for title, f in features], models, base,
+        lambda cmd: pr.run(binary, cmd, log=log), 4, cached=hit,
+        pool=plan[0][0] if pool else None, fields=fields)
+    gene_factors = roi_summaries.gene_factors(prefix)
+    tables = {}
+    for name, _ in plan:
+        _, _, total, labelled, _ = roi_summaries.model_summary(factors, name, decode, k)
+        if total == 0:
+            raise RegionsError(f"punkst found no molecule inside region {name}.")
+        # Coverage remains a diagnostic. These counts came from the point decoder, rather than a TSV export.
+        _, low, bad = label_check({decode: (labelled, total)})
+        if bad:
+            raise RegionsError(f"Most molecules in region {name} have no label for {decode} ({labelled / total:.1%}).")
+        if low:
+            note("%s: %s covers %.1f%% of molecules", name, decode, 100 * labelled / total)
+        tables[name] = roi_summaries.gene_summary(gene_factors, name, decode, region_genes[name], k, hard=True)
+    return tables, plan, dict.fromkeys(tables, str(prefix.with_suffix(".gene_factor_counts.tsv")))
+
+
 def region_tables(binary, catalog, model, roi_files, work, pool=True, n_labels=None, note=_quiet, log=None):
     """{region name: gene-by-label table} of the molecules inside the ROIs: pooled ({'pooled': table}, the union of
     every ROI of every file, each molecule once) or one table per ROI (keys: the ROI titles). One `punkst
@@ -240,6 +268,11 @@ def region_tables(binary, catalog, model, roi_files, work, pool=True, n_labels=N
     src = catalog.link(sge_all)
     base = Path(work) / "regions" / _safe(catalog.address.catalog_id)
     plan = plan_regions(roi_files, pool)
+    k = entry.get("n_factors") or n_labels
+    if k and {"--roi-pool-id", "--pmtiles-factor-prefix", "--roi-top-rank", "--roi-max-rank"} <= pr.options(binary, "tiles2rois"):
+        from cartoagent_lite.roi_cache import catalog_fields
+        return _aggregate_tables(binary, src, decode, plan, base, pool, int(k), note, log, work=work,
+                                 fields=catalog_fields(entry))
     tables, exports = {}, {}
     for name, feats in plan:
         geo = _region_file(feats, base / f"{_safe(name)}.geojson")

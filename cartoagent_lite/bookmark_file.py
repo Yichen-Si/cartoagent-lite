@@ -476,10 +476,13 @@ def load_catalog(address, fetcher=None, sample_of_multi=False):
         raise BookmarkFileError(f"The catalog.yaml of {addr.address} is not text.") from None
     if not isinstance(data, dict) or not isinstance(data.get("assets"), dict):
         raise BookmarkFileError(f"The catalog.yaml of {addr.address} lists no assets, so it is not a Catalog.")
+    sge = data["assets"].get("sge")
+    has_sample_points = isinstance(sge, dict) and isinstance(sge.get("all"), str) and bool(sge["all"])
+    # A single sample can carry annotations from a model trained across samples.
     multi = (data.get("analysis_type") == "multi-sample"
              or (_is_num(data.get("n_samples")) and data["n_samples"] > 1)
              or (isinstance(data.get("samples"), (list, dict)) and len(data["samples"]) > 1)
-             or (not sample_of_multi
+             or (not sample_of_multi and not has_sample_points
                  and any(isinstance(f, dict) and f.get("analysis_type") == "multi-sample"
                          for f in data["assets"].get("factors") or [])))
     if multi:

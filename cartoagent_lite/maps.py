@@ -364,7 +364,8 @@ def legend_rows(image, layer, ks, names, hexes):
 
 
 def draw_factors_args(frame, out_png, prefix=None, result_set=None, binary=False, in_data=None, in_color=None,
-                      channels=None, top_only=False, island_smooth=0, fill_empty_islands=False, min_prob=None):
+                      channels=None, top_only=False, island_smooth=0, fill_empty_islands=False, min_prob=None,
+                      pmtiles=None):
     """The arguments of `punkst draw-pixel-factors` (no program name) for one frame.
 
     Input, one of: `prefix` + `result_set` (an export-pmtiles prefix and the index of the model's columns in it),
@@ -373,7 +374,10 @@ def draw_factors_args(frame, out_png, prefix=None, result_set=None, binary=False
     table for every label). top_only: each molecule in the colour of its most probable label. island_smooth N
     (with fill_empty_islands) and min_prob are punkst's own options."""
     args = ["draw-pixel-factors"]
-    if in_data is not None:
+    if pmtiles is not None:
+        source, model, k = pmtiles
+        args += ["--pmtiles", source, "--pmtiles-factor-prefix", model, "--K", k, "--pmtiles-unit-count"]
+    elif in_data is not None:
         args += ["--in-data", in_data, "--suppress-kp-warnings"]
     elif binary:
         args += ["--in", prefix, "--binary", "--filter"]
@@ -394,13 +398,18 @@ def draw_factors_args(frame, out_png, prefix=None, result_set=None, binary=False
 
 
 def draw_genes_args(frame, out_png, tsv, index, columns, genes, hexes, threads=THREADS, density_background=False,
-                    background_max=None, density_quantile=None):
+                    background_max=None, density_quantile=None, pmtiles=None):
     """The arguments of `punkst draw-pixel-features` (no program name) for one frame: the molecules of `genes` in
     their colours `hexes`, from a molecule table `tsv` with its `index`. columns: the 0-based positions of
     (x, y, gene, count) in the table. density_background: every molecule in grey under them."""
-    ix, iy, ig, ic = columns
-    args = ["draw-pixel-features", "--in-tsv", tsv, "--in-index", index, "--icol-x", ix, "--icol-y", iy,
-            "--icol-feature", ig, "--icol-val", ic, "--feature-list"] + list(genes) + \
+    args = ["draw-pixel-features"]
+    if pmtiles is not None:
+        args += ["--pmtiles", pmtiles]
+    else:
+        ix, iy, ig, ic = columns
+        args += ["--in-tsv", tsv, "--in-index", index, "--icol-x", ix, "--icol-y", iy,
+                 "--icol-feature", ig, "--icol-val", ic]
+    args += ["--feature-list"] + list(genes) + \
            ["--color-list"] + [h.lstrip("#") for h in hexes]
     if density_background:
         args.append("--density-background")
@@ -751,15 +760,19 @@ def _run(args):
             chosen = list(dict.fromkeys(want))          # the order given, which is the order of --colors
             chosen_hex = _color_list(args.colors, len(chosen), [colours.get(k, R.MISSING_HEX) for k in chosen])
             others = rgb_to_hex(hex_to_rgb(args.others)) if args.others else None
-    R.molecules_source(catalog)
+    archive = R.molecules_source(catalog)
     density = sample_density(catalog)
     base = density_scale(density)
     if args.scale is None and density:
         print(f"scale: {base:g} µm per pixel (from the Sample's {density:.3f} molecules per µm²; --scale sets "
               "another)")
     frames = plan_frames(regions, box, pad, args.scale, base)
-    binary = pr.require(pr.ensure(args.work, args.punkst, note=lambda m: print(m, flush=True)),
-                        GENE_SUBCOMMANDS if genes is not None else FACTOR_SUBCOMMANDS)
+    binary = pr.ensure(args.work, args.punkst, note=lambda m: print(m, flush=True))
+    command = "draw-pixel-features" if genes is not None else "draw-pixel-factors"
+    # Full factor legends still use the ranking from the molecule table.
+    use_pmtiles = (genes is not None or chosen is not None) and "--pmtiles" in pr.options(binary, command)
+    pr.require(binary, (command,) if use_pmtiles else
+               (GENE_SUBCOMMANDS if genes is not None else FACTOR_SUBCOMMANDS))
     print(f"punkst: {binary}")
     out_dir, work = Path(args.out_dir), Path(args.work)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -772,20 +785,24 @@ def _run(args):
         png = out_dir / f"{stem}.png"
         print(f"frame{' ' + tag if tag else ''}: x {frame.xmin:g}..{frame.xmax:g}, y {frame.ymin:g}..{frame.ymax:g} "
               f"µm, {frame.width} x {frame.height} px at {frame.scale:g} µm per pixel")
-        prefix = R.read_molecules(binary, catalog, work, frame.bounds)
-        tsv = f"{prefix}.tsv"
-        with open(tsv) as fh:
-            if sum(1 for _ in zip(fh, range(2))) < 2:      # a header and no molecule: punkst cannot draw it
-                raise MapsError(f"The box x {frame.xmin:g}..{frame.xmax:g}, y {frame.ymin:g}..{frame.ymax:g} µm "
-                                "holds no molecule, so no map can be drawn; give a box or ROI inside the tissue.")
+        prefix = tsv = None
+        if not use_pmtiles:
+            prefix = R.read_molecules(binary, catalog, work, frame.bounds)
+            tsv = f"{prefix}.tsv"
+            with open(tsv) as fh:
+                if sum(1 for _ in zip(fh, range(2))) < 2:      # a header and no molecule: punkst cannot draw it
+                    raise MapsError(f"The box x {frame.xmin:g}..{frame.xmax:g}, y {frame.ymin:g}..{frame.ymax:g} µm "
+                                    "holds no molecule, so no map can be drawn; give a box or ROI inside the tissue.")
         bar = None if args.no_scalebar else (args.scalebar or nice_scalebar(frame))
-        extra = {"kind": kind, "layer": None if genes is not None else args.model}
+        extra = {"kind": kind, "layer": None if genes is not None else args.model,
+                 "input": str(archive) if use_pmtiles else str(tsv)}
         if frame.given is not None:
             extra["bbox_given"] = frame.describe()["bbox_given"]
         if genes is not None:
-            _, cols = _columns(tsv, ["x", "y", "gene", "count"])
+            cols = None if use_pmtiles else _columns(tsv, ["x", "y", "gene", "count"])[1]
             pr.run(binary, draw_genes_args(frame, png, tsv, f"{prefix}.index", cols, genes, gene_hexes,
-                                           density_background=args.density_background))
+                                           density_background=args.density_background,
+                                           pmtiles=archive if use_pmtiles else None))
             fit_image(png, frame)
             rows = legend_rows(png, "genes", list(range(len(genes))), genes, gene_hexes)
             shown = [(g, h) for g, h in zip(genes, gene_hexes)]
@@ -796,16 +813,19 @@ def _run(args):
         else:
             from cartoagent_lite import region_counts as rc
             from cartoagent_lite.tables import read_header
-            try:      # an old punkst leaves the label column empty for whole tiles: stop rather than draw a black map
-                rc.check_export_labels(rc.label_shares(rc.read_export(tsv, ["count", f"{decode_id}_K1"]),
-                                                       [decode_id]), tsv, note=_note)
-            except R.RegionsError as e:
-                raise MapsError(str(e)) from None
-            rs = R.result_set(read_header(tsv), decode_id)
+            rs = None
+            if not use_pmtiles:
+                try:
+                    shares = rc.label_shares(rc.read_export(tsv, ["count", f"{decode_id}_K1"]), [decode_id])
+                    rc.check_export_labels(shares, tsv, note=_note)
+                except R.RegionsError as e:
+                    raise MapsError(str(e)) from None
+                rs = R.result_set(read_header(tsv), decode_id)
+            model_input = (archive, decode_id, int(entry.get("n_factors") or n_labels)) if use_pmtiles else None
             extra["pixel_mode"] = "top" if args.top_only else "blend"
             if chosen is not None and not others:
                 dargs = draw_factors_args(frame, png, prefix=prefix, result_set=rs, channels=(chosen, chosen_hex),
-                                          top_only=args.top_only)
+                                          top_only=args.top_only, pmtiles=model_input)
             else:
                 table = dict(colours)
                 if chosen is not None:
@@ -813,7 +833,7 @@ def _run(args):
                     table = {k: sel.get(k, others) for k in colours}
                 cmap = R.write_punkst_color_table(table, work / "maps" / f"{safe_name(stem)}.colors.tsv", note=_note)
                 dargs = draw_factors_args(frame, png, prefix=prefix, result_set=rs, in_color=cmap,
-                                          top_only=args.top_only)
+                                          top_only=args.top_only, pmtiles=model_input)
             pr.run(binary, dargs)
             fit_image(png, frame)
             if chosen is not None:

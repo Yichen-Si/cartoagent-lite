@@ -414,6 +414,17 @@ def check_refusals():
                                     fetcher=fetcher("igan")), "CartoScope opens files up to 50 MB")
         finally:
             bf.MAX_BYTES = old
+        # A Sample Catalog can carry a model trained on several samples.
+        sample = os.path.join(d, "multi-model-single-sample")
+        shutil.copytree(os.path.join(FIX, "igan"), sample)
+        catalog = os.path.join(sample, "catalog.yaml")
+        with open(catalog, encoding="utf-8") as f:
+            data = f.read()
+        with open(catalog, "w", encoding="utf-8") as f:
+            f.write(data.replace("    decode_id: t12-f48-pixel",
+                                 "    decode_id: t12-f48-pixel\n    analysis_type: multi-sample", 1))
+        assert bf.load_catalog(IGAN, fetcher("igan", sample)).factor("t12-f48")["analysis_type"] == "multi-sample"
+
         # multi-sample Catalogs are refused
         cut = os.path.join(d, "multi")
         shutil.copytree(os.path.join(FIX, "igan"), cut)

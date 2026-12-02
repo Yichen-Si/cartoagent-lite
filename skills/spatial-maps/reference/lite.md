@@ -249,3 +249,12 @@ Images of the tissue (DAPI, H&E) and cell boundaries are drawn as layers of one 
 
 The live map with pan and zoom is for JupyterLab and stays with the installed command. One Sample per Catalog.
 For an expansion assay the scale bar is in the Catalog's units, not corrected for the expansion.
+
+## Punkst input and export recipes
+
+Use the existing analysis command for a one-off molecule ROI. When planning
+several supported scans with matching regions and models, or when the user
+asks to save the ROI, run `python -m cartoagent_lite.cache_roi` first. Start
+with three expected scans if local timings are unavailable. Use generic vector
+export for embedding points or polygon geometry. See the
+[Punkst recipes in the repository README](../../../README.md#punkst-input-and-export-recipes).

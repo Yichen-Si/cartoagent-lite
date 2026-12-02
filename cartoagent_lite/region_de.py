@@ -480,10 +480,10 @@ def set_name(feats, given, side):
 def region_file(feats, path):
     """One GeoJSON Feature with every outline of a side (exterior rings, nudged so punkst accepts them), as
     punkst's --region-neg and --region-pos read it."""
-    from cartoagent_lite import regions as R
     coords = []
-    for title, f in feats:
-        coords += R._coords(R.tool_rings(f["geometry"], title))
+    for _, f in feats:
+        geom = f["geometry"]
+        coords.extend(geom["coordinates"] if geom["type"] == "MultiPolygon" else [geom["coordinates"]])
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text(json.dumps({"type": "FeatureCollection", "features": [
         {"type": "Feature", "properties": {"title": Path(path).stem},
@@ -492,12 +492,14 @@ def region_file(feats, path):
 
 
 def run_test(binary, catalog, model, feats_a, feats_b, label_a, label_b, prefix, grid_size=TEST["grid_size"],
-             min_count=TEST["min_count"], min_gene_total=TEST["min_gene_total"], min_prob=None, threads=1, log=None):
+             min_count=TEST["min_count"], min_gene_total=TEST["min_gene_total"], min_prob=None, threads=1, log=None,
+             work=None):
     """Run `punkst conditional-de-region-pixel` for two sides; punkst's tables are <prefix>.<A>_vs_<B>.tsv,
     .da.tsv, <prefix>.nobs.tsv and .sums.tsv. Returns {source, features, n_genes, regions: {label: file}}."""
     from cartoagent_lite import composition as C
     from cartoagent_lite import punkst_run as pr
     from cartoagent_lite import regions as R
+    from cartoagent_lite import region_counts as RC, roi_cache
     dec = C.decode_id(catalog, model)
     lay = C.layer_of(catalog, model)
     if not lay.n_labels:
@@ -509,14 +511,25 @@ def run_test(binary, catalog, model, feats_a, feats_b, label_a, label_b, prefix,
     files = {label_a: region_file(feats_a, f"{prefix}.{label_a}.geojson"),
              label_b: region_file(feats_b, f"{prefix}.{label_b}.geojson")}
     src = R.molecules_source(catalog)
+    fields = roi_cache.catalog_fields(catalog.factor(model))
+    hit = None
+    if work is not None and (Path(work) / "weighted-rois").is_dir() and "--factor-model" in pr.options(
+            binary, "conditional-de-region-pixel"):
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory(prefix="de-cache-roi.", dir=work) as scratch:
+            geo = RC._region_file([*feats_a, *feats_b], Path(scratch) / "union.geojson")
+            hit = roi_cache.cached_roi(binary, src, geo, [(dec, lay.n_labels)], work, fields=fields)
+    anno = (["--anno", hit, "--binary", "--factor-model", dec, "--K", lay.n_labels, "--features", feats]
+            if hit else pr.pixel_source_args(src, dec, lay.n_labels, feats, fields=fields))
     for stale in (f"{prefix}.{label_a}_vs_{label_b}.tsv", f"{prefix}.{label_a}_vs_{label_b}.da.tsv",
                   f"{prefix}.nobs.tsv", f"{prefix}.sums.tsv"):
         Path(stale).unlink(missing_ok=True)
     pr.run(binary, pr.conditional_de_region_args(
-        pr.pixel_source_args(src, dec, lay.n_labels, feats), files[label_a], files[label_b], label_a, label_b,
+        anno, files[label_a], files[label_b], label_a, label_b,
         prefix, grid_size=grid_size, min_count=min_count, min_gene_total=min_gene_total, threads=threads,
         min_prob=min_prob), log=log)
-    return {"source": src, "features": str(feats), "n_genes": len(genes), "regions": files, "layer": lay}
+    return {"source": str(hit or src), "features": str(feats), "n_genes": len(genes), "regions": files, "layer": lay}
 
 
 # ---------------------------------------------------------------- the figure
@@ -806,7 +819,7 @@ def _run_test(args, catalog, dataset, lay, feats_a, feats_b, la, lb, name, names
          "regions; a minute or more)")
     run = run_test(binary, catalog, args.model, feats_a, feats_b, la, lb, prefix, grid_size=args.grid_size,
                    min_count=args.min_count, min_gene_total=mgt, min_prob=args.min_prob, threads=args.threads,
-                   log=f"{prefix}.punkst.log")
+                   log=f"{prefix}.punkst.log", work=args.work)
     t = tidy_pixel(prefix, la, lb, lay.names, args.min_units)
     n_all = len(t)
     if not n_all:

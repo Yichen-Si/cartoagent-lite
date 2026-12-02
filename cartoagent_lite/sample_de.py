@@ -187,11 +187,15 @@ def run_test(binary, multi, model, keys, regions, labels, signs, contrast, prefi
     from cartoagent_lite import punkst_run as pr
     from cartoagent_lite import region_de as rde
     from cartoagent_lite import regions as R
+    from cartoagent_lite.roi_cache import catalog_fields
     cats = [multi.catalog(k) for k in keys]
     decs = {C.decode_id(c, model) for c in cats}
     lay = C.layer_of(cats[0], model)
     if len(decs) != 1 or len({C.layer_of(c, model).n_labels for c in cats}) != 1 or not lay.n_labels:
         raise SampleDeError(f"The Samples do not agree on model {model}, so it cannot be tested across them.")
+    fields = [catalog_fields(c.factor(model)) for c in cats]
+    if any(item != fields[0] for item in fields[1:]):
+        raise SampleDeError("The Samples specify different molecule PMTiles fields.")
     genes = sorted(set().union(*(set(rde.panel_genes(c)) for c in cats)))
     feats = Path(f"{prefix}.features.txt")
     feats.parent.mkdir(parents=True, exist_ok=True)
@@ -204,7 +208,7 @@ def run_test(binary, multi, model, keys, regions, labels, signs, contrast, prefi
     for stale in (f"{prefix}.{contrast}.tsv", f"{prefix}.{contrast}.da.tsv", f"{prefix}.nobs.tsv",
                   f"{prefix}.sums.tsv"):
         Path(stale).unlink(missing_ok=True)
-    flags = pr.pixel_source_args("", decs.pop(), lay.n_labels, feats)[2:]
+    flags = pr.pixel_source_args("", decs.pop(), lay.n_labels, feats, fields=fields[0])[2:]
     pr.run(binary, pr.multi_conditional_de_args(["--contrast", str(cf)], flags, prefix, grid_size=grid_size,
                                                 min_count=min_count, min_gene_total=min_gene_total,
                                                 threads=threads, min_prob=min_prob), log=log)

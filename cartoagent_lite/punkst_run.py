@@ -706,7 +706,7 @@ def options(binary, subcommand):
             text = (r.stdout or "") + (r.stderr or "")
         except (OSError, subprocess.SubprocessError):
             text = ""
-        _OPTIONS[key] = set(re.findall(r"(?<![\w-])--[a-z][a-z0-9-]*", text))
+        _OPTIONS[key] = set(re.findall(r"(?<![\w-])--[A-Za-z][A-Za-z0-9-]*", text))
     return _OPTIONS[key]
 
 
@@ -723,10 +723,11 @@ def de_chisq_pair_args(counts_a, counts_b, out_tsv, min_fc=1.5, max_pval=1e-3, m
             "--max-pval", max_pval, "--min-count", min_count, "--min-count-per-feature", min_gene_total]
 
 
-def pixel_source_args(pmtiles, decode_id, n_factors, features):
-    """How punkst's pixel tests read a model's labels from a Dataset's molecule file: `--pmtiles` with the names of
-    its gene and count fields, the prefix of the model's label columns (its decode id), K and the gene list file."""
-    return ["--pmtiles", str(pmtiles), "--pmtiles-feature-field", "gene", "--pmtiles-count-field", "count",
+def pixel_source_args(pmtiles, decode_id, n_factors, features, fields=None):
+    """Select the molecule archive, model, gene list, and any catalog field overrides."""
+    from cartoagent_lite.roi_cache import pmtiles_fields
+
+    return ["--pmtiles", str(pmtiles), *pmtiles_fields(fields or {}),
             "--pmtiles-factor-prefix", str(decode_id), "--K", int(n_factors), "--features", str(features)]
 
 
