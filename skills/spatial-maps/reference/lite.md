@@ -181,6 +181,7 @@ meaning, and `--layer`, `--auto`, `--from`, `--width` and `--height` (section 4)
 | `--factors K,K` (factors) | every factor | draw only these, each in its own colour |
 | `--others COLOR` (factors) | black | with `--factors`: every other factor in this one colour |
 | `--colors HEX,HEX` | the Catalog's colours (factors), a fixed list (genes) | colours of `--factors` or `--genes`, in order |
+| `--color-table TSV` (factors) | the Catalog's colours | the factors' colours from a table (K and hex), for example one that gives a model the colours of the factors it matches in another model (skill `compare-models`) |
 | `--top-only` (factors) | off | each molecule in the colour of its most probable factor only |
 | `--density-background` (genes) | off | every molecule in grey under the genes |
 | `--outline COLOR` | white | outline colour; `roi` takes each ROI's own colour. `--no-outline` leaves it out; `--outline-width PX` (2) |

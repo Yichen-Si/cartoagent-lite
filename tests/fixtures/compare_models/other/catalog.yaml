@@ -1,0 +1,11 @@
+id: other-dataset
+title: other-dataset
+assets:
+  sge:
+    all: genes_all.pmtiles
+    counts: genes_bin_counts.json
+  factors:
+  - id: o3
+    name: o3
+    model: o3-model.tsv
+    rgb: o3-rgb.tsv

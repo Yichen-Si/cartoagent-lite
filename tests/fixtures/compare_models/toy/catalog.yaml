@@ -1,0 +1,25 @@
+id: toy-dataset
+title: toy-dataset
+assets:
+  sge:
+    all: genes_all.pmtiles
+    counts: genes_bin_counts.json
+  factors:
+  - id: m4
+    name: m4
+    model: m4-model.tsv
+    alias_ai: m4-alias-ai.tsv
+    rgb: m4-rgb.tsv
+  - id: m6
+    name: m6
+    model: m6-model.tsv
+    alias_ai: m6-alias-ai.tsv
+    rgb: m6-rgb.tsv
+  - id: cells
+    name: cells
+    post: cells-pseudobulk.tsv
+    rgb: cells-rgb.tsv
+    cells_id: cells
+  - id: empty
+    name: empty
+    rgb: m4-rgb.tsv

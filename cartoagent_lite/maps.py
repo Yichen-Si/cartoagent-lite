@@ -8,7 +8,7 @@
 """maps — pixel maps of the factors or of a few genes of a deployed Dataset, for an ROI or a box.
 
     python3 cartoagent_lite/maps.py factors --dataset s3://bucket/path/catalog.yaml --model MODEL \
-        (--roi FILE.geojson | --box X0,Y0,X1,Y1) [--factors K,K [--others '#404040']] [--name N]
+        (--roi FILE.geojson | --box X0,Y0,X1,Y1) [--factors K,K [--others '#404040']] [--color-table TSV] [--name N]
     python3 cartoagent_lite/maps.py genes --dataset s3://bucket/path/catalog.yaml --genes G1,G2 \
         (--roi FILE.geojson | --box X0,Y0,X1,Y1) [--density-background] [--name N]
 
@@ -614,6 +614,10 @@ def _parser():
     g.add_argument("--others", metavar="COLOR",
                    help="with --factors: draw every other factor in this one colour (for example '#404040') instead "
                         "of leaving it black, so that black means no molecule")
+    g.add_argument("--color-table", metavar="TSV",
+                   help="the factors' colours from a table (K and hex; rows of other layers are left out when it has "
+                        "a layer column), for example one written by match_colors.py; a factor it lacks keeps the "
+                        "Dataset's colour")
     g.add_argument("--top-only", action="store_true",
                    help="colour each molecule by its most probable factor only (default: the blend of its top "
                         "factors, weighted by their probability)")
@@ -635,6 +639,28 @@ def _color_list(text, n, fallback):
     if len(cs) < n:
         raise MapsError(f"--colors gives {len(cs)} colour(s) for {n} item(s); give one colour each.")
     return [rgb_to_hex(hex_to_rgb(c)) for c in cs[:n]]
+
+
+def read_color_table(path, layer=None):
+    """{K: '#rrggbb'} of a colour table with columns K and hex (or color); with a layer column only the rows of
+    `layer` (spelled with - or _ alike)."""
+    import pandas as pd
+    if not Path(path).exists():
+        raise MapsError(f"The colour table {path} was not found.")
+    df = pd.read_csv(path, sep="\t", dtype=str)
+    hexcol = next((c for c in ("hex", "color", "Color_hex") if c in df.columns), None)
+    if "K" not in df.columns or hexcol is None:
+        raise MapsError(f"The colour table {path} needs the columns K and hex.")
+    if "layer" in df.columns and layer is not None:
+        key = lambda v: str(v).strip().lower().replace("_", "-")   # noqa: E731
+        df = df[df["layer"].map(key) == key(layer)]
+        if df.empty:
+            raise MapsError(f"The colour table {path} has no rows for {layer}.")
+    out = {}
+    for k, h in zip(df["K"], df[hexcol]):
+        if str(k).strip().lstrip("-").isdigit():
+            out.setdefault(int(k), rgb_to_hex(hex_to_rgb(h)))
+    return out
 
 
 def _top_factors(tsv, decode_id, frame):
@@ -714,6 +740,8 @@ def _run(args):
         names, nkey, colours = R.names_colours(catalog, args.model)
         if not colours:
             raise MapsError(f"Model {args.model} publishes no colour table, so its factor map cannot be drawn.")
+        if args.color_table:
+            colours = {**colours, **read_color_table(args.color_table, args.model)}
         n_labels = max(colours) + 1
         chosen = R.parse_factors(args.factors, n_labels) if args.factors else None
         if chosen is None and (args.colors or args.others):
@@ -746,6 +774,10 @@ def _run(args):
               f"µm, {frame.width} x {frame.height} px at {frame.scale:g} µm per pixel")
         prefix = R.read_molecules(binary, catalog, work, frame.bounds)
         tsv = f"{prefix}.tsv"
+        with open(tsv) as fh:
+            if sum(1 for _ in zip(fh, range(2))) < 2:      # a header and no molecule: punkst cannot draw it
+                raise MapsError(f"The box x {frame.xmin:g}..{frame.xmax:g}, y {frame.ymin:g}..{frame.ymax:g} µm "
+                                "holds no molecule, so no map can be drawn; give a box or ROI inside the tissue.")
         bar = None if args.no_scalebar else (args.scalebar or nice_scalebar(frame))
         extra = {"kind": kind, "layer": None if genes is not None else args.model}
         if frame.given is not None:
