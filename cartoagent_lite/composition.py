@@ -351,13 +351,11 @@ def region_box(feats, pad=0.0):
             float(pts[:, 0].max() + pad), float(pts[:, 1].max() + pad))
 
 
-def cell_labels(binary, catalog, model, box, prefix, fill=False, log=None, note=_quiet):
+def cell_labels(binary, catalog, model, box, prefix, log=None, note=_quiet):
     """The cluster of each cell of a cell model inside a box: a table cell_id, K. `punkst export-pmtiles` of the
     model's file of cells (one point per cell with its id and its cluster, the column topK) into <prefix>.tsv; a
-    table left by an earlier run (<prefix>.done) is not read again. punkst writes topK empty for every cell of a
-    tile in which one value is text (the same issue as for molecule labels): such cells come back with no cluster,
-    and a note says how many. fill: read those cells' clusters in Python from the same file instead
-    (pmtiles_read; slower). Returns (table, info) with info = {source, cells, no_cluster, filled}."""
+    table left by an earlier run (<prefix>.done) is not read again. A cell the file gives no cluster has K empty,
+    and a note says how many. Returns (table, info) with info = {source, cells, no_cluster}."""
     from cartoagent_lite import punkst_run as pr
     from cartoagent_lite.tables import read_tsv
     entry = catalog.factor(model)
@@ -366,7 +364,7 @@ def cell_labels(binary, catalog, model, box, prefix, fill=False, log=None, note=
     if not (done.exists() and Path(f"{prefix}.tsv").exists()):
         pr.export_pmtiles(binary, src, prefix, box=box, log=log)
         done.write_text("complete\n")
-    info = {"source": src, "cells": 0, "no_cluster": 0, "filled": 0}
+    info = {"source": src, "cells": 0, "no_cluster": 0}
     if Path(f"{prefix}.tsv").stat().st_size == 0:
         return pd.DataFrame({"cell_id": [], "K": []}), info
     df = read_tsv(f"{prefix}.tsv", dtype={"cell_id": str})
@@ -375,21 +373,9 @@ def cell_labels(binary, catalog, model, box, prefix, fill=False, log=None, note=
                                "joined to the molecules.")
     k = pd.to_numeric(df["topK"], errors="coerce") if "topK" in df.columns else pd.Series(np.nan, index=df.index)
     info.update(cells=len(df), no_cluster=int(k.isna().sum()))
-    if info["no_cluster"] and fill:
-        from cartoagent_lite import pmtiles_read as pt
-        pt.molecule_table(src, f"{prefix}.python.tsv", boxes=[box])
-        py = read_tsv(f"{prefix}.python.tsv", dtype={"cell_id": str})
-        lut = pd.Series(pd.to_numeric(py["topK"], errors="coerce").values, index=py["cell_id"].astype(str))
-        lut = lut[~lut.index.duplicated()]
-        k2 = k.fillna(df["cell_id"].astype(str).map(lut))
-        info["filled"] = int(k.isna().sum() - k2.isna().sum())
-        k = k2
-        note("%d of %d cells came back from punkst without a cluster; %d of them were read in Python "
-             "(--fill-cell-labels)", info["no_cluster"], info["cells"], info["filled"])
-    elif info["no_cluster"]:
-        note("%d of %d cells of %s near this region came back from punkst without a cluster (punkst leaves the "
-             "column empty for a whole tile when one value in it is text); their molecules have no label. "
-             "--fill-cell-labels reads these cells in Python", info["no_cluster"], info["cells"], model)
+    if info["no_cluster"]:
+        note("%d of %d cells of %s near this region have no cluster; their molecules have no label",
+             info["no_cluster"], info["cells"], model)
     return pd.DataFrame({"cell_id": df["cell_id"].astype(str).to_numpy(), "K": k.to_numpy(dtype=float)}), info
 
 
@@ -457,13 +443,11 @@ def _safe(s):
     return re.sub(r"[^A-Za-z0-9._-]+", "_", str(s)) or "region"
 
 
-def molecule_table(binary, catalog, models, regions, work, allow=False, note=_quiet, log=None, say=None,
-                   fill_cells=False):
+def molecule_table(binary, catalog, models, regions, work, allow=False, note=_quiet, log=None, say=None):
     """The molecules inside each region with the labels of every layer in `models`: columns x y gene count roi and
     <model>_K1 .. <model>_P3 per model decoded per pixel (read_layers); a molecule inside two regions appears once
     per region. A layer '<cell model>-cell' adds the column cell_id (after count) and <layer>_K1, _P1: the cluster
-    of the molecule's cell (cell_labels over the region's box plus CELL_MARGIN, attach_cells; fill_cells as
-    cell_labels' fill).
+    of the molecule's cell (cell_labels over the region's box plus CELL_MARGIN, attach_cells).
     regions: plan(...). One `punkst export-pmtiles` per region over the Catalog's genes_all.pmtiles into
     <work>/regions/<catalog id>/; a region read before (the same outline) is not read again. The label check
     (region_counts.check_export_labels) stops when a model's labels came back empty, unless allow.
@@ -547,8 +531,7 @@ def molecule_table(binary, catalog, models, regions, work, allow=False, note=_qu
             if say:
                 say(f"reading the cells of {c} around {name} with punkst")
             lab, info = cell_labels(binary, catalog, c, region_box(feats, CELL_MARGIN),
-                                    f"{prefix}.{_safe(c)}-cells.box{int(CELL_MARGIN)}", fill=fill_cells, log=log,
-                                    note=note)
+                                    f"{prefix}.{_safe(c)}-cells.box{int(CELL_MARGIN)}", log=log, note=note)
             cells.setdefault(name, {})[lid] = {**attach_cells(df, lid, lab), **info}
         df.insert(len(base_cols), "roi", pd.Categorical.from_codes(np.zeros(len(df), dtype=np.int8), [name]))
         df = df[base_cols + ["roi"] + [f"{m}_{s}" for m in models for s in SLOTS if f"{m}_{s}" in df.columns]]
@@ -708,8 +691,7 @@ def cell_lines(table, region):
                    f"the region plus {CELL_MARGIN:g} µm; joined on cell_id); {c['in_cell']:,} of "
                    f"{c['n_molecules']:,} molecules lie in a cell, {c['labeled']:,} got a cluster, "
                    f"{c['unresolved_cells']:,} lie in a cell without a cluster; {c['no_cluster']:,} of {c['cells']:,} "
-                   f"cells came back from punkst without a cluster"
-                   + (f", {c['filled']:,} of them read in Python" if c.get("filled") else ""))
+                   f"cells have no cluster")
     return out
 
 
@@ -799,9 +781,6 @@ def _parser():
     p.add_argument("--no-plot", action="store_true", help="no figure")
     p.add_argument("--allow-partial-labels", action="store_true",
                    help="go on when most molecules of a region came back without a label (say so in the report)")
-    p.add_argument("--fill-cell-labels", action="store_true",
-                   help="for a CELLMODEL-cell layer: read in Python the clusters of the cells that punkst returned "
-                        "without one (slower)")
     p.add_argument("--font-size", type=float, default=6.5, help="font size in pt (default 6.5)")
     p.add_argument("--dpi", type=int, default=300, help="PNG resolution (default 300)")
     p.add_argument("--out-dir", default="results/composition", metavar="DIR",
@@ -853,7 +832,7 @@ def _run(args):
             alias_ai.append(m)
     binary = pr.require(pr.ensure(args.work, args.punkst, note=lambda m: print(m, flush=True)), ["export-pmtiles"])
     table = molecule_table(binary, catalog, models, regions, args.work, allow=args.allow_partial_labels,
-                           note=_note, say=lambda m: print(m, flush=True), fill_cells=args.fill_cell_labels)
+                           note=_note, say=lambda m: print(m, flush=True))
     for r in table.attrs["empty"]:
         _note("region %s holds no molecule of this Dataset: no rows for it", r)
     names_note = (f"The factor names of {' and '.join(alias_ai)} come from the Dataset's alias_ai table: written "

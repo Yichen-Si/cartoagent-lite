@@ -5,8 +5,8 @@
 #   with --zoom override); CLI --dataset choices= replaced by post-parse
 #   validation (registry is resolved at runtime); docstring/help genericized.
 #   Core logic (geometry, ROI assignment, alias handling, output formatting) unchanged.
-#   2026-11-30: renamed from pmpoint.py. The molecules are read with punkst (cartoagent_lite.punkst_run), or
-#   with cartoagent_lite.pmtiles_read where punkst gives no labels; pmpoint is no longer called, and the alias
+#   2026-11-30: renamed from pmpoint.py. The molecules are read with punkst (cartoagent_lite.punkst_run);
+#   pmpoint is no longer called, and the alias
 #   table is fetched with urllib, not curl. See PROVENANCE.tsv.
 """
 roi_annotate — per-ROI factor composition and gene counts of a deployed Dataset.
@@ -24,7 +24,7 @@ Workflow:
   1. Export ROI GeoJSON from CartoScope (cartoscope-roi-geojson skill) or
      build the polygons headlessly
   2. Read the molecules within the ROI bounding box (export_molecules: punkst,
-     found as cartoagent_lite.punkst_run says; Python where punkst gives no labels)
+     found as cartoagent_lite.punkst_run says)
   3. Assign molecules to ROIs via point-in-polygon
   4. Count factor assignments per ROI (from the K1 column)
   5. Output factor composition + gene enrichment per ROI
@@ -340,8 +340,8 @@ def region_boxes(region_geojson):
 
 
 def table_columns(header, path="the molecule table"):
-    """(index of x, of y, of the gene) in the header of a molecule table. punkst writes `#x y gene`, the Python
-    reader `x y gene`, a table kept from an earlier version `X Y gene`: all three are read."""
+    """(index of x, of y, of the gene) in the header of a molecule table. punkst writes `#x y gene`; tables kept
+    from earlier versions have `x y gene` or `X Y gene`: all three are read."""
     out = []
     for names in (X_NAMES, Y_NAMES, GENE_NAMES):
         hit = [header.index(n) for n in names if n in header]
@@ -351,31 +351,10 @@ def table_columns(header, path="the molecule table"):
     return tuple(out)
 
 
-def label_counts(table_path, decode_ids):
-    """(molecules, {decode id: molecules with a label}) of a molecule table, for the decode ids whose `_K1` column
-    the table has. An empty file is (0, {})."""
-    opener = gzip.open if str(table_path).endswith(".gz") else open
-    with opener(table_path, "rt") as f:
-        header = f.readline().rstrip("\n").split("\t")
-        cols = {d: header.index(f"{d}_K1") for d in decode_ids if f"{d}_K1" in header}
-        n, lab = 0, {d: 0 for d in cols}
-        for line in f:
-            n += 1
-            parts = line.rstrip("\n").split("\t")
-            for d, i in cols.items():
-                if parts[i] not in NO_LABEL:
-                    lab[d] += 1
-    return n, lab
-
-
-def _punkst_table(binary, source, boxes, out_path, zoom, decode_ids, say):
-    """Run `punkst export-pmtiles` for the boxes and move its table to out_path. Returns the number of molecules,
-    or a sentence (str) that says why punkst's table cannot be used."""
+def _punkst_table(binary, source, boxes, out_path, zoom):
+    """Run `punkst export-pmtiles` for the boxes and move its table to out_path. Returns the number of molecules."""
     from cartoagent_lite import punkst_run as pr
-    from cartoagent_lite import region_counts as rc
     have = pr.options(binary, "export-pmtiles")
-    if zoom is not None and "--zoom" not in have:
-        return "this punkst cannot read a chosen zoom level"
     tmp = tempfile.mkdtemp(prefix="cartoagent_lite_molecules_")
     try:
         region = os.path.join(tmp, "region.geojson")
@@ -388,11 +367,8 @@ def _punkst_table(binary, source, boxes, out_path, zoom, decode_ids, say):
                           coord_digits=COORD_DIGITS if "--coord-digits" in have else None,
                           prob_digits=PROB_DIGITS if "--prob-digits" in have else None)
         table = prefix + ".tsv"
-        n, lab = label_counts(table, decode_ids)
-        _, low, _ = rc.label_check({d: (float(k), float(n)) for d, k in lab.items()})
-        if low:
-            return ("punkst gave a label to only " + ", ".join(f"{v:.1%} ({d})" for d, v in low.items())
-                    + " of the molecules")
+        with open(table, "rb") as src:
+            n = max(0, sum(1 for _ in src) - 1)
         opener = gzip.open if str(out_path).endswith(".gz") else open
         with open(table, "rb") as src, opener(out_path, "wb") as dst:
             shutil.copyfileobj(src, dst, 1 << 20)
@@ -404,62 +380,35 @@ def _punkst_table(binary, source, boxes, out_path, zoom, decode_ids, say):
 def export_molecules(dataset_cfg, boxes, out_path, zoom=None, decode_ids=(), punkst=None, work="work", say=_say):
     """Write the molecules of the Dataset's genes_all.pmtiles inside `boxes` ([(xmin, ymin, xmax, ymax)] in µm) to
     out_path (a name ending in .gz is written with gzip): x, y, gene and, per factor model, its `_K1` and `_P1`
-    columns. Returns {"reader": "punkst" or "python", "rows": molecules written}.
+    columns. Returns {"reader": "punkst", "rows": molecules written}.
 
     The table comes from `punkst export-pmtiles` (punkst is found as cartoagent_lite.punkst_run says: `punkst`,
-    $CARTOAGENT_PUNKST, an earlier download in <work>/punkst, PATH, a download of the release build). The tiles
-    are read in Python instead (cartoagent_lite.pmtiles_read.molecule_table, slower) in three cases, each said in
-    one line: the file stores the labels of a model in `decode_ids` as numbers and text, which punkst writes as an
-    empty column; punkst's table came back with few labels; no punkst can be had on this machine.
+    $CARTOAGENT_PUNKST, an earlier download in <work>/punkst, PATH, a download of the release build; v0.1.5 or
+    newer). `decode_ids` is no longer used (every label column of the file is written).
 
     zoom: the level to read (None: the deepest). A read that fails is an ExportError with one sentence."""
     try:
         from cartoagent_lite import pmtiles_read
         from cartoagent_lite import punkst_run as pr
-        from cartoagent_lite import region_counts  # noqa: F401  (the label check; needs numpy and pandas)
     except ImportError as e:
-        raise ExportError(f"Reading the molecules needs the Python packages numpy and pandas ({e}).") from None
+        raise ExportError(f"Reading the molecules needs the Python package numpy ({e}).") from None
     source = molecules_source(dataset_cfg)
     try:
         archive = pmtiles_read.open_archive(source)
-        fields = archive.fields()
         level = archive.zoom(zoom)
     except pmtiles_read.TilesError as e:
         raise ExportError(str(e)) from None
     ask_zoom = None if level == archive.max_zoom else level
-    mixed = [d for d in decode_ids if fields.get(f"{d}_K1") not in (None, "Number")]
-    why = None
-    if mixed:
-        why = (f"the file stores the labels of {', '.join(mixed)} as numbers and text, which punkst writes as an "
-               "empty column")
-    else:
-        try:
-            binary = pr.find(punkst, work)
-        except pr.PunkstError as e:
-            raise ExportError(str(e)) from None
-        try:
-            binary = pr.require(binary or pr.ensure(work, punkst, note=say), ("export-pmtiles",))
-        except pr.PunkstError as e:
-            why = str(e).rstrip(".")
-        else:
-            say(f"Reading the molecules of {source} with punkst ({binary})")
-            try:
-                got = _punkst_table(binary, source, boxes, out_path, ask_zoom, list(decode_ids), say)
-            except pr.PunkstError as e:
-                raise ExportError(str(e)) from None
-            except OSError as e:
-                raise ExportError(f"{out_path} could not be written ({e.strerror or e}).") from None
-            if not isinstance(got, str):
-                say(f"  {got} molecules")
-                return {"reader": "punkst", "rows": got}
-            why = got
-    say(f"Reading the tiles of {source} in Python, which is slower: {why}.")
     try:
-        res = pmtiles_read.molecule_table(archive, out_path, boxes=boxes, zoom=level)
-    except pmtiles_read.TilesError as e:
+        binary = pr.require(pr.ensure(work, punkst, note=say), ("export-pmtiles",))
+        say(f"Reading the molecules of {source} with punkst ({binary})")
+        got = _punkst_table(binary, source, boxes, out_path, ask_zoom)
+    except pr.PunkstError as e:
         raise ExportError(str(e)) from None
-    say(f"  {res['rows']} molecules from {res['tiles']} tiles at zoom {res['zoom']}")
-    return {"reader": "python", "rows": res["rows"]}
+    except OSError as e:
+        raise ExportError(f"{out_path} could not be written ({e.strerror or e}).") from None
+    say(f"  {got} molecules")
+    return {"reader": "punkst", "rows": got}
 
 
 # ── Core: transcript → ROI assignment ────────────────────────────────────────

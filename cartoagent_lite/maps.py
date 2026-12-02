@@ -796,7 +796,7 @@ def _run(args):
         else:
             from cartoagent_lite import region_counts as rc
             from cartoagent_lite.tables import read_header
-            try:      # punkst can leave the label column empty for whole tiles: stop rather than draw a black map
+            try:      # an old punkst leaves the label column empty for whole tiles: stop rather than draw a black map
                 rc.check_export_labels(rc.label_shares(rc.read_export(tsv, ["count", f"{decode_id}_K1"]),
                                                        [decode_id]), tsv, note=_note)
             except R.RegionsError as e:

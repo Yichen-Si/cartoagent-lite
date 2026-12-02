@@ -24,7 +24,7 @@ Who draws what. An image is read from its tiles in the colours they hold; an ima
 (DAPI and other stains) is a see-through layer and may sit anywhere, an image without (H&E) is solid and can only
 be the first layer. Factors and genes are drawn by punkst (`draw-pixel-factors`, `draw-pixel-features`): a pixel
 that holds molecules of two factors shows a mix of their colours. The Catalog's ready-made factor picture is used
-only with source=ready, or where the molecules of the box carry no factor label. Cell boundaries are read in
+only with source=ready. Cell boundaries are read in
 Python.
 
 --auto on (the default) chooses what was not set: opacity, line and dot styles, the brightness of a dim stain,
@@ -719,26 +719,17 @@ def factors_layer(src, frame, spec, state, auto):
             colours[k] = c
     notes, chosen = [], {"model": model}
     # where the pixels come from
-    source, why, counts, ready = st.get("source", "punkst"), "", {}, None
+    source, counts, ready = st.get("source", "punkst"), {}, None
     if source == "punkst":
         prefix = src.molecules(frame)
         tsv = f"{prefix}.tsv"
         counts, n_mol, n_lab = factor_counts(tsv, decode_id, frame)
         if not n_lab:
-            why = (f"the molecules of this box carry no factor label of {model}" if n_mol
-                   else "the box holds no molecule")
-            ready = _ready_factors(src, frame, entry, model)[0]
-            if ready is not None:
-                source = "ready"
-                notes.append(f"{why[0].upper()}{why[1:]}, so the Catalog's ready-made factor picture is used: its "
-                             "colours blend at edges and it is coarser than the molecules.")
-            else:
-                notes.append(f"{why[0].upper()}{why[1:]} and the Catalog has no ready-made picture of it: the "
-                             "factor layer is empty.")
+            notes.append((f"The molecules of this box carry no factor label of {model}" if n_mol
+                          else "The box holds no molecule") + ": the factor layer is empty.")
         elif n_lab < 0.95 * n_mol:
             notes.append(f"{1 - n_lab / n_mol:.0%} of the molecules in this box carry no factor label: no colour "
-                         "there means 'not labelled', not 'no factor'; source=ready draws the Catalog's ready-made "
-                         "picture instead.")
+                         "there means 'not labelled', not 'no factor'.")
     else:
         ready = _ready_factors(src, frame, entry, model)[0]
         if ready is None:
@@ -776,16 +767,8 @@ def factors_layer(src, frame, spec, state, auto):
             rgb = np.zeros((frame.height, frame.width, 3), dtype=np.float32)
         alpha = (rgb.max(axis=2) > 0).astype(np.float32)
         if n_lab and not alpha.any():      # labels that punkst cannot draw (for example labels with no probability)
-            ready = _ready_factors(src, frame, entry, model)[0]
-            why = f"the factor labels of {model} in this box are in a form punkst does not draw"
-            if ready is not None:
-                source, labels = "ready", nearest_labels(ready, colours)
-                notes = [t for t in notes if "source=ready draws" not in t]
-                notes.append(f"{why[0].upper()}{why[1:]}, so the Catalog's ready-made factor picture is used: its "
-                             "colours blend at edges and it is coarser than the molecules.")
-            else:
-                notes.append(f"{why[0].upper()}{why[1:]} and the Catalog has no ready-made picture of it: the "
-                             "factor layer is empty.")
+            notes.append(f"The factor labels of {model} in this box are in a form punkst does not draw: the factor "
+                         "layer is empty.")
     if source == "punkst":
         chosen.update(source="punkst draw-pixel-factors", factor_pixel_um=coarse.scale, pixel_mode="blend")
         notes.append("A pixel that holds molecules of two factors shows a mix of their colours.")
@@ -796,7 +779,7 @@ def factors_layer(src, frame, spec, state, auto):
             tab[k] = rgb01(v)
         rgb = tab[labels] if (only is not None or changed or keep or hide) else ready.astype(np.float32) / 255
         alpha = ((labels >= 0) & ~np.isin(labels, hide)).astype(np.float32)
-        chosen.update(source="the Catalog's ready-made factor picture", why=why or "source=ready")
+        chosen.update(source="the Catalog's ready-made factor picture", why="source=ready")
         how = "the Catalog's ready-made factor picture"
     # opacity
     under = state["under_kind"]
@@ -998,8 +981,9 @@ def cells_filled(src, frame, spec, state, auto):
     notes = []
     check, label, used, changed, mute, table = _colours_in_view(colours, names, only, st, counts, state, auto, notes,
                                                                 what="cluster", keep=keep)
-    rings = [c["rings"][0] for c in found]
-    ids = _fill_ids(frame, enumerate(rings))
+    shapes = [(i, part) for i, c in enumerate(found) for part in c["parts"]]
+    rings = [part for _, part in shapes]
+    ids = _fill_ids(frame, shapes)
     k_px = np.where(ids > 0, np.append(ks, -2)[ids - 1], -2)        # -2 no cell, -1 a cell with no cluster
     tab = np.zeros((max(table) + 3, 3), dtype=np.float32)
     tab[1] = rgb01(UNLABELLED)
@@ -1060,7 +1044,8 @@ def cells_layer(src, frame, spec, state, auto):
         return cells_filled(src, frame, spec, state, auto)
     value, owner = cell_source(src.catalog, spec["what"] or None)
     try:
-        rings = [r for c in P.cells(src.archive(value), frame.bounds) for r in c["rings"][:1]]
+        found = list(P.cells(src.archive(value), frame.bounds))
+        rings = [r for c in found for r in c["parts"]]
     except P.TilesError as e:
         raise OverlayError(str(e)) from None
     notes = []
@@ -1084,11 +1069,11 @@ def cells_layer(src, frame, spec, state, auto):
         if rings:
             notes.append(f"The colour of the cell boundaries ({col}) is close to the colour of {against}; color= "
                          "sets another.")
-    chosen = {"file": str(value), "entry": owner, "cells": len(rings), "color": col, "width_px": width,
+    chosen = {"file": str(value), "entry": owner, "cells": len(found), "color": col, "width_px": width,
               "median_cell_px": round(cell_px, 1), "opacity": op}
-    words = f"{len(rings):,} cell boundaries ({owner}), {col} lines {width:g} px wide; opacity {op:g}"
+    words = f"{len(found):,} cell boundaries ({owner}), {col} lines {width:g} px wide; opacity {op:g}"
     return {"rgba": _line_layer(frame, [(col, rings)], width, 1.0), "opacity": op, "chosen": chosen, "words": words,
-            "notes": notes, "legend": [_legend(spec, "line", f"cell boundaries ({len(rings):,})", col)]}
+            "notes": notes, "legend": [_legend(spec, "line", f"cell boundaries ({len(found):,})", col)]}
 
 
 def roi_layer(src, frame, spec, state, auto):

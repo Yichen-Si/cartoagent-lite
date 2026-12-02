@@ -709,13 +709,24 @@ def _meets(ring, box):
 CELL_ID_FIELDS = ("cell_id", "barcode")
 
 
+def outer_rings(rings):
+    """The outer rings of one polygon (rings as `polygons` gives them), largest first: the rings of negative area
+    (ring_area), or every ring when none is negative. A cell made of pieces that do not touch (a SpaceRanger cell
+    with a lone 2 µm bin) has several; a hole is left out."""
+    area = [ring_area(r) for r in rings]
+    keep = [i for i, a in enumerate(area) if a < 0] or list(range(len(rings)))
+    return [rings[i] for i in sorted(keep, key=lambda i: area[i] if area[i] < 0 else -area[i])]
+
+
 def cells(archive, box=None, zoom=None, id_field=None):
-    """Yield one outline per cell: {"id", "ring": (n, 2) float array in µm, closed, "rings": all its rings,
-    "attrs": every attribute, for example its label `topK`}.
+    """Yield one outline per cell: {"id", "ring": its largest outer ring, an (n, 2) float array in µm, closed,
+    "parts": its outer rings, largest first (outer_rings), "rings": all its rings as stored, "attrs": every
+    attribute, for example its label `topK`}.
 
     A cell is stored whole in every tile it touches (the copies can differ by one tile unit, 0.04 µm at zoom
     18); the first copy is taken. The id is the attribute `cell_id`,
-    else `barcode` (or `id_field`). With a box, the cells whose bounding box meets it."""
+    else `barcode` (or `id_field`). With a box, the cells whose bounding box meets it. A cell stored as several
+    pieces that do not touch is one cell with several parts (pmpoint export-polygon leaves such a cell out)."""
     archive = open_archive(archive)
     _need_polygons(archive)
     names = archive.fields()
@@ -726,10 +737,11 @@ def cells(archive, box=None, zoom=None, id_field=None):
     seen = set()
     for p in polygons(archive, box, zoom):
         cid = p["attrs"].get(field)
-        if cid is None or cid in seen or not _meets(p["rings"][0], box):
+        if cid is None or cid in seen or not any(_meets(r, box) for r in p["rings"]):
             continue
         seen.add(cid)
-        yield {"id": cid, "ring": p["rings"][0], "rings": p["rings"], "attrs": p["attrs"]}
+        parts = outer_rings(p["rings"])
+        yield {"id": cid, "ring": parts[0], "parts": parts, "rings": p["rings"], "attrs": p["attrs"]}
 
 
 def hexagons(archive, box=None, zoom=None, pieces=False):
@@ -1081,119 +1093,6 @@ def polygon_table(archive, out_tsv, roi_file=None, box=None, zoom=None, vertices
                 out.writelines(lines)
                 n_rows += len(lines)
                 n_tiles += 1
-    except OSError as e:
-        raise TilesError(f"{out_tsv} could not be written ({e.strerror or e}).") from None
-    return {"rows": n_rows, "tiles": n_tiles, "columns": columns, "zoom": z, "requests": archive.requests,
-            "bytes_read": archive.bytes_read}
-
-
-# ---------------------------------------------------------------- molecules
-
-def _points(geom):
-    """The points of one point geometry as a flat list [u0, v0, u1, v1, ...] of whole tile units."""
-    out = []
-    x = y = 0
-    i, n = 0, len(geom)
-    try:
-        while i < n:
-            cmd, count = geom[i] & 7, geom[i] >> 3
-            i += 1
-            if cmd != 1:
-                raise IndexError
-            for _ in range(count):
-                a, b = geom[i], geom[i + 1]
-                i += 2
-                x += (a >> 1) ^ -(a & 1)
-                y += (b >> 1) ^ -(b & 1)
-                out += (x, y)
-    except IndexError:
-        raise TilesError("a vector tile is damaged") from None
-    return out
-
-
-def molecule_table(archive, out_tsv, boxes=None, zoom=None):
-    """Write the molecules of a point PMTiles file (a Dataset's genes_all.pmtiles) as a table, tile by tile (a
-    name ending in .gz is written with gzip): `x`, `y` in µm (the true values, three decimals) and one column per
-    attribute in the order of the names. A value is written as the tile stores it (text as it is, whole numbers
-    plainly, other numbers with six decimals) and is empty where a molecule lacks the attribute. `boxes`: a list of
-    (xmin, ymin, xmax, ymax) in µm; a molecule is kept when it lies in one of them, edges included (None: every
-    molecule). The header is always written. Rows follow the tiles from west to east and, in a column, from south
-    to north.
-
-    This is the reader for where punkst gives no usable table: `punkst export-pmtiles` writes a label column empty
-    for a whole tile when the file stores it as numbers and text. It is slower than punkst (about 25,000 molecules a
-    second).
-
-    Returns {"rows", "tiles", "columns", "zoom", "requests", "bytes_read"}."""
-    archive = open_archive(archive)
-    if archive.tile_type != "mvt":
-        raise TilesError(f"{archive.address} holds {archive.tile_type} tiles, not molecules.")
-    z = archive.zoom(zoom)
-    columns = sorted(archive.fields())
-    if not columns:
-        raise TilesError(f"{archive.address} does not list its attributes (no vector_layers in its metadata).")
-    if boxes is None:
-        rows = archive.tiles(z)
-        bx = None
-    else:
-        bx = np.array([_check_box(b) for b in boxes], dtype=np.float64).reshape(-1, 4)
-        if not len(bx):
-            raise TilesError("Give at least one box.")
-        rows = archive.tiles(z, (bx[:, 0].min(), bx[:, 1].min(), bx[:, 2].max(), bx[:, 3].max()))
-        if len(rows):
-            size = 2 * R / 2 ** z
-            west, north = rows[:, 0] * size - R, R - rows[:, 1] * size
-            meets = np.zeros(len(rows), dtype=bool)
-            for x0, y0, x1, y1 in bx:
-                meets |= (west <= x1) & (west + size >= x0) & (north >= y0) & (north - size <= y1)
-            rows = rows[meets]
-    rows = _south_first(rows)
-    opener = gzip.open if str(out_tsv).endswith(".gz") else open
-    n_rows = n_tiles = 0
-    try:
-        with opener(out_tsv, "wt", encoding="utf-8", newline="") as out:
-            out.write("\t".join(["x", "y"] + columns) + "\n")
-            for x, y, data in archive.read_each(rows):
-                ox, oy, size = tile_origin(z, x, y)
-                n_tiles += 1
-                for layer in _decode(archive, data):
-                    step = size / layer["extent"]
-                    texts = [pmpoint_text(v) for v in layer["values"]]
-                    where = {k: i for i, k in enumerate(layer["keys"])}
-                    order = [where.get(c, -1) for c in columns]
-                    uv, tags_of = [], []
-                    for _, kind, tags, geom in layer["features"]:
-                        if kind != 1:
-                            raise TilesError(f"{archive.address} holds polygons or lines, not only molecules.")
-                        try:
-                            pts = _points(geom)
-                        except TilesError:
-                            raise TilesError(f"{archive.address} is damaged (a vector tile is damaged).") from None
-                        uv += pts
-                        tags_of += [tags] * (len(pts) // 2)
-                    if not tags_of:
-                        continue
-                    a = np.array(uv, dtype=np.float64).reshape(-1, 2)
-                    px, py = ox + step * a[:, 0], oy - step * a[:, 1]
-                    if bx is None:
-                        keep = range(len(px))
-                    else:
-                        inside = np.zeros(len(px), dtype=bool)
-                        for x0, y0, x1, y1 in bx:
-                            inside |= (px >= x0) & (px <= x1) & (py >= y0) & (py <= y1)
-                        keep = np.flatnonzero(inside).tolist()
-                    xs, ys = px.tolist(), py.tolist()
-                    lines = []
-                    try:
-                        for i in keep:
-                            tags = tags_of[i]
-                            d = dict(zip(tags[0::2], tags[1::2]))
-                            lines.append("%.3f\t%.3f\t" % (xs[i], ys[i])
-                                         + "\t".join([texts[d[k]] if k in d else "" for k in order]) + "\n")
-                    except IndexError:
-                        raise TilesError(f"{archive.address} is damaged (a vector tile is damaged).") from None
-                    out.writelines(lines)
-                    n_rows += len(lines)
     except OSError as e:
         raise TilesError(f"{out_tsv} could not be written ({e.strerror or e}).") from None
     return {"rows": n_rows, "tiles": n_tiles, "columns": columns, "zoom": z, "requests": archive.requests,

@@ -195,9 +195,9 @@ Outputs land in `local/` (gitignored). Numbers above are from the 2026-08-10 run
 ## 7. Since 2026-11-30 the molecules are read with punkst
 
 Sections 1 to 6 are the record of the 2026-08-10 study, whose molecule table came from `pmpoint export`.
-`conditional.py` and `roi_annotate.py` no longer call pmpoint. They read the molecules with punkst, and with the
-Python reader (`pmtiles_read.molecule_table`) where punkst writes the label column empty, which is the case for the
-`t18`, `t12` and `merged` Datasets of `data/catalogs.json` (their label is stored as numbers and text).
+`conditional.py` and `roi_annotate.py` no longer call pmpoint. They read the molecules with punkst (v0.1.5 or
+newer; from 2026-11-30 to 2026-12-02 a Python reader stood in for an older punkst on the `t18`, `t12` and `merged`
+Datasets of `data/catalogs.json`, and the numbers below were made with it).
 
 The counting rule did not change. The coordinates did, a little: pmpoint wrote every y 0.0093 µm too far south, and
 today's tables hold the true y with three decimals. A molecule that close to an ROI outline can change side.

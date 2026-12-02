@@ -2,7 +2,7 @@
 # Provenance: authored for cartoagent-lite 2026-11-30 (roi_annotate.py reads the molecules with punkst). Transform:
 #   author. The checks of the ROI reader and of the alias download are moved from tests/test_pmpoint_argv.py
 #   (Phase-1, 2026-08-10), which pinned the pmpoint command lines and is gone. See PROVENANCE.tsv.
-"""cartoagent_lite.roi_annotate: where the molecules come from, the three table forms, the ROI reader, the alias
+"""cartoagent_lite.roi_annotate: the molecules read with punkst, the stops, the three table forms, the ROI reader, the alias
 download and the script. No network and no punkst: a small shell script stands in for punkst, and the molecule
 file is a toy PMTiles archive written here.
 
@@ -87,9 +87,10 @@ def punkst_rows(labels=True):
     return "\n".join(lines) + "\n"
 
 
-def fake_punkst(folder, table, record, options="--zoom --coord-digits --prob-digits"):
+def fake_punkst(folder, table, record, options="--zoom --coord-digits --prob-digits", old=False):
     """A stand-in for punkst: `export-pmtiles --help` lists `options`; a run appends its arguments to `record` and
-    writes `table` to <--out>.tsv."""
+    writes `table` to <--out>.tsv. The version check (punkst_run.keeps_labels) is not recorded; old: it gets the
+    answer of a punkst older than v0.1.5 (the label of the first molecule empty)."""
     os.makedirs(folder, exist_ok=True)
     data = os.path.join(folder, "table.tsv")
     with open(data, "w") as f:
@@ -99,9 +100,11 @@ def fake_punkst(folder, table, record, options="--zoom --coord-digits --prob-dig
         f.write("#!/bin/sh\n"
                 'case "$*" in *--help*) echo "Options: --in --out --tile-size --extract-region-geojson '
                 + options + '"; exit 0;; esac\n'
-                f'echo "$*" >> "{record}"\n'
-                'out=""\n'
+                'all="$*"\nout=""\n'
                 'while [ $# -gt 0 ]; do if [ "$1" = "--out" ]; then out="$2"; fi; shift; done\n'
+                'case "$all" in *punkst-label-probe*) printf "#x\\ty\\tgene\\tcount\\tprobe_K1\\tprobe_P1\\n'
+                + '1\\t1\\tA\\t1\\t' + ("" if old else "3") + '\\t0.5\\n" > "$out.tsv"; exit 0;; esac\n'
+                f'echo "$all" >> "{record}"\n'
                 f'cp "{data}" "$out.tsv"\n: > "$out.index"\n')
     os.chmod(path, 0o755)
     return path
@@ -145,84 +148,56 @@ def check_punkst_table(tmp):
     assert res["reader"] == "punkst" and "--coord-digits" not in open(record2).read(), res
 
 
-def check_python_instead(tmp):
-    """The tiles are read in Python, with one line that says why: labels stored as numbers and text (punkst is not
-    run at all), a punkst table with few labels, and no punkst on this machine."""
-    cfg_mixed = {"catalog_id": "toy", "http_base": write_archive(os.path.join(tmp, "mixed"), mixed=True)}
+def check_stops(tmp):
+    """One sentence for each stop: a punkst older than v0.1.5 (its table of the three-molecule file has the label
+    empty), no punkst on this machine, a wrong --punkst, a Dataset without the file. Nothing is read in Python."""
+    write_archive(os.path.join(tmp, "mixed"), mixed=True)
     cfg = {"catalog_id": "toy", "http_base": os.path.join(tmp, "numbers")}
     box = [(0, 0, 20, 20)]
 
+    def stops(needle, config=cfg, **kw):
+        out = os.path.join(tmp, "stop.tsv")
+        try:
+            quiet(ra.export_molecules, config, box, out, decode_ids=[DECODE], **kw)
+        except ra.ExportError as e:
+            assert needle in str(e), e
+            return str(e)
+        raise AssertionError(f"no stop with '{needle}'")
+
     record = os.path.join(tmp, "p2.args")
-    binary = fake_punkst(os.path.join(tmp, "p2"), punkst_rows(), record)
-    out = os.path.join(tmp, "p2.tsv")
-    res, said = quiet(ra.export_molecules, cfg_mixed, box, out, decode_ids=[DECODE], punkst=binary)
-    assert res == {"reader": "python", "rows": 5}, res          # Ihh lies outside the box
-    assert not os.path.exists(record), "punkst must not run on a file it cannot read the labels of"
-    assert any("numbers and text" in s and "slower" in s for s in said), said
-    lines = read(out).splitlines()
-    assert lines[0].split("\t") == ["x", "y", "count", f"{DECODE}_K1", f"{DECODE}_P1", "gene"], lines[0]
-    x, y = xy(100, 4000)
-    assert lines[1].split("\t") == [f"{x:.3f}", f"{y:.3f}", "1", "3", "0.900000", "Gapdh"], lines[1]
-    assert lines[5].split("\t")[2:] == ["1", "NA", "", "Runx2"], lines[5]
+    old = fake_punkst(os.path.join(tmp, "p2"), punkst_rows(labels=False), record, old=True)
+    msg = stops("older than v0.1.5", punkst=old)
+    assert "update punkst to v0.1.5 or newer" in msg and not os.path.exists(record), msg
+    assert not hasattr(pmtiles_read, "molecule_table"), "the Python reader of molecules is gone"
 
-    # punkst wrote the label column empty: its table is not used
-    rows = [(i, 3990, "Gapdh", 3, 0.9) for i in range(100, 130)]
-    saved = MOLECULES[:]
-    MOLECULES[:] = rows
-    try:
-        base = write_archive(os.path.join(tmp, "many"), mixed=False)
-        record3 = os.path.join(tmp, "p3.args")
-        blank = fake_punkst(os.path.join(tmp, "p3"), punkst_rows(labels=False), record3)
-        out3 = os.path.join(tmp, "p3.tsv")
-        res, said = quiet(ra.export_molecules, {"catalog_id": "toy", "http_base": base}, box, out3,
-                          decode_ids=[DECODE], punkst=blank)
-        assert res == {"reader": "python", "rows": 30}, res
-        assert os.path.exists(record3) and any("gave a label to only 0.0%" in s for s in said), said
-        assert read(out3).splitlines()[1].split("\t")[3] == "3", read(out3)[:200]
-    finally:
-        MOLECULES[:] = saved
-
-    # no punkst on this machine and none to download
-    keep = (pr.find, pr.ensure)
+    keep = pr.ensure
 
     def no_build(*a, **k):
         raise pr.PunkstError("Reading the molecules of a Dataset needs punkst, and none was found.")
 
-    pr.find, pr.ensure = (lambda *a, **k: None), no_build
+    pr.ensure = no_build
     try:
-        res, said = quiet(ra.export_molecules, cfg, box, os.path.join(tmp, "p4.tsv"), decode_ids=[DECODE])
+        stops("none was found")
     finally:
-        pr.find, pr.ensure = keep
-    assert res == {"reader": "python", "rows": 5} and any("none was found" in s for s in said), (res, said)
-
-    # a punkst path that is given and wrong is a stop, not a reason to read in Python
-    try:
-        quiet(ra.export_molecules, cfg, box, os.path.join(tmp, "p5.tsv"), decode_ids=[DECODE],
-              punkst=os.path.join(tmp, "no-such-punkst"))
-    except ra.ExportError as e:
-        assert "not an executable file" in str(e), e
-    else:
-        raise AssertionError("a wrong --punkst did not stop")
-    # a Dataset without the file stops with one sentence
-    try:
-        quiet(ra.export_molecules, {"catalog_id": "toy", "http_base": os.path.join(tmp, "nowhere")}, box,
-              os.path.join(tmp, "p6.tsv"), decode_ids=[DECODE])
-    except ra.ExportError as e:
-        assert "could not be read" in str(e) or "not" in str(e), e
-    else:
-        raise AssertionError("a missing genes_all.pmtiles did not stop")
+        pr.ensure = keep
+    stops("not an executable file", punkst=os.path.join(tmp, "no-such-punkst"))
+    stops("", config={"catalog_id": "toy", "http_base": os.path.join(tmp, "nowhere")})
 
 
 def check_three_table_forms(tmp):
-    """punkst's table, the Python reader's and a table kept from the pmpoint days give the same counts."""
+    """punkst's table and the two forms of a table kept from earlier versions give the same counts."""
     rois = ra.load_roi_geojson(write_rois(os.path.join(tmp, "rois.geojson")))
     models = [{"model_id": "demo", "decode_id": DECODE}]
     forms = {}
     forms["punkst"] = os.path.join(tmp, "f.punkst.tsv")
     with open(forms["punkst"], "w") as f:
         f.write(punkst_rows())
-    forms["python"] = os.path.join(tmp, "f.python.tsv")
-    pmtiles_read.molecule_table(os.path.join(tmp, "mixed", ra.GENES_ALL_FILE), forms["python"])
+    forms["python"] = os.path.join(tmp, "f.python.tsv")      # the form lite's own reader wrote until 2026-12-02
+    with open(forms["python"], "w") as f:
+        f.write(f"x\ty\tcount\t{DECODE}_K1\t{DECODE}_P1\tgene\n")
+        for u, v, gene, k, p in MOLECULES:
+            x, y = xy(u, v)
+            f.write(f"{x:.3f}\t{y:.3f}\t1\t" + ("NA\t" if k is None else f"{k}\t{p:.6f}") + f"\t{gene}\n")
     forms["earlier"] = os.path.join(tmp, "f.earlier.tsv")
     with open(forms["earlier"], "w") as f:
         f.write(f"X\tY\tgene\tcount\t{DECODE}_K1\t{DECODE}_P1\n")
@@ -271,7 +246,8 @@ def check_script(tmp):
     out = os.path.join(tmp, "annot.tsv")
     argv = ["roi_annotate.py", "--roi-geojson", rois, "--dataset", "toy", "--factor-model", "demo", "--output", out,
             "--catalogs", catalogs, "--alias-dir", os.path.join(tmp, "aliases"), "--margin", "2",
-            "--pmpoint-bin", "/no/such/pmpoint", "--work", os.path.join(tmp, "work2")]
+            "--pmpoint-bin", "/no/such/pmpoint", "--work", os.path.join(tmp, "work2"), "--punkst",
+            fake_punkst(os.path.join(tmp, "p7"), punkst_rows(), os.path.join(tmp, "p7.args"))]
     err = io.StringIO()
     saved = sys.argv
     sys.argv = argv
@@ -291,7 +267,8 @@ def check_script(tmp):
     cache = os.path.join(tmp, "cond.tsv.gz")
     out2 = os.path.join(tmp, "cond.tsv")
     argv = ["--roi-geojson", rois, "--dataset", "toy", "--factor-model", "demo", "--output", out2, "--catalogs",
-            catalogs, "--transcript-cache", cache, "--pmpoint-bin", "x", "--work", os.path.join(tmp, "work2")]
+            catalogs, "--transcript-cache", cache, "--pmpoint-bin", "x", "--work", os.path.join(tmp, "work2"),
+            "--punkst", os.path.join(tmp, "p7", "punkst")]
     for _ in range(2):                       # the second run reads the kept table
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
@@ -406,7 +383,7 @@ def check_untitled_and_duplicate_titles(tmp):
 def main():
     tmp = tempfile.mkdtemp(prefix="cartoagent_lite_roi_annotate_test_")
     saved = {k: os.environ.pop(k, None) for k in (pr.ENV, pr.OLD_ENV)}
-    checks = [check_punkst_table, check_python_instead, check_three_table_forms, check_script,
+    checks = [check_punkst_table, check_stops, check_three_table_forms, check_script,
               check_alias_fallback_and_cache, check_roi_topology_guard, check_untitled_and_duplicate_titles]
     try:
         for check in checks:

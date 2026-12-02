@@ -32,8 +32,12 @@ LITE=/path/to/cartoagent-lite
 ## Quick route: `partition.py`
 
 ```bash
-python3 "$LITE/cartoagent_lite/partition.py" --dataset <dataset> --model <model> --out-dir results/tissue-domains
+python3 "$LITE/cartoagent_lite/partition.py" --dataset <dataset> --model <model> --min-hex <N> \
+    --out-dir results/tissue-domains
 ```
+
+The size floor has no default: give `--min-hex` (hexagons) or `--min-area-um2` (µm²), as the user chooses; without
+one the script stops and asks for it.
 
 It prints the number of hexagons, the size floor in hexagons, the domains and classes, a table of the classes with
 their leading factors, and the leading factors of the area under the floor. Files in `--out-dir` (`<name>` is
@@ -43,7 +47,7 @@ their leading factors, and the leading factors of the area under the floor. File
 |---|---|
 | `<name>.geojson` | CartoScope ROIs: one per class (`DOM.<CLASS>`) and one per domain (`DOM.<CLASS>/D###`) |
 | `<name>.assignments.tsv.gz` | one row per hexagon: its centre, its own top factor, the smoothed label, the domain (0 = under the floor), the connected group, the class, and the probability of every factor |
-| `<name>.classes.tsv` | one row per class: domains, hexagons, area, cohesion (the weakest similarity that still holds the class together), member domains, leading factors |
+| `<name>.classes.tsv` | one row per class: domains, hexagons, area (hexagons times the area of one hexagon), cohesion (the weakest similarity that still holds the class together), member domains, leading factors |
 | `<name>.subfloor.tsv` | the groups under the floor, largest first: hexagons, the leading factor and its share, and a mass column per factor of `--factors` |
 | `<name>.metrics.json` | the printed numbers and the values used |
 | `<name>.map.png`, `<name>.map.caption.md` | the map, coloured by class (under the floor in light grey), and its caption |
@@ -58,8 +62,8 @@ Options:
 | `--box xmin,ymin,xmax,ymax` | only the hexagons whose centre is in this box (µm) |
 | `--roi FILE` | only the hexagons whose centre is inside the ROIs of this GeoJSON file (repeatable) |
 | `--smooth` | rounds of the majority vote over the six nearest hexagons (default 10) |
-| `--min-area-um2` | the size floor of a domain as an area (default 46,580 µm²: 166 hexagons of 18 µm) |
-| `--min-hex` | the size floor in hexagons, instead of an area |
+| `--min-area-um2` | the size floor of a domain as an area (no default; one study used 46,580 µm², 166 hexagons of 18 µm) |
+| `--min-hex` | the size floor in hexagons, instead of an area (no default; give one of the two) |
 | `--alpha` | the radius of the outline's alpha shape in µm (default 90) |
 | `--link-factor` | hexagons of one label closer than this times the spacing are one domain (default 1.6) |
 | `--cos-cut` | domains merge into one class while their cosine similarity is at least this (default 0.90) |
@@ -68,9 +72,10 @@ Options:
 | `--no-plot`, `--dpi` | no map; the map's resolution |
 | `--out-dir`, `--name` | the results folder and the first part of the file names |
 
-The defaults are starting values set on one study (a mouse pup on 18 µm hexagons). On a small Sample, or on
-narrower hexagons, the default floor can leave most of the tissue under it: lower `--min-area-um2` and `--smooth`
-and look at the map again. The values used are in `<name>.settings.txt`.
+The other defaults are starting values set on one study (a mouse pup on 18 µm hexagons). Ask the user for the
+floor. On a small Sample, or on narrower hexagons, a floor of that study (46,580 µm²) leaves most of the tissue
+under it: start lower (a few dozen hexagons), then look at the map and the groups under the floor. The values used
+are in `<name>.settings.txt`.
 
 The steps in the words of `SKILL.md`: "partition" is one run; "the groups under the floor" is
 `<name>.subfloor.tsv` and the lines printed under "Under the floor"; "label the classes" is a second run with

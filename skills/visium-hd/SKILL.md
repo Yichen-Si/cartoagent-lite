@@ -130,8 +130,8 @@ cut, not because records are unlabelled; a file that keeps only the top factor g
 the mean top probability. Hard counts count every record with a top label, so their coverage shows the truly
 unlabelled share. Say which next to every coverage of a single-molecule decode. Pixel mode is about 1.
 
-When most records of a region come back without a label of a model, the labels were lost when the molecule file was
-read, not in the data: the commands page says what to do. Never report shares from such a region.
+When most records of a region come back without a label of a model, never report shares from that region: the
+commands page says what to do.
 
 ## 7 · Read the result
 

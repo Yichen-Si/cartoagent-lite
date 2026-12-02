@@ -7,8 +7,8 @@
 #   plain map, the caption, the settings file and the script are new. See PROVENANCE.tsv.
 """partition — the quick tissue-domain map of a deployed Dataset, from the hexagons of one factor model. No new fit.
 
-    python3 cartoagent_lite/partition.py --dataset ADDRESS --model MODEL [--box xmin,ymin,xmax,ymax] [--roi FILE]
-        [--smooth N] [--min-area-um2 A | --min-hex N] [--alpha UM] [--link-factor F] [--cos-cut C]
+    python3 cartoagent_lite/partition.py --dataset ADDRESS --model MODEL (--min-area-um2 A | --min-hex N)
+        [--box xmin,ymin,xmax,ymax] [--roi FILE] [--smooth N] [--alpha UM] [--link-factor F] [--cos-cut C]
         [--labels CLASS_LABELS.tsv] [--factors K,K] [--out-dir DIR] [--name NAME]
 
 No punkst: the script reads the model's hexagon file (pmtiles_read.hexagons: every hexagon once, with the
@@ -26,8 +26,9 @@ not found, and no gene check is run: those need the full pipeline (cartoagent_li
 server). The printed numbers (coverage, boundary density, number of domains) advise; the user picks a run from
 the maps.
 
-The values of the steps were set on one study (the Xenium mouse pup) and are options: change them and look at
-the map. <name>.settings.txt keeps the values used.
+The size floor has no default: give --min-area-um2 or --min-hex (the script stops and asks for one). The other
+values have starting values set on one study (the Xenium mouse pup) and are options: change them and look at the
+map. <name>.settings.txt keeps the values used.
 
 Files in --out-dir: <name>.geojson (CartoScope ROIs: classes DOM.<CLASS>, domains DOM.<CLASS>/D###),
 <name>.assignments.tsv.gz (one row per hexagon), <name>.classes.tsv, <name>.subfloor.tsv (the groups under the
@@ -59,9 +60,12 @@ KNN_K = 6                   # the six neighbours of a hexagon
 TOP_FACTORS = 5             # factors listed per class and domain
 HEX_DECIMALS = 6            # probabilities are kept with six decimals, as cartoagent keeps them
 # Starting values, set on the Xenium mouse pup (18 µm hexagons) by the author of domains.py; cartoagent has no
-# defaults for them and names these in its help. The floor is given as an area so that it means the same on
-# hexagons of another width: 166 hexagons of 18 µm.
-DEFAULTS = {"smooth": 10, "min_area_um2": 46580.0, "alpha": 90.0, "link_factor": 1.6, "cos_cut": 0.90}
+# defaults for them and names these in its help. The size floor has no default (it changes the map most); the pup's
+# was 46,580 µm² (166 hexagons of 18 µm), named in the help of --min-area-um2.
+DEFAULTS = {"smooth": 10, "alpha": 90.0, "link_factor": 1.6, "cos_cut": 0.90}
+PUP_FLOOR_UM2 = 46580.0
+NO_FLOOR = ("Give the size floor of a domain with --min-hex N (hexagons) or --min-area-um2 A (µm²); it has no "
+            "default because it decides which small structures are left out.")
 CLASS_COLS = ["class", "raw_tokens", "label_status", "n_domains", "n_hex", "area_um2", "cohesion", "member_domains",
               "top_factors"]
 ASSIGN_COLS = ["x", "y", "topK", "factor", "domain", "component", "class"]
@@ -76,6 +80,12 @@ class PartitionError(ValueError):
 
 
 # ---------------------------------------------------------------- small pieces
+
+def hex_area_um2(pitch):
+    """The area (µm²) of one hexagon of a lattice whose centres are `pitch` µm apart: sqrt(3)/2 x pitch². The area of a
+    domain or class is its number of hexagons times this (in both packages), not the area of its outline."""
+    return math.sqrt(3) / 2.0 * float(pitch) ** 2
+
 
 def min_hex_from_area(area_um2, pitch):
     """Smallest hexagon count whose area reaches area_um2 µm² on a lattice of this pitch (a hexagon of centre spacing
@@ -172,9 +182,9 @@ def final_labels(dom, cls_of, n_domains, labels=None):
 
 def class_table(geojson, P, factor_ids, dom, n_domains, merges, pitch, names=None, labels=None):
     """One row per class of a partition GeoJSON made by domains.build_partition_geojson (CLASS_COLS). area_um2 is
-    the number of hexagons times the area of one hexagon."""
+    the number of hexagons times the area of one hexagon (hex_area_um2)."""
     from cartoagent_lite import domains as D
-    hex_area = math.sqrt(3) / 2.0 * float(pitch) ** 2
+    hex_area = hex_area_um2(pitch)
     raw = {}
     for t, lab in (labels or {}).items():
         raw.setdefault(lab, []).append(t)
@@ -392,7 +402,8 @@ def settings_text(label, model, src, res, s, box=None, rois=None, labels=None, f
              f"cos cut (domains merge into one class while their cosine similarity is at least this): "
              f"{s['cos_cut']:g}",
              f"class labels: {labels if labels else 'none (size ranks C01, C02, ..)'}",
-             "The values were set on one study (the Xenium mouse pup, 18 µm hexagons); they are starting values.",
+             "The size floor was given by the user. The other values, unless given, are starting values set on one "
+             "study (the Xenium mouse pup, 18 µm hexagons).",
              "Domains of one size are numbered in the order of their first hexagon."]
     return "\n".join(lines) + "\n"
 
@@ -412,14 +423,16 @@ def _parser():
     p.add_argument("--box", metavar="xmin,ymin,xmax,ymax", help="only the hexagons whose centre is in this box (µm)")
     p.add_argument("--roi", action="append", default=[], metavar="FILE",
                    help="only the hexagons whose centre is inside the ROIs of this GeoJSON file (repeatable)")
-    g = p.add_argument_group("values of the steps (defaults: starting values set on one study, the Xenium mouse pup)")
+    g = p.add_argument_group("values of the steps (the size floor has no default; the other defaults are starting "
+                             "values set on one study, the Xenium mouse pup)")
     g.add_argument("--smooth", type=int, default=d["smooth"], help=f"rounds of the majority vote (default "
                                                                     f"{d['smooth']})")
     f = g.add_mutually_exclusive_group()
     f.add_argument("--min-area-um2", type=float, default=None,
-                   help=f"size floor of a domain as an area in µm² (default {d['min_area_um2']:g}: 166 hexagons of "
-                        "18 µm)")
-    f.add_argument("--min-hex", type=int, default=None, help="size floor of a domain in hexagons, instead of an area")
+                   help=f"size floor of a domain as an area in µm² (no default; give it or --min-hex. The mouse pup "
+                        f"study used {PUP_FLOOR_UM2:g}, 166 hexagons of 18 µm)")
+    f.add_argument("--min-hex", type=int, default=None, help="size floor of a domain in hexagons, instead of an area "
+                                                             "(no default)")
     g.add_argument("--alpha", type=float, default=d["alpha"], help=f"alpha-shape radius in µm (default {d['alpha']:g})")
     g.add_argument("--link-factor", type=float, default=d["link_factor"],
                    help=f"hexagons of one label closer than this times the spacing are one domain (default "
@@ -467,9 +480,10 @@ def _run(args):
     from cartoagent_lite import region_counts as rc
     from cartoagent_lite.tables import write_tsv
     s = {k: getattr(args, k) for k in ("smooth", "alpha", "link_factor", "cos_cut")}
+    if args.min_hex is None and args.min_area_um2 is None:
+        raise PartitionError(NO_FLOOR)
     floor_as = "hex" if args.min_hex is not None else "area"
-    s["min_area_um2"] = None if floor_as == "hex" else (args.min_area_um2 if args.min_area_um2 is not None
-                                                        else DEFAULTS["min_area_um2"])
+    s["min_area_um2"] = None if floor_as == "hex" else args.min_area_um2
     floor = args.min_hex if floor_as == "hex" else s["min_area_um2"]
     if s["smooth"] < 0 or s["alpha"] <= 0 or s["link_factor"] <= 0 or floor <= 0:
         raise PartitionError("--smooth must be 0 or more; --alpha, --link-factor and the size floor must be above 0.")

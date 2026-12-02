@@ -639,49 +639,27 @@ def check_fixtures():
     raises(lambda: T.hexagons(cell_file), "is not a hexagon file")
 
 
-def check_molecules():
-    """molecule_table: the molecules of a point file, tile by tile, with the true coordinates, the columns in the
-    order of their names, a value as stored, a box with its edges, and the stops."""
-    step = T.tile_origin(Z, 0, 0)[2] / 4096
-
-    def point(u, v, **attrs):
-        return {"type": 1, "close": False, "rings": [[(u, v)]], "attrs": attrs}
-
-    west = [point(0, 4095, gene="Aa", count=1, m_K1=3, m_P1=("float", 0.25)),
-            point(2048, 2048, gene="Bb", count=2, m_K1="NA"),
-            point(4095, 0, gene="Cc", count=1, m_K1=("sint", -1), m_P1=1.0)]
-    east = [point(10, 4000, gene="Dd", count=1, m_K1=7, m_P1=("float", 0.5))]
-    fields = {"gene": "String", "count": "Number", "m_K1": "Mixed", "m_P1": "Number"}
-    path = os.path.join(TMP, "points.pmtiles")
-    toy.write_archive(path, {(Z, X0, Y0): toy.vector_tile([{"name": "mol", "features": west}]),
-                             (Z, X0 + 1, Y0): toy.vector_tile([{"name": "mol", "features": east}]),
-                             (Z - 1, X0 // 2, Y0 // 2): toy.vector_tile([{"name": "mol", "features": east}])},
-                      metadata={"vector_layers": [{"id": "mol", "fields": fields}]})
-    ox, oy, size = T.tile_origin(Z, X0, Y0)
-    out = os.path.join(TMP, "points.tsv")
-    res = T.molecule_table(path, out)
-    assert (res["rows"], res["tiles"], res["zoom"], res["columns"]) == (4, 2, Z, ["count", "gene", "m_K1", "m_P1"]), res
-    lines = read(out, "r").splitlines()
-    assert lines[0] == "x\ty\tcount\tgene\tm_K1\tm_P1", lines[0]
-    assert lines[1] == "%.3f\t%.3f\t1\tAa\t3\t0.250000" % (ox, oy - 4095 * step), lines[1]
-    assert lines[2].split("\t")[2:] == ["2", "Bb", "NA", ""], lines[2]          # no posterior stored: empty
-    assert lines[3].split("\t")[2:] == ["1", "Cc", "-1", "1.000000"], lines[3]
-    assert lines[4] == "%.3f\t%.3f\t1\tDd\t7\t0.500000" % (ox + size + 10 * step, oy - 4000 * step), lines[4]
-    # boxes: a molecule on the edge of a box is kept; two boxes are their union; a tile no box meets is not read
-    bx, by = ox + 2048 * step, oy - 2048 * step
-    one = T.molecule_table(path, out, boxes=[(bx - 1, by - 1, bx, by)])
-    assert (one["rows"], one["tiles"]) == (1, 1) and read(out, "r").splitlines()[1].split("\t")[3] == "Bb", one
-    two = T.molecule_table(path, out + ".gz", boxes=[(bx - 1, by - 1, bx, by), (ox + size, oy - size, ox + size + 5,
-                                                                              oy)])
-    with gzip.open(out + ".gz", "rt") as fh:
-        assert [ln.split("\t")[3] for ln in fh.read().splitlines()[1:]] == ["Bb", "Dd"] and two["rows"] == 2
-    none = T.molecule_table(path, out, boxes=[(ox + 5, oy - 50, ox + 6, oy - 40)])
-    assert none["rows"] == 0 and read(out, "r") == lines[0] + "\n", none      # the header is always written
-    assert T.molecule_table(path, out, zoom=Z - 1)["rows"] == 1
-    raises(lambda: T.molecule_table(path, out, zoom=Z + 1), "has no zoom")
-    raises(lambda: T.molecule_table(toy_archive(), out), "not only molecules")
-    raises(lambda: T.molecule_table(path, out, boxes=[(1, 1, 0, 0)]), "four numbers")
-    raises(lambda: T.molecule_table(path, os.path.join(TMP, "no-such-folder", "x.tsv")), "could not be written")
+def check_cell_parts():
+    """A cell stored as two pieces that do not touch (a SpaceRanger cell with a lone 2 µm bin) is one cell with two
+    parts, largest first; a hole is not a part; a box that meets only the small piece still finds the cell."""
+    layers = [{"id": "cells", "fields": {"cell_id": "String", "topK": "String"}}]
+    hole = list(reversed(square(420, 420, 60)))                  # the other winding: a hole
+    tile = toy.vector_tile([{"name": "cells", "features": [
+        {"rings": [square(100, 100, 20), square(200, 100, 200)], "attrs": {"cell_id": "two", "topK": "3"}},
+        {"rings": [square(400, 400, 100), hole], "attrs": {"cell_id": "holed", "topK": "1"}},
+        {"rings": [square(700, 700, 100)], "attrs": {"cell_id": "one"}}]}])
+    path = toy_archive("parts.pmtiles", tiles={(Z, X0, Y0): tile}, metadata={"vector_layers": layers})
+    cs = {c["id"]: c for c in T.cells(path)}
+    assert list(cs) == ["two", "holed", "one"]
+    two = cs["two"]
+    assert len(two["parts"]) == 2 and len(two["rings"]) == 2 and two["ring"] is two["parts"][0]
+    assert abs(T.ring_area(two["parts"][0])) > 50 * abs(T.ring_area(two["parts"][1])), "largest first"
+    assert len(cs["holed"]["parts"]) == 1 and len(cs["holed"]["rings"]) == 2, "a hole is not a part"
+    assert len(cs["one"]["parts"]) == 1 and "topK" not in cs["one"]["attrs"]
+    small = two["parts"][1]
+    box = (small[:, 0].min(), small[:, 1].min(), small[:, 0].max(), small[:, 1].max())
+    assert [c["id"] for c in T.cells(path, box=box)] == ["two"], "a box on the small piece finds its cell"
+    assert T.outer_rings([]) == []
 
 
 def check_script():
@@ -756,7 +734,7 @@ def check_image():
 def main():
     try:
         for check in (check_tile_numbers, check_directory, check_archive, check_stops, check_network, check_decoder,
-                      check_table, check_fixtures, check_molecules, check_image, check_script):
+                      check_table, check_fixtures, check_cell_parts, check_image, check_script):
             check()
             print(f"  ok {check.__name__}")
     finally:

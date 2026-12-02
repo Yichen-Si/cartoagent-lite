@@ -198,9 +198,11 @@ def test_files_and_tables():
 
 
 def test_script_stops():
-    for argv, words in ((["--dataset", "x", "--model", "m", "--box", "1,2"], "--box must be"),
-                        (["--dataset", "x", "--model", "m", "--smooth", "-1"], "--smooth must be 0 or more"),
-                        (["--dataset", "x", "--model", "m", "--factors", "a"], "--factors takes")):
+    floor = ["--min-hex", "9"]
+    for argv, words in ((["--dataset", "x", "--model", "m"], "Give the size floor of a domain with --min-hex"),
+                        (["--dataset", "x", "--model", "m", "--box", "1,2"] + floor, "--box must be"),
+                        (["--dataset", "x", "--model", "m", "--smooth", "-1"] + floor, "--smooth must be 0 or more"),
+                        (["--dataset", "x", "--model", "m", "--factors", "a"] + floor, "--factors takes")):
         err, out = io.StringIO(), io.StringIO()
         with redirect_stderr(err), redirect_stdout(out):
             code = PT.main(argv)

@@ -65,6 +65,13 @@ if "--help" in args:      # the sub-command check of punkst_run.require; not wri
              "conditional-de-region-pixel", "multi-conditional-de-pixel")
     lacks = os.environ.get("FAKE_PUNKST_LACKS", "").split(",")
     sys.exit(0 if args[0] in known and args[0] not in lacks else 1)
+if any(a.endswith("punkst-label-probe.pmtiles") for a in args):
+    # the version check of punkst_run.require (keeps_labels); not written to the log. FAKE_PUNKST_OLD=1: the
+    # answer of a punkst older than v0.1.5
+    with open(args[args.index("--out") + 1] + ".tsv", "w") as fh:
+        fh.write("#x\ty\tgene\tcount\tprobe_K1\tprobe_P1\n1.00\t1.00\tA\t1\t%s\t0.5\n"
+                 % ("" if os.environ.get("FAKE_PUNKST_OLD") else "3"))
+    sys.exit(0)
 log = os.environ.get("FAKE_PUNKST_LOG")
 if log:
     with open(log, "a") as fh:

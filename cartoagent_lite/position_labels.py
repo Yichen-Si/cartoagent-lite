@@ -153,7 +153,8 @@ def family(entry):
 def boundary_polygons(catalog, model, box):
     """The squares or cell outlines of a model whose bounding box meets `box` (µm), read with pmtiles_read from the
     Catalog's boundaries file (from the catalog's `local_dir`, a local copy of its folder, when the file is there): {"ids", "K" (the cluster, -1 where none), "rings" (outer rings), "x", "y" (the centre
-    of each ring's bounding box), "family", "source"}."""
+    of each ring's bounding box), "family", "source"}. One entry per outer ring: a cell in pieces that do not touch
+    gives one entry per piece, with the same id and cluster."""
     from cartoagent_lite import pmtiles_read as pt
     entry = catalog.factor(model)
     pm = entry.get("pmtiles") if isinstance(entry.get("pmtiles"), dict) else {}
@@ -167,10 +168,9 @@ def boundary_polygons(catalog, model, box):
         rows = list(pt.cells(str(path) if path is not None and path.is_file() else src, box=box))
     except pt.TilesError as e:
         raise PositionError(str(e)) from None
-    ids = [str(r["id"]) for r in rows]
-    raw = [r["attrs"].get("topK") for r in rows]
-    ks = np.array([_as_k(v) for v in raw], dtype=np.int64)
-    rings = [np.asarray(r["ring"], dtype=float) for r in rows]
+    ids = [str(r["id"]) for r in rows for _ in r["parts"]]
+    ks = np.array([_as_k(r["attrs"].get("topK")) for r in rows for _ in r["parts"]], dtype=np.int64)
+    rings = [np.asarray(part, dtype=float) for r in rows for part in r["parts"]]
     cx = np.array([(r[:, 0].min() + r[:, 0].max()) / 2 for r in rings]) if rings else np.zeros(0)
     cy = np.array([(r[:, 1].min() + r[:, 1].max()) / 2 for r in rings]) if rings else np.zeros(0)
     return {"ids": ids, "K": ks, "rings": rings, "x": cx, "y": cy, "family": family(entry), "source": src}

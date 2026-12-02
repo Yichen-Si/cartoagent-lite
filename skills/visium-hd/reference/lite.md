@@ -29,11 +29,10 @@ The scripts look for punkst in this order: `--punkst PATH`; the variable `CARTOA
 the working folder; `punkst` on `PATH`; else they download the punkst release build for this machine. The skill
 `spatial-maps` (its `reference/lite.md`, section *punkst*) has the details.
 
-Many Visium HD Datasets store a factor label as numbers in some tiles and as text in others. The released punkst
-then writes the label column empty for whole tiles, and a script stops with "Most molecules read from ... have no
-label of the model". The records are all there; only the labels were lost on reading. Tell the user, and ask for a
-punkst build that has the fix (given with `--punkst PATH` or `CARTOAGENT_PUNKST`). Do not go on with
-`--allow-partial-labels` for shares you will report.
+punkst v0.1.5 or newer is needed (the scripts download it). When a script stops with "The punkst at ... is older
+than v0.1.5" or "Most molecules read from ... have no label of the model", tell the user, and ask for punkst v0.1.5
+or newer (given with `--punkst PATH` or `CARTOAGENT_PUNKST`). Do not go on with `--allow-partial-labels` for shares
+you will report.
 
 ## 1 · Find a Dataset and its layers
 

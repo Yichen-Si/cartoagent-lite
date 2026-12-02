@@ -12,12 +12,13 @@ Standard library only.
 Where the program comes from (`find`, in this order):
   1. the path given (an option of the script);
   2. $CARTOAGENT_PUNKST (the name cartoagent reads too); then the older name $CARTOAGENT_LITE_PUNKST;
-  3. <work>/punkst/bin/punkst, left by an earlier download into the working folder;
+  3. <work>/punkst/bin/punkst, left by an earlier download into the working folder (not one of another release:
+     the release of today is then downloaded over it);
   4. `punkst` on PATH.
 When none is there, `download` fetches the release's SHA256SUMS, picks the build it lists for this machine (system
 and CPU from `machine_key`, on Linux also the CPU tier and glibc; `pick_asset`), fetches it, checks it against
 SHA256SUMS, unpacks it into <work>/punkst/, runs it once and writes <work>/punkst/RELEASE.txt. A release that lists
-no build for this machine stops the script with one sentence (PunkstError). The release of today (v0.1.4) has
+no build for this machine stops the script with one sentence (PunkstError). The release of today (v0.1.5) has
 builds for Linux x86_64 and for macOS (arm64 and x86_64); a release that gains Windows files
 (punkst-<version>-windows-x86_64.zip) needs no change here.
 
@@ -25,13 +26,15 @@ ALLOW_DOWNLOAD: cartoagent sets it to False when it imports this module (cartoag
 command ever downloads punkst, also when it calls a function of this package.
 
 `require(binary, subcommands)` is the version check: punkst has no --version, so a script asks for the
-sub-commands it needs.
+sub-commands it needs, and reads a three-molecule file of its own with the punkst it found (`keeps_labels`): a punkst
+older than v0.1.5 writes that file's label column empty, and the script stops with one sentence.
 
 punkst runs with this process's environment unchanged, so the certificate bundle (SSL_CERT_FILE, CURL_CA_BUNDLE)
 and the proxy (HTTPS_PROXY, NO_PROXY) of the session reach its own https reads. A failed punkst run raises
 PunkstError with the last lines punkst printed.
 """
 
+import base64
 import hashlib
 import io
 import os
@@ -41,6 +44,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -48,14 +52,16 @@ import zipfile
 from pathlib import Path
 
 # The punkst release downloaded when no punkst is found: the web folder that holds its files.
-# punkst v0.1.4 (https://github.com/Yichen-Si/punkst/releases) is the first release with the https fix (punkst reads
-# SSL_CERT_FILE / CURL_CA_BUNDLE and says why a remote read failed) and with macOS builds. A newer release is a
-# change of this one line, and $CARTOAGENT_LITE_PUNKST_RELEASE (RELEASE_ENV) overrides it without a code change.
+# punkst v0.1.5 (https://github.com/Yichen-Si/punkst/releases, 2026-12-02) is the oldest punkst the scripts accept
+# (`require`, `keeps_labels`). v0.1.4 was the first
+# release with the https fix (punkst reads SSL_CERT_FILE / CURL_CA_BUNDLE and says why a remote read failed) and with
+# macOS builds. A newer release is a change of this one line, and $CARTOAGENT_LITE_PUNKST_RELEASE (RELEASE_ENV)
+# overrides it without a code change.
 # The version and the oldest
 # glibc of each build come from the file names in the release's SHA256SUMS
 # (punkst-<version>-linux-<tier>-glibc<min>.tar.gz, as punkst's script/package_linux_release.sh names them), so
 # they need no setting of their own.
-RELEASE_URL = "https://github.com/Yichen-Si/punkst/releases/download/v0.1.4"
+RELEASE_URL = "https://github.com/Yichen-Si/punkst/releases/download/v0.1.5"
 RELEASE_ENV = "CARTOAGENT_LITE_PUNKST_RELEASE"
 SUMS = "SHA256SUMS"
 RELEASE_FILE = "RELEASE.txt"       # <work>/punkst/RELEASE.txt: which release, file and sha256 a download was
@@ -100,8 +106,9 @@ def _usable(path):
 
 def find(given=None, work=None, env=None):
     """The punkst to use as a path string: `given`, then $CARTOAGENT_PUNKST, then the older $CARTOAGENT_LITE_PUNKST,
-    then <work>/punkst/bin/punkst, then `punkst` on PATH; None when there is none. A given path or a variable that
-    is not an executable file is a PunkstError (it names the fix), not a reason to look further."""
+    then <work>/punkst/bin/punkst (unless its RELEASE.txt names another release than release_tag()), then `punkst`
+    on PATH; None when there is none. A given path or a variable that is not an executable file is a PunkstError (it
+    names the fix), not a reason to look further."""
     env = os.environ if env is None else env
     for value, what in ((given, "The punkst given"), (env.get(ENV), f"${ENV}"), (env.get(OLD_ENV), f"${OLD_ENV}")):
         if value:
@@ -109,9 +116,22 @@ def find(given=None, work=None, env=None):
                 raise PunkstError(f"{what} ({value}) is not an executable file; give the path of the punkst "
                                   "program itself.")
             return str(value)
-    if work is not None and _usable(bundled(work)):
+    if work is not None and _usable(bundled(work)) and _downloaded_release(work) in (None, release_tag()):
         return str(bundled(work))
     return shutil.which("punkst")
+
+
+def _downloaded_release(work):
+    """The release that <work>/punkst/RELEASE.txt names (such as v0.1.4), or None when there is no such line."""
+    try:
+        with open(Path(work) / "punkst" / RELEASE_FILE, encoding="utf-8") as fh:
+            for line in fh:
+                key, _, value = line.rstrip("\n").partition("\t")
+                if key == "release":
+                    return value or None
+    except OSError:
+        pass
+    return None
 
 
 def cpu_tier(cpuinfo_text):
@@ -207,7 +227,7 @@ def release_url(env=None):
 
 
 def release_tag(url=None):
-    """The last part of the release folder (its tag, such as v0.1.4), for messages."""
+    """The last part of the release folder (its tag, such as v0.1.5), for messages."""
     return (url or release_url()).rsplit("/", 1)[-1]
 
 
@@ -414,13 +434,63 @@ _REQUIRED = {}     # {(program path, sub-command): True | the PunkstError senten
 
 
 def require(binary, subcommands, runner=None):
-    """Check that the punkst at `binary` has every sub-command of `subcommands` (punkst has no --version, so this is
-    the version check): runs `<binary> <sub-command> --help` once per program and sub-command in this process.
-    Returns `binary`; PunkstError naming the first sub-command it lacks. missing_subcommands lists them all."""
+    """Check that the punkst at `binary` has every sub-command of `subcommands` and is v0.1.5 or newer (punkst has no
+    --version, so this is the version check): runs `<binary> <sub-command> --help` once per program and sub-command
+    in this process, and `keeps_labels` once per program. Returns `binary`; PunkstError naming the first
+    sub-command it lacks, or saying that it is older than v0.1.5. missing_subcommands lists them all."""
     lacking = missing_subcommands(binary, subcommands, runner)
     if lacking:
         raise PunkstError(too_old_sentence(binary, lacking[0]))
+    if not keeps_labels(binary):
+        raise PunkstError(old_labels_sentence(binary))
     return binary
+
+
+# A molecule file of one tile with three molecules (written by tests/pmtiles_toy.py; tests/test_punkst_run.py reads
+# it back). Its column probe_K1 holds 3, the text NA and 7. punkst v0.1.5 or newer exports 3, -1, 7; an older punkst
+# exports the column empty for the two numbers, as it does for whole tiles of real Datasets.
+LABEL_PROBE = base64.b64decode(
+    "UE1UaWxlcwN/AAAAAAAAAB8AAAAAAAAAngAAAAAAAABzAAAAAAAAABEBAAAAAAAAAAAAAAAAAAARAQAAAAAAAJMAAAAAAAAAAQAA"
+    "AAAAAAABAAAAAAAAAAEAAAAAAAAAAQICARISAAAAAAAAAADoXgEA6F4BABJ0rwAAdK8AAB+LCAAAAAAAAhNjXHpt1dVVTIyTGRkB"
+    "X0GhqwsAAAAfiwgAAAAAAAITq1YqS00uyS+Kz0msTC0qVrJSiK5WykwB0kq5+TlKOgpKaZmpOSkgiWql9NS8VJBMcElRZl46SDI5"
+    "vzSvBCTkV5qblFoEEiooyk9Kjfc2BIn6ZlakpiAEAwyRlNbWxtYCAMX+tQp+AAAAH4sIAAAAAAACE5OazljBxMWcm58jJCzEwcDA"
+    "yMjExMwswajEynmB/wK/kKAQGwMLUJAVLLRAfoE8WB0bUIidmQMs+EHvg54US3pqXqoUa3J+aV6JFEdBUX5Sary3IYwVYKjEzMXo"
+    "qMSkwAjEzEqsogwMDPYgMSclFi4mP0cQ0xkoxQ6WarDTaFAAAH9eA5yaAAAA")
+LABEL_PROBE_NAME = "punkst-label-probe.pmtiles"
+MIN_VERSION = "v0.1.5"
+_KEEPS = {}        # {program path: False when it is older than MIN_VERSION}, per process
+
+
+def keeps_labels(binary):
+    """False when the punkst at `binary` is older than v0.1.5: it exports LABEL_PROBE (a local file, no network,
+    about 0.03 s, once per program in this process) with the label of its first molecule empty. True otherwise,
+    also when punkst wrote no table (the sub-command check and the run itself then say what is wrong)."""
+    key = str(binary)
+    if key not in _KEEPS:
+        ok = True
+        tmp = tempfile.mkdtemp(prefix="cartoagent_lite_punkst_")
+        try:
+            src = os.path.join(tmp, LABEL_PROBE_NAME)
+            with open(src, "wb") as fh:
+                fh.write(LABEL_PROBE)
+            subprocess.run([key, "export-pmtiles", "--in", src, "--tile-size", str(TILE_SIZE), "--out",
+                            os.path.join(tmp, "probe")], capture_output=True, text=True, timeout=60)
+            with open(os.path.join(tmp, "probe.tsv"), encoding="utf-8") as fh:
+                rows = [ln.rstrip("\n").split("\t") for ln in fh.read().splitlines()[:2]]
+            if len(rows) == 2 and "probe_K1" in rows[0]:
+                at = rows[0].index("probe_K1")
+                ok = not (at < len(rows[1]) and rows[1][at] == "")
+        except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+            ok = True
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        _KEEPS[key] = ok
+    return _KEEPS[key]
+
+
+def old_labels_sentence(binary):
+    return (f"The punkst at {binary} is older than {MIN_VERSION} and loses the labels of molecules and cells in "
+            f"many Datasets; update punkst to {MIN_VERSION} or newer.")
 
 
 def too_old_sentence(binary, subcommand):

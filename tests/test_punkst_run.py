@@ -41,10 +41,10 @@ V4 = V3.replace("abm", "abm avx512f avx512bw avx512cd avx512dq avx512vl")
 PLAIN = "processor\t: 0\nflags\t\t: fpu sse sse2 avx lzcnt\n"
 NO_LZCNT = "flags\t\t: avx avx2 bmi1 bmi2 f16c fma movbe avx512f avx512bw avx512cd avx512dq avx512vl\n"
 # the release lite downloads from (see RELEASE_URL); the name FORK is from the time it was a fork's interim release
-FORK = "https://github.com/Yichen-Si/punkst/releases/download/v0.1.4"
-FORK_PLAIN = "punkst-0.1.4-linux-x86_64-glibc2.28.tar.gz"
-FORK_V3 = "punkst-0.1.4-linux-x86_64-v3-glibc2.28.tar.gz"
-FORK_V4 = "punkst-0.1.4-linux-x86_64-v4-glibc2.28.tar.gz"
+FORK = "https://github.com/Yichen-Si/punkst/releases/download/v0.1.5"
+FORK_PLAIN = "punkst-0.1.5-linux-x86_64-glibc2.28.tar.gz"
+FORK_V3 = "punkst-0.1.5-linux-x86_64-v3-glibc2.28.tar.gz"
+FORK_V4 = "punkst-0.1.5-linux-x86_64-v4-glibc2.28.tar.gz"
 ENV_KEYS = (pr.ENV, pr.OLD_ENV, pr.RELEASE_ENV, "SSL_CERT_FILE", "CURL_CA_BUNDLE", "http_proxy", "https_proxy", "HTTP_PROXY",
             "HTTPS_PROXY", "no_proxy", "NO_PROXY", "all_proxy", "ALL_PROXY")
 
@@ -141,9 +141,9 @@ def check_release_folder():
     assert pr.RELEASE_ENV == "CARTOAGENT_LITE_PUNKST_RELEASE"
     assert pr.release_url({}) == FORK
     assert pr.release_url({pr.RELEASE_ENV: ""}) == FORK, "an empty value is no override"
-    up = "https://github.com/Yichen-Si/punkst/releases/download/v0.1.5"
+    up = "https://github.com/Yichen-Si/punkst/releases/download/v0.1.6"
     assert pr.release_url({pr.RELEASE_ENV: up + "/"}) == up
-    assert pr.release_tag(FORK) == "v0.1.4" and pr.release_tag(up) == "v0.1.5"
+    assert pr.release_tag(FORK) == "v0.1.5" and pr.release_tag(up) == "v0.1.6"
 
 
 def check_pick_asset():
@@ -152,9 +152,9 @@ def check_pick_asset():
     assert pr.pick_asset(fork, "x86_64-v3", "2.28", "t") == FORK_V3
     assert pr.pick_asset(fork, "x86_64-v4", "2.39", "t") == FORK_V4
     # too old a glibc: one sentence naming both versions, no download
-    msg = raises(lambda: pr.pick_asset(fork, "x86_64-v3", (2, 17), "v0.1.4"), "needs glibc 2.28 or newer")
+    msg = raises(lambda: pr.pick_asset(fork, "x86_64-v3", (2, 17), "v0.1.5"), "needs glibc 2.28 or newer")
     assert msg == ("Reading the molecules of a Dataset needs punkst, and none was found; the punkst release "
-                   "v0.1.4 needs glibc 2.28 or newer, and this machine has glibc 2.17. Install punkst built for "
+                   "v0.1.5 needs glibc 2.28 or newer, and this machine has glibc 2.17. Install punkst built for "
                    "this machine and set CARTOAGENT_PUNKST to it, or run this in a session with a newer "
                    "Linux."), msg
     # a release with builds for two glibc versions (as upstream v0.1.3 has): the newest one this machine runs
@@ -165,7 +165,7 @@ def check_pick_asset():
     assert pr.pick_asset(up, "x86_64", (2, 17), "t") == "punkst-0.1.3-linux-x86_64-glibc2.17.tar.gz"
     raises(lambda: pr.pick_asset(fork.replace(FORK_V4, "other.tar.gz"), "x86_64-v4", (2, 35), "t"),
            "lists no Linux x86_64-v4 build")
-    two = fork + f"{'1' * 64}  punkst-v0.1.4-linux-x86_64-glibc2.28.tar.gz\n"
+    two = fork + f"{'1' * 64}  punkst-v0.1.5-linux-x86_64-glibc2.28.tar.gz\n"
     raises(lambda: pr.pick_asset(two, "x86_64", (2, 35), "t"), "several versions")
     # SHA256SUMS lines with '*' or a folder in front of the name
     assert pr.parse_sums(f"{'a' * 64} *dist/{FORK_V3}\n") == {FORK_V3: "a" * 64}
@@ -183,7 +183,7 @@ def check_glibc():
     return f"  ok: glibc (this machine: {'none' if have is None else '.'.join(map(str, have))})"
 
 
-def tarball(top="punkst-0.1.4-linux-x86_64-glibc2.28", extra=None, lib=True, dirs=False):
+def tarball(top="punkst-0.1.5-linux-x86_64-glibc2.28", extra=None, lib=True, dirs=False):
     """A made-up release tarball: <top>/bin/punkst, <top>/bin/env-check, <top>/lib/libz.so.1 (lib=False: none),
     <top>/README.md; top '' puts them at the root. dirs=True adds folder entries, as tar -czf writes them."""
     pre = f"{top}/" if top else ""
@@ -231,7 +231,7 @@ def opener_for(files, seen, urls=None):
 
 def check_download_and_checksum():
     data_plain = tarball()
-    data_v3 = tarball("punkst-0.1.4-linux-x86_64-v3-glibc2.28")
+    data_v3 = tarball("punkst-0.1.5-linux-x86_64-v3-glibc2.28")
     sums = sums_of({FORK_PLAIN: data_plain, FORK_V3: data_v3})
     files = {pr.SUMS: sums, FORK_PLAIN: data_plain, FORK_V3: data_v3}
     notes = []
@@ -246,10 +246,10 @@ def check_download_and_checksum():
         assert os.path.isfile(os.path.join(work, "punkst", "lib", "libz.so.1"))
         assert os.path.isfile(os.path.join(work, "punkst", "bin", "env-check"))
         assert urls == [f"{FORK}/{pr.SUMS}", f"{FORK}/{FORK_PLAIN}"], urls
-        assert any("v0.1.4" in n and "github.com" in n for n in notes), notes
+        assert any("v0.1.5" in n and "github.com" in n for n in notes), notes
         assert any("matches" in n for n in notes), notes
         rel = open(os.path.join(work, "punkst", pr.RELEASE_FILE)).read()
-        assert "release\tv0.1.4\n" in rel and f"file\t{FORK_PLAIN}\n" in rel, rel
+        assert "release\tv0.1.5\n" in rel and f"file\t{FORK_PLAIN}\n" in rel, rel
     # $CARTOAGENT_LITE_PUNKST_RELEASE: the files come from that folder
     other = "https://example.org/releases/v9"
     with environ(**{pr.RELEASE_ENV: other + "/"}):
@@ -272,7 +272,7 @@ def check_download_and_checksum():
                                          runner=ok, url=FORK), "glibc version could not be read")
     finally:
         pr.glibc_version = saved
-    assert seen == [] and "v0.1.4" in msg, (seen, msg)
+    assert seen == [] and "v0.1.5" in msg, (seen, msg)
     # a tarball that does not match SHA256SUMS is refused and not unpacked
     work = os.path.join(TMP, "dl2")
     bad = (f"{'0' * 64}  {FORK_PLAIN}\n").encode()
@@ -323,7 +323,7 @@ def check_unpack_layouts():
     assert not os.path.exists(os.path.join(TMP, "up", "nobin", "punkst.unpacking"))
     two = tarball(extra=[("second/bin/punkst", b"x", 0o755)])
     raises(lambda: pr.unpack(two, os.path.join(TMP, "up", "two", "punkst")), "holds no bin/punkst")
-    evil = tarball(extra=[("punkst-0.1.4-linux-x86_64-glibc2.28/../../evil", b"x", 0o644)])
+    evil = tarball(extra=[("punkst-0.1.5-linux-x86_64-glibc2.28/../../evil", b"x", 0o644)])
     raises(lambda: pr.unpack(evil, os.path.join(TMP, "up", "evil", "punkst")), "not a plain file")
     assert not os.path.exists(os.path.join(TMP, "evil"))
     buf = io.BytesIO()
@@ -348,7 +348,7 @@ def check_stops():
             msg = raises(lambda: pr.download(work, opener=opener_for(linux_only, seen), note=lambda m: None,
                                              system="Darwin", machine="arm64"), "has no build")
             assert msg == ("Reading the molecules of a Dataset needs punkst, and none was found; the punkst release "
-                           "v0.1.4 has no build for macOS arm64. Install punkst and set CARTOAGENT_PUNKST to "
+                           "v0.1.5 has no build for macOS arm64. Install punkst and set CARTOAGENT_PUNKST to "
                            "it."), msg
             assert seen == [pr.SUMS] and not os.path.exists(os.path.join(work, "punkst")), seen
             msg = raises(lambda: pr.download(work, opener=opener_for(linux_only, []), note=lambda m: None,
@@ -472,6 +472,57 @@ def check_require():
     assert pr.missing_subcommands("/nowhere/punkst", ["a"], counting) == [] and calls == ["a"]
     assert pr.missing_subcommands("/nowhere/punkst", ["a"]) == [], "the answer is kept"
     assert pr.missing_subcommands(os.path.join(TMP, "nothing-here"), ["export-pmtiles"]) == ["export-pmtiles"]
+
+
+def check_version():
+    """The check for punkst v0.1.5 or newer: the three-molecule file is the one tests/pmtiles_toy.py writes; a
+    punkst that exports it with the first label empty is refused with one sentence; a stand-in that writes no
+    table passes; a download of another release left in the working folder is not used."""
+    import pmtiles_toy as toy
+
+    def point(u, v, **attrs):
+        return {"type": 1, "close": False, "rings": [[(u, v)]], "attrs": attrs}
+
+    feats = [point(1000, 1000, gene="A", count=1, probe_K1=3, probe_P1=("float", 0.5)),
+             point(2000, 2000, gene="B", count=1, probe_K1="NA"),
+             point(3000, 3000, gene="C", count=1, probe_K1=7, probe_P1=("float", 0.25))]
+    fields = {"gene": "String", "count": "Number", "probe_K1": "Mixed", "probe_P1": "Number"}
+    path = os.path.join(TMP, "probe.pmtiles")
+    toy.write_archive(path, {(18, 131080, 131060): toy.vector_tile([{"name": "mol", "features": feats}])},
+                      metadata={"vector_layers": [{"id": "mol", "fields": fields}]})
+    assert open(path, "rb").read() == pr.LABEL_PROBE, "LABEL_PROBE is not the file this test writes"
+
+    def stand_in(name, first_label):
+        return executable(os.path.join(TMP, name, "punkst"),
+                          "#!/bin/sh\ncase \"$*\" in *--help*) exit 0;; esac\nout=\"\"\n"
+                          "while [ $# -gt 0 ]; do if [ \"$1\" = \"--out\" ]; then out=\"$2\"; fi; shift; done\n"
+                          "printf '#x\\ty\\tgene\\tcount\\tprobe_K1\\tprobe_P1\\n1\\t1\\tA\\t1\\t"
+                          + first_label + "\\t0.5\\n' > \"$out.tsv\"\n")
+
+    new, old = stand_in("v015", "3"), stand_in("v014", "")
+    assert pr.keeps_labels(new) and pr.require(new, ["export-pmtiles"]) == new
+    assert not pr.keeps_labels(old)
+    msg = raises(lambda: pr.require(old, ["export-pmtiles"]), "older than v0.1.5")
+    assert msg == (f"The punkst at {old} is older than v0.1.5 and loses the labels of molecules and cells in many "
+                   "Datasets; update punkst to v0.1.5 or newer."), msg
+    silent = executable(os.path.join(TMP, "silent", "punkst"), "#!/bin/sh\nexit 0\n")
+    assert pr.keeps_labels(silent) and pr.keeps_labels(os.path.join(TMP, "no-punkst-here"))
+    # a download of another release is passed over; one of this release, or one without RELEASE.txt, is used
+    work = os.path.join(TMP, "work-release")
+    bundled = executable(str(pr.bundled(work)))
+    rel = os.path.join(work, "punkst", pr.RELEASE_FILE)
+    assert pr.find(None, work, env={}) == bundled
+    old_path = os.environ.get("PATH", "")
+    os.environ["PATH"] = os.path.join(TMP, "empty")
+    try:
+        with open(rel, "w") as fh:
+            fh.write("release\tv0.1.4\nfile\tx.tar.gz\n")
+        assert pr.find(None, work, env={}) is None
+        with open(rel, "w") as fh:
+            fh.write(f"release\t{pr.release_tag()}\n")
+        assert pr.find(None, work, env={}) == bundled
+    finally:
+        os.environ["PATH"] = old_path
 
 
 def check_no_download_switch():
@@ -628,7 +679,7 @@ def check_release():
     assert n == 33677, n
 
 
-CHECKS = [check_finder_order, check_tier, check_release_folder, check_pick_asset, check_glibc,
+CHECKS = [check_version, check_finder_order, check_tier, check_release_folder, check_pick_asset, check_glibc,
           check_download_and_checksum, check_unpack_layouts, check_stops, check_other_systems, check_require,
           check_no_download_switch, check_download_proxy, check_command_lists,
           check_remote_failure, check_release]

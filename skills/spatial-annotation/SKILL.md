@@ -26,8 +26,8 @@ failures. Read the commands page before the first round on a new slide.
 
 **Where it runs.** The scripts need a server and local data: the model fits of the slide and a finished region
 run made from them (skill `tissue-domains`). Every step after that is Python on local files, with no outside
-program; only sub-factorize runs punkst again. With the installed command the loop also runs on a deployed Dataset
-with no new fit, on a quick partition of its published hexagons.
+program; only sub-factorize runs punkst again. One short route runs anywhere, also in a hosted session: the
+regions of a quick partition of a deployed Dataset are named with no fit (*From a deployed Dataset, no fit*, below).
 
 To name every label of one layer once, in one joint request, use skill `annotate-factors`. This skill is the loop
 around regions.
@@ -39,7 +39,7 @@ around regions.
 | check the marker reference and the anatomy reference | yes | yes |
 | round 0: evidence packets of the factors, the merge of your proposals | yes, on a region run | yes |
 | regions and fine domains from a finished region run (tree or peel) | yes | yes |
-| regions from a deployed Dataset with no new fit (a quick partition) | not yet | yes |
+| regions from a deployed Dataset with no new fit (a quick partition) | yes, the short route below | yes |
 | evidence packets of regions and domains, the merge of your proposals | yes | yes |
 | the anatomy gate, with the check of expected neighbours | yes | yes |
 | the local review page: map, evidence, label history, lights, compare mode | yes | yes |
@@ -107,6 +107,36 @@ page gives, rule 5 by this procedure.
 **Inputs.** Both checks of the reference files must pass. Read the untestable terms (no positive marker on the
 panel) to the user: they are never a hit, which is "not measured", not "tested and absent". Write neither file
 yourself unless the user asks you to draft one; a draft is theirs to correct before it is used.
+
+## From a deployed Dataset, no fit
+
+A short route for a public Dataset, when the user wants names for its regions and has no fits of their own.
+
+1. Make a quick partition of the Dataset (skill `tissue-domains`, quick route). The user gives the size floor. Its
+   classes are the regions; its domains can be a second layer.
+2. Build the inputs from the partition and a model the user chooses: the annotation view of these regions, the
+   factor make-up of each region, each region's genes, the evidence packets and a names table.
+3. Read the region packets and write one proposal per region, as in the naming pass below. Merge them.
+4. Write the names table and the map with the names in its legend. Look at the map, then show both to the user.
+
+The later steps run on this view as they are: the hits of a marker reference, the anatomy gate with the check of
+expected neighbours (the user gives both reference files), the review page, the status of every name, rounds, the
+stop rule, a release, combine, and region outlines as ROI files.
+
+Say these limits to the user:
+
+- The regions are areas where one factor leads, grouped by similarity. They are not tested over repeated fits, and
+  a structure under the size floor is in no region.
+- By default a region's genes are worked out from its factor make-up and the factors' published gene tables. They
+  say the make-up again in genes; they are not a second line of evidence, and for a small region they can differ
+  from what is measured there. The molecules inside the outlines can be counted instead when the user asks; that
+  is measured, and slower. Offer it before a small region's name is relied on.
+- No home check was run, so every light is grey: not measured. Fine domains, sub-factorize and the suggestion of
+  model sizes need local fits and are not part of this route.
+- The factor names at the start are the Dataset's own. When an AI wrote them they are drafts that cite no gene, so
+  they are provisional; round 0 can be done from the factor packets instead.
+- The whole frame is one Tissue section, number 0.
+- Every name is a draft. The scripts never mark a name approved; approval is the user's word.
 
 ## Phase 2: the loop (round i = 1, 2, ...)
 

@@ -39,7 +39,7 @@ The script looks for punkst in this order:
 6. when the release has no build for this machine, it stops with one sentence: install punkst and set
    `CARTOAGENT_PUNKST` to it.
 
-The release of today, punkst v0.1.4, has builds for Linux x86_64 (glibc 2.17 or newer) and for macOS (arm64 and
+The release of today, punkst v0.1.5, has builds for Linux x86_64 (glibc 2.17 or newer) and for macOS (arm64 and
 x86_64); on Windows punkst must be installed. `CARTOAGENT_LITE_PUNKST_RELEASE` set to the download address of
 another release's files uses
 that one instead. A punkst that lacks a sub-command the script needs is refused with one sentence ("too old").
@@ -127,8 +127,7 @@ A colour is a name (`white`, `yellow`) or a hex code; several are joined by `+`.
   and finer when the region is small. A pixel with molecules of two factors shows a mix of their colours.
 - **punkst** is needed only for `factors` and `genes`. Images, hexagons, cells and `source=ready` are read in
   Python, so a stack of those runs where punkst cannot be had.
-- Where the molecules of the box carry no factor label, the Catalog's ready-made factor picture is used and the
-  caption file says so.
+- punkst v0.1.5 or newer is needed. The Catalog's ready-made factor picture is drawn only with `source=ready`.
 
 **The view of a Bookmark.** `--from` takes a Bookmark file (the JSON that CartoScope downloads or that
 `bookmark_file.py write` makes) or a Bookmark settings file (YAML), and draws what CartoScope would show:

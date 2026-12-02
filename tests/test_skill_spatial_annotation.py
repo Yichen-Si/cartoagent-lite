@@ -2,7 +2,8 @@
 # Provenance: authored for cartoagent-lite 2026-12-02 (one SKILL.md shared with cartoagent, ADR 0022 of cartoagent).
 #   Transform: author. Offline (the --help check needs numpy).
 """The spatial-annotation skill: SKILL.md names no script, command or option of either tool, says which commands page
-to follow, where it runs (a server and local data) and what the scripts do and do not do yet; reference/lite.md names
+to follow, where it runs (a server and local data; the short route for a deployed Dataset anywhere, with its limits)
+and what the scripts do and do not do yet; reference/lite.md names
 only scripts, sub-commands and options that exist and points to the runbook; the skill stays generic; cartoagent's own
 pages are not in lite.
 
@@ -24,8 +25,9 @@ FILES = ("SKILL.md", os.path.join("reference", "lite.md"))
 OPT = re.compile(r"(?<![\w-])(--[a-z][\w-]*)(?![\w-])")
 SUBS = {"catalog": ("check", "evidence", "merge"), "anatomy_gate": ("check", "run"),
         "factor_catalog": ("build", "round", "stop", "release"), "subfactor": ("combine", "subfactorize", "stale"),
-        "annotview": ("build", "merge", "serve"), "qc_checks": ("mask", "artefact"), "tree_route": ("run",)}
-PLAIN = ("ksuggest", "hex_outline")
+        "annotview": ("build", "merge", "serve"), "qc_checks": ("mask", "artefact"), "tree_route": ("run",),
+        "region_names": ("inputs", "names")}
+PLAIN = ("ksuggest", "hex_outline", "partition")
 
 from test_skill_marker_dotplot import GENERIC  # noqa: E402
 
@@ -68,7 +70,16 @@ def check_skill_md():
     table = [ln for ln in text.splitlines() if ln.startswith("| ") and ln.count("|") == 4]
     later = [ln for ln in table if re.search(r"\|\s*not yet\s*\|\s*yes\s*\|$", ln)]
     never = [ln for ln in table if re.search(r"\|\s*no\s*\|\s*yes\s*\|$", ln)]
-    assert len(later) == 1 and "no new fit" in later[0], later
+    assert not later, later                                          # the short route does it since 2026-12-02
+    route = [ln for ln in table if "no new fit" in ln]
+    assert len(route) == 1 and re.search(r"\|\s*yes, the short route below\s*\|\s*yes\s*\|$", route[0]), route
+    short = text.split("## From a deployed Dataset, no fit", 1)
+    assert len(short) == 2, "the short route has its own section"
+    short = short[1].split("\n## ", 1)[0]
+    for words in ("The user gives the size floor", "not tested over repeated fits", "under the size floor",
+                  "not a second line of evidence", "every light is grey", "need local fits",
+                  "Every name is a draft", "approval is the user's word"):
+        assert words in short, words
     assert len(never) == 1 and "approved names" in never[0], never
     for words in ("Round 0 is genes only", "Names cite shown genes", "it never confirms", "not contradicted",
                   "**draft** until the user", "The tools call no network and no LLM",
@@ -112,8 +123,10 @@ def check_options():
     assert not bad, f"reference/lite.md names options that no script has: {bad}"
     tail = lite.split("## Not done by the scripts yet", 1)
     assert len(tail) == 2 and "no new fit" in tail[1] and "Approved names" in tail[1]
+    route = lite.split("## From a deployed Dataset, no fit", 1)
+    assert len(route) == 2 and "**What still needs local fits**" in route[1]
     for words in ("They need a server and local data", "runbooks/annotation_loop.md", "docs/catalog_format.md",
-                  "ProfileRequired", "Never pick K yourself"):
+                  "ProfileRequired", "Never pick K yourself", "never approved"):
         assert words in lite, words
 
 

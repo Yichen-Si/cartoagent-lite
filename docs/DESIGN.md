@@ -61,7 +61,7 @@ Current operations and their elimination paths:
 | Operation | Class | Path |
 |---|---|---|
 | Alias / factor-summary / pseudobulk / bulk-DE read | read | published S3 object — done, headless |
-| Per-ROI factor & gene composition | compute | `cartoagent_lite/roi_annotate.py` (molecules read with punkst, or in Python where punkst gives no labels; pmpoint until 2026-11-30) — done, headless |
+| Per-ROI factor & gene composition | compute | `cartoagent_lite/roi_annotate.py` (molecules read with punkst; pmpoint until 2026-11-30) — done, headless |
 | XR cell boundaries | compute | `cartoagent_lite/pmtiles_read.py` (Python; pmpoint export-polygon until 2026-11-30, same table) — done, headless |
 | Compare>Conditional | compute | **K1/P1 reconstruction — validated headless 2026-08-10 with pmpoint's table; the molecules are read with punkst since 2026-11-30** (`cartoagent_lite/conditional.py`; 99.809 % of browser-reported gene rows exact, `docs/conditional_parity.md`). The browser is no longer required |
 | ROI enrichment FC/p columns | compute | browser grids (apiRef) — no headless parity yet |

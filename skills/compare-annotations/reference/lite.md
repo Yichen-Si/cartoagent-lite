@@ -75,7 +75,6 @@ is not read again (the working folder keeps its tables).
 | `--label-mode` | `K:name` | labels on the heatmap: `K:name`, `name` or `K` |
 | `--no-plot` | | no figure |
 | `--allow-partial-labels` | | go on when most molecules of a region came back without a label of a pixel model; say so in the report |
-| `--fill-cell-labels` | | read in Python the clusters of the cells that punkst returned without one (see below) |
 | `--font-size`, `--cell-mm`, `--dpi` | 6.5, 3.2, 300 | font size in pt, heatmap cell in mm, PNG resolution |
 | `--out-dir DIR` | `results/crosstab` | the results folder |
 | `--work DIR` | `work` | the working folder (punkst's tables) |
@@ -109,11 +108,8 @@ share on the other side is of all the region's molecules of that label (how much
 `expected` and `log2oe` are empty. They are not part of `total`, of the other rows' shares or of NMI and ARI. The
 installed command gives the same shares, with hard counts, in its table of what segmentation misses.
 
-**Cells that come back without a cluster.** punkst writes the cluster column empty for every cell of a tile in
-which one cell has no cluster. The script then prints a note with the number of such cells, and their molecules go
-to the row `cell without a cluster`. When that row is large, run again with `--fill-cell-labels`: the script reads
-those cells' clusters in Python from the same file (slower) and the settings file says how many it filled. The
-installed command does not fill them, so its numbers for such a region are those of a run without the option.
+**Cells without a cluster.** The script prints a note with the number of cells the file gives no cluster, and
+their molecules go to the row `cell without a cluster`. punkst v0.1.5 or newer is needed.
 
 ## Composition of the same regions
 
@@ -195,7 +191,7 @@ set	gene	match
 | `--groups FILE` | | merge the labels into label groups first |
 | `--top`, `--min-fraction` | 8, 0.05 | labels drawn per layer, each reaching this share of a bar; the rest is one grey segment (the figure only) |
 | `--label-mode` | `K:name` | labels in the key (`name` with `--groups`) |
-| `--no-plot`, `--fill-cell-labels`, `--allow-partial-labels`, `--name`, `--out-dir`, `--work`, `--punkst` | | as for `crosstab.py` |
+| `--no-plot`, `--allow-partial-labels`, `--name`, `--out-dir`, `--work`, `--punkst` | | as for `crosstab.py` |
 
 Result files in `--out-dir`:
 

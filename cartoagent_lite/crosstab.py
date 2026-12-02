@@ -599,9 +599,6 @@ def _parser():
     p.add_argument("--no-plot", action="store_true", help="no figure")
     p.add_argument("--allow-partial-labels", action="store_true",
                    help="go on when most molecules of a region came back without a label (say so in the report)")
-    p.add_argument("--fill-cell-labels", action="store_true",
-                   help="for a CELLMODEL-cell layer: read in Python the clusters of the cells that punkst returned "
-                        "without one (slower)")
     p.add_argument("--font-size", type=float, default=FONT_SIZE, help=f"font size in pt (default {FONT_SIZE})")
     p.add_argument("--cell-mm", type=float, default=CELL_MM, help=f"heatmap cell size in mm (default {CELL_MM})")
     p.add_argument("--dpi", type=int, default=300, help="PNG resolution (default 300)")
@@ -641,7 +638,7 @@ def _run(args):
     la, lb = layers
     binary = pr.require(pr.ensure(args.work, args.punkst, note=lambda m: print(m, flush=True)), ["export-pmtiles"])
     table = C.molecule_table(binary, catalog, [a, b], regions, args.work, allow=args.allow_partial_labels,
-                             note=_note, say=lambda m: print(m, flush=True), fill_cells=args.fill_cell_labels)
+                             note=_note, say=lambda m: print(m, flush=True))
     for r in table.attrs["empty"]:
         _note("region %s holds no molecule of this Dataset: no rows for it", r)
     names_note = (f"The names of {' and '.join(alias_ai)} come from the Dataset's alias_ai table: written by an "

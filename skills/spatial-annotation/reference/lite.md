@@ -1,8 +1,9 @@
 # Spatial annotation: the cartoagent-lite scripts
 
 No install is needed: the scripts run with `python3` (numpy, pandas and scipy). They work on local files: the
-hexagon file of the slide, its model fits and a finished region run. **They need a server and local data**, and do
-not read a deployed Dataset over https. Every step after the build of the annotation view is Python alone; only
+hexagon file of the slide, its model fits and a finished region run. **They need a server and local data.** The one
+exception is the short route for a deployed Dataset (*From a deployed Dataset, no fit*, below), which reads the
+Dataset over https and runs anywhere. Every step after the build of the annotation view is Python alone; only
 sub-factorize runs punkst again.
 
 ## Where the scripts are
@@ -104,9 +105,72 @@ combine or sub-factorize take the next four passes, and the round is recorded at
   call) when the user asks. ROIs a person draws in CartoScope come back as GeoJSON for the page's ROI overlay and
   the anatomy file's `rois`.
 
+## From a deployed Dataset, no fit
+
+`region_names.py` writes, for the regions of a quick partition, the files the loop reads. It needs numpy, pandas
+and scipy (matplotlib for the map) and no punkst. Results go to one folder, working files to another.
+
+```bash
+# 1. the quick partition (skill tissue-domains), with the size floor the user gives
+python3 "$LITE/cartoagent_lite/partition.py" --dataset <address or id> --model <model> --min-hex <N> \
+    --out-dir results/tissue-domains
+# 2. the inputs
+python3 "$LITE/cartoagent_lite/region_names.py" inputs --partition results/tissue-domains/partition_<model> \
+    --dataset <address or id> --out-dir results/spatial-annotation --work work --name <name>
+# 3. your proposals for the regions (the naming pass of SKILL.md), merged as pass 2
+python3 "$LITE/cartoagent_lite/catalog.py" merge --view results/spatial-annotation/<name>.view --name <name> \
+    --packets results/spatial-annotation/<name>.packets.regions.json --proposals <your proposals>.json --pass 2
+# 4. the names table and the map with the names in its legend
+python3 "$LITE/cartoagent_lite/region_names.py" names --view results/spatial-annotation/<name>.view --name <name>
+```
+
+Options of `region_names.py inputs`:
+
+| Option | What it does |
+|---|---|
+| `--model` | the model whose factors give the make-up and the genes (default: the model of the partition) |
+| `--fine-model` | a second model on the same hexagons, shown as the loop's programs |
+| `--domains` | every domain of the partition as a second layer, `domain`, beside the classes (layer `class`) |
+| `--genes model` | (default) region genes from the factors' published gene tables, weighted by the region's factor make-up. No molecule is read: seconds, no punkst. They say the make-up again in genes |
+| `--genes molecules` | region genes from the molecules inside the partition's outlines, read with punkst (`--punkst`, `--work`): measured, and slow, since every molecule of the regions is downloaded. Use it when the user asks |
+| `--markers` | the user's marker reference; its hits are added to the packets (`--top-terms` per item, default 5) |
+| `--spec-share-min` | a gene is listed as specific to a factor only with at least this share of it (default: half of an even share over the genes of the model) |
+| `--no-dataset-names` | do not take the Dataset's own factor names as pass 1; name the factors yourself from `<name>.packets.factors.json` and merge them as pass 1 |
+| `--round` | the round written into the region packets (default 1) |
+| `--catalog-dir` | read the Dataset from a local copy of its folder |
+
+What it writes into `--out-dir`: `<name>.view/` (the annotation view: the page, the labels file, `genes.txt` and
+`no_home_check.pair_verdicts.tsv`), `<name>.composition.<model>.tsv`, `<name>.markers.tsv`,
+`<name>.packets.factors.json`, `<name>.packets.regions.json`, `<name>.names.tsv` and `<name>.settings.txt` (every
+value used). `region_names.py names` writes `<name>.names.tsv` again from the labels, and per layer of at most 20
+regions `<name>.names.<layer>.png` with its caption in `<name>.names.<layer>.caption.md`. In the names table the
+status is `draft` or `unnamed`, never approved. The id of a region of layer `class` is the number of its class
+(C07 is 7); `<name>.names.tsv` lists both.
+
+Run `inputs` again with the same options to write the region packets again after factor names changed: the labels
+are kept, since the regions are the same.
+
+**The later steps on this view.** These were run as they are on such a view. In place of `--profile` give the one
+value each needs, chosen by the user:
+
+| Step | Command on the view |
+|---|---|
+| check the two reference files | `catalog.py check --catalog markers.tsv --universe <name>.view/genes.txt`; `anatomy_gate.py check` (the anatomy file has one row, section 0) |
+| packets with the hits of a marker reference | `region_names.py inputs --markers markers.tsv`, or `catalog.py evidence --universe <name>.view/genes.txt --verdicts <name>.view/no_home_check.pair_verdicts.tsv --top 5` (with `--fine-model`: `--universe <name>.view/genes.programs.txt --region-universe <name>.view/genes.txt`) |
+| the anatomy gate | `anatomy_gate.py run --persist 2` (`--dry-run` first, `--adjacency` for the expected neighbours) |
+| the review page | `annotview.py serve --out <name>.view`; the page needs this local server, it does not open from the file alone |
+| status, rounds, stop rule | `factor_catalog.py build --verdicts <name>.view/no_home_check.pair_verdicts.tsv`, `round`, `stop`: every light is grey and every factor name from the Dataset is provisional |
+| release | `factor_catalog.py release --allow-open --profile <folder>`: it has no option for the gate's number of passes, so the user writes a profile folder with that one value (`anatomy_gate.json`, `docs/profiles.md`). The release is open: with no home check nothing is resolved |
+| combine | `subfactor.py combine` |
+| outlines as ROIs | `hex_outline.py --layer class`: the coordinates are the Dataset's µm already, so no transform is needed |
+
+**What still needs local fits** (not on this route): `annotview.py build` itself (it reads the hexagon file with
+molecule counts, the sections, the seed fits and the region run), the home check and its lights, fine domains,
+`subfactor.py subfactorize`, and the suggestion of model sizes (`ksuggest.py`).
+
 ## Not done by the scripts yet
 
-- Regions from a deployed Dataset with no new fit. `domains.py` writes a quick partition of a Dataset's published
-  hexagons, but `annotview.py build` reads a region run, not that partition. The installed command does this.
+- For a deployed Dataset with no new fit: the home check, fine domains and sections. The short route above names the
+  regions of a quick partition with none of them.
 - Approved names and a names table that other scripts read. The names stay labels in `labels_<name>.json`; the
   script of skill `annotate-factors` writes a names table for one layer, with draft rows.

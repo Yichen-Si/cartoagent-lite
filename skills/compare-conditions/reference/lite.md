@@ -78,7 +78,6 @@ molecule table).
 | `--label-mode` | `K:name` | factor labels in the key: `K:name`, `name` or `K` (`name` with `--groups`) |
 | `--no-plot` | | no figure |
 | `--allow-partial-labels` | | go on when most molecules of a region came back without a label; say so in the report |
-| `--fill-cell-labels` | | for a `-cell` layer: read in Python the clusters of the cells that punkst returned without one (slower) |
 | `--font-size`, `--dpi` | 6.5, 300 | font size in pt, PNG resolution |
 | `--out-dir DIR` | `results/composition` | the results folder |
 | `--work DIR` | `work` | the working folder (punkst's molecule tables) |
@@ -103,7 +102,7 @@ Result files in `--out-dir`:
 command writes the same numbers in these columns.
 
 A region with no molecule gets a note and no rows. When most molecules of a region come back without a label, the
-script stops: punkst lost the labels of some tiles when it exported them. Try a region elsewhere, or pass
+script stops: punkst v0.1.5 or newer is needed. Tell the user, or pass
 `--allow-partial-labels` and say in the report that the labels are partial.
 
 ## Genes that differ between two regions, within each factor

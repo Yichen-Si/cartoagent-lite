@@ -47,8 +47,8 @@ live session.
 
 Both scripts read the molecules with punkst. They find it in this order: `--punkst PATH`, the variable
 `CARTOAGENT_PUNKST`, an earlier download in the working folder (`--work`, default `work`), `PATH`; otherwise they
-download the release build for this machine. Where punkst gives no labels for a Dataset, or cannot be had, they
-read the tiles in Python, which is slower, and say so in one line. They need numpy and pandas. The old option
+download the release build for this machine. punkst v0.1.5 or newer is needed; where it cannot be had, they stop
+with one sentence. They need numpy. The old option
 `--pmpoint-bin` is accepted and ignored with a note.
 
 ## Session setup

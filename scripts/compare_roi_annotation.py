@@ -8,8 +8,7 @@
         --factor-model <model-id> --pmpoint /path/to/pmpoint [--punkst /path/to/punkst] [--out-dir DIR]
 
 It reads the molecules around the ROIs twice: with pmpoint (github.com/seqscope/pmpoint, the program
-cartoagent-lite used until 2026-11-30) and with `roi_annotate.export_molecules` (punkst, or Python where punkst
-gives no labels). From each table it counts, per ROI: the molecules, the molecules per gene, the molecules per
+cartoagent-lite used until 2026-11-30) and with `roi_annotate.export_molecules` (punkst). From each table it counts, per ROI: the molecules, the molecules per gene, the molecules per
 factor (the factor composition) and the molecules per factor and gene (the conditional counts). It prints one
 line per ROI with the largest difference of each, and for every molecule that is inside the ROI in one table only,
 how far it lies from the ROI outline.

@@ -27,9 +27,8 @@ RENAME = {"X": "x", "Y": "y", "feature": "gene", "Feature": "gene"}   # tool hea
 GENES_ALL_WARN = 0.95       # labelled share below this: a note
 GENES_ALL_FAIL = 0.50       # labelled share below this: a stop (unless allowed)
 LABEL_MIN_UNLABELLED = 10   # an export with fewer unlabelled molecules than this is never flagged
-PUNKST_DROP = ("punkst export-pmtiles writes a <decode_id>_K1 column empty for every molecule of a tile when that "
-               "tile mixes integer and string ('NA') values in the column (a punkst issue; the PMTiles tiles carry "
-               "the labels)")
+PUNKST_DROP = ("a punkst older than v0.1.5 writes a label column empty for whole tiles; update punkst to v0.1.5 or "
+               "newer")
 
 
 def read_export(path, columns=None):
@@ -152,7 +151,7 @@ def export_label_shares(prefix, decode_ids, side=True):
 def label_check(shares):
     """({decode id: labelled share or None}, {id: share below GENES_ALL_WARN}, {id: share below GENES_ALL_FAIL}) of
     label shares ({decode id: (labelled, molecules)}). Raw PMTiles tiles are labelled on about 99.9% of their
-    molecules, so a low share means punkst dropped the column for some tiles. An export with fewer than
+    molecules, so a low share means that the punkst that read them is older than v0.1.5. An export with fewer than
     LABEL_MIN_UNLABELLED unlabelled molecules is never flagged."""
     out, low = {}, {}
     for i, (lab, tot) in shares.items():
@@ -171,8 +170,7 @@ def check_export_labels(shares, source, allow=False, note=_quiet):
     lst = ", ".join(f"{i} {f:.1%}" for i, f in low.items())
     if bad and not allow:
         raise RegionsError(f"Most molecules read from {Path(str(source)).name} have no label of the model "
-                           f"(labelled: {lst}). The molecule counts are complete; the labels were lost when punkst "
-                           f"exported them: {PUNKST_DROP}. Try a region on other tiles.")
+                           f"(labelled: {lst}); {PUNKST_DROP}.")
     note("only %s of the molecules in %s carry a label (expected about 99.9%%; %s)", lst, source, PUNKST_DROP)
     return out
 

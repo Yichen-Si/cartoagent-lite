@@ -35,7 +35,7 @@ The script looks for punkst in this order:
 6. when the release has no build for this machine, it stops with one sentence: install punkst and set
    `CARTOAGENT_PUNKST` to it.
 
-The release of today, punkst v0.1.4, has builds for Linux x86_64 (glibc 2.17 or newer) and for macOS (arm64 and
+The release of today, punkst v0.1.5, has builds for Linux x86_64 (glibc 2.17 or newer) and for macOS (arm64 and
 x86_64); on Windows punkst must be installed. `CARTOAGENT_LITE_PUNKST_RELEASE` set to
 the download address of another release's files uses that one instead. A punkst that lacks a sub-command the
 script needs is refused with one sentence ("too old").
@@ -136,8 +136,8 @@ Exit 2 and one sentence after `error: `:
   for this machine, or the download did not answer) and what to do. Tell the user; do not work around it.
 - **"The Dataset could not be read: ... did not answer (...)."**: check the address; if it is right, the session
   has no network access to the bucket's host (the sentence names it).
-- **"Most molecules read from ... have no label of the model ..."**: punkst lost the label column on export for
-  these tiles; try a box elsewhere and tell the user.
+- **"Most molecules read from ... have no label of the model ..."** or **"The punkst at ... is older than
+  v0.1.5 ..."**: punkst v0.1.5 or newer is needed; tell the user.
 - **"punkst failed (exit N): ..."**: the command and punkst's last lines follow; run it once more, then report it.
 - Any other sentence names the option to change.
 

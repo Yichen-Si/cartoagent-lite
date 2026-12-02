@@ -298,8 +298,7 @@ def check_script():
     assert names == sorted([f"{stem}.crosstab.tsv", f"{stem}.crosstab.summary.tsv", f"{stem}.crosstab.settings.txt"]
                            + [f"{stem}.{r}.crosstab.{e}" for r in ("patch", "control")
                               for e in ("png", "pdf", "caption.md")]), names
-    assert "reading the cells of toyC around patch with punkst" in out and "came back from punkst without a cluster" \
-        in err
+    assert "reading the cells of toyC around patch with punkst" in out and "have no cluster" in err
     ct = pd.read_csv(os.path.join(out_dir, f"{stem}.crosstab.tsv"), sep="\t")
     assert list(ct.columns) == X.CROSSTAB_COLS + ["total", "both_coverage", "color_a", "color_b"]
     # the same numbers from the made-up tables themselves (hard counts are easy to count by hand: see below)
@@ -329,7 +328,7 @@ def check_script():
     code, out, err = run(X.main, ["--a", "toyR", "--b", "toyC-cell", "--hard", "--name", "hard", "--no-plot"]
                          + common)
     assert code == 0 and "(read earlier)" in out, err
-    assert "reading the cells" in out and err.count("without a cluster") == 1
+    assert "reading the cells" in out and err.count("have no cluster") == 1
     hard = pd.read_csv(os.path.join(out_dir, "hard.crosstab.tsv"), sep="\t")
     hp = hard[hard.roi == "patch"]
     for (ka, kb), n in df[lab].groupby([df["toyR-pixel_K1"][lab].astype(int), kc[lab].astype(int)]).size().items():
@@ -337,24 +336,6 @@ def check_script():
     out_mask = (df["cell_id"] == "UNASSIGNED") & (df["toyR-pixel_K1"] != "")
     assert hp[hp.K_b == -1]["joint"].sum() == out_mask.sum()
     assert not [n for n in os.listdir(out_dir) if n.startswith("hard.") and n.endswith(".png")]
-    # --fill-cell-labels reads the missing clusters in Python (here: a stand-in for the reader)
-    from cartoagent_lite import pmtiles_read as pt
-    real = pt.molecule_table
-
-    def fake(src, out_tsv, boxes=None, zoom=None):
-        with open(out_tsv, "w") as fh:
-            fh.write("x\ty\tcell_id\ttopK\n")
-            for cid in cl.index:
-                fh.write(f"0\t0\t{cid}\t2\n")
-    pt.molecule_table = fake
-    try:
-        code, out, err = run(X.main, ["--a", "toyC-cell", "--b", "toyR", "--fill-cell-labels", "--name", "filled",
-                                      "--no-plot"] + common)
-    finally:
-        pt.molecule_table = real
-    assert code == 0 and "were read in Python" in err, err
-    fs = pd.read_csv(os.path.join(out_dir, "filled.crosstab.summary.tsv"), sep="\t").set_index("roi")
-    assert fs.loc["patch", "cell_without_cluster"] == 0 and fs.loc["patch", "labelled_in_both"] > p.labelled_in_both
     # two pixel models: no extra rows
     code, out, err = run(X.main, ["--a", "toyR", "--b", "toyB", "--name", "pix", "--value", "log2oe"] + common)
     assert code == 0, err

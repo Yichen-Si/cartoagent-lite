@@ -110,9 +110,7 @@ python3 "$LITE/cartoagent_lite/axis_profile.py" --dataset s3://<bucket>/<path>/c
   8); the rest is one grey dashed line. `--stacked` draws stacked shares instead of lines. `--smooth N` is a rolling
   mean over N bins, for display only (default 1); `--min-count N` blanks bins with fewer molecules (default 100; a
   grey band). `--label-mode` (`K`, `name`, `K:name`), `--font-size`, `--dpi`, `--no-plot`.
-- `--allow-partial-labels` goes on when most molecules came back without a label (say so in the report);
-  `--fill-cell-labels` reads in Python the clusters of cells that punkst returned without one (slower; the note on
-  the screen says when it is needed).
+- `--allow-partial-labels` goes on when most molecules came back without a label (say so in the report).
 - `--out-dir` (default `results/profile`) holds the results, `--work` (default `work`) punkst's tables and the
   downloaded punkst; `--name` (default `axis`) is the first part of the file names; `--punkst PATH` as above.
 

@@ -924,9 +924,6 @@ def _parser():
     f.add_argument("--dpi", type=int, default=300, help="PNG resolution (default 300)")
     p.add_argument("--allow-partial-labels", action="store_true",
                    help="go on when most molecules came back without a label (say so in the report)")
-    p.add_argument("--fill-cell-labels", action="store_true",
-                   help="for a CELLMODEL-cell layer: read in Python the clusters of the cells that punkst returned "
-                        "without one (slower)")
     p.add_argument("--out-dir", default="results/profile", metavar="DIR",
                    help="the results folder (default results/profile)")
     p.add_argument("--work", default="work", metavar="DIR", help="the working folder (default work)")
@@ -978,7 +975,7 @@ def _run(args):
     regions = C.plan([], [("axis", box)])
     binary = pr.require(pr.ensure(args.work, args.punkst, note=lambda m: print(m, flush=True)), ["export-pmtiles"])
     table = C.molecule_table(binary, catalog, load, regions, args.work, allow=args.allow_partial_labels,
-                             note=_note, say=lambda m: print(m, flush=True), fill_cells=args.fill_cell_labels)
+                             note=_note, say=lambda m: print(m, flush=True))
     if genes:
         have = set(table["gene"].astype(str))
         absent = [g for g in genes if g not in have]

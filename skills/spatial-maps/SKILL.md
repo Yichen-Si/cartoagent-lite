@@ -135,7 +135,7 @@ that order. The six usual stacks:
   reorder what was named; ask when a choice is the user's (which factors, which genes).
 - The figure holds the picture, its legend and a scale bar, and no caption text. The caption is a separate
   Markdown file beside it: the layers bottom to top, the scale, and what could mislead (a colour that was changed
-  or that clashes, molecules without factor labels, the Catalog's ready-made factor picture used, a crowded layer).
+  or that clashes, molecules without factor labels, a crowded layer).
 
 After drawing: open the figure, read the caption file, change one setting, draw again.
 
@@ -146,7 +146,6 @@ After drawing: open the figure, read the caption file, change one setting, draw 
 | a gene's dots run together | a smaller `size=`, or a smaller box |
 | the cell boundaries read as a mesh | a smaller box |
 | two colours are close (the caption says which) | set `colors=` or `color=` on that layer |
-| the caption says molecules carry no factor label | `source=ready` on the factor layer |
 
 Give the caption file's text with the figure when you show it; do not write the caption into the image.
 

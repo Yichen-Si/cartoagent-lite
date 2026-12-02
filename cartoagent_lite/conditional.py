@@ -283,7 +283,7 @@ def reconstruct(roi_geojson, dataset_cfg, decode_id, factor_ids=None, zoom=None,
                 roi_filter=None, punkst=None, work="work"):
     """ROI GeoJSON -> (counts, posteriors, stats, rois), reading the molecules as needed
     (roi_annotate.export_molecules: punkst, found with `punkst` and `work` as
-    cartoagent_lite.punkst_run says, or Python where punkst gives no labels).
+    cartoagent_lite.punkst_run says).
 
     `transcript_cache` reuses/keeps an export; without it the export is ephemeral
     and deleted afterwards (a transcript dump can be GBs). A kept export gets a

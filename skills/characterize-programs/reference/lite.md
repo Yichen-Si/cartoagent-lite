@@ -171,7 +171,7 @@ cell clusters (`<cell model>-cell`) works like a pixel model, with one label per
 | `--min-share` | 0.01 | a label below this share of the regions is not drawn (the tables keep it) |
 | `--label-mode` | `K:name` | labels of the figure: `K:name`, `name` or `K` |
 | `--no-plot`, `--font-size`, `--dpi` | | no figure; font size in pt (6.5); PNG resolution (300) |
-| `--allow-partial-labels`, `--fill-cell-labels` | | as for `crosstab.py` (skill `compare-annotations`) |
+| `--allow-partial-labels` | | as for `crosstab.py` (skill `compare-annotations`) |
 | `--out-dir DIR`, `--work DIR`, `--name NAME`, `--punkst PATH` | `results/coloc`, `work`, the layer | folders, first part of the file names, the punkst program |
 
 The gates and the call rules are the installed command's defaults, chosen in the earlier analyses they come from.

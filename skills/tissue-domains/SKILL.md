@@ -81,7 +81,7 @@ scripts do. Do not compute a missing part with code of your own.
 
 - The fine model is the factor model whose programs are being named. For the quick route the model sets the
   granularity: a lower-K model gives tissue-scale domains, a higher-K one program-scale patches.
-- The K of the domain model of the full route has no default: ask.
+- The size floor of the quick route and the K of the domain model of the full route have no default: ask.
 - Where the values come from (the user's own choice, or another study's) is the user's call. Never make up a value
   to get past a stop, and never borrow another Dataset's values silently.
 
