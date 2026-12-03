@@ -13,12 +13,12 @@ Where the program comes from (`find`, in this order):
   1. the path given (an option of the script);
   2. $CARTOAGENT_PUNKST (the name cartoagent reads too); then the older name $CARTOAGENT_LITE_PUNKST;
   3. <work>/punkst/bin/punkst, left by an earlier download into the working folder (not one of another release:
-     the release of today is then downloaded over it);
+     the managed release is then downloaded over it);
   4. `punkst` on PATH.
 When none is there, `download` fetches the release's SHA256SUMS, picks the build it lists for this machine (system
 and CPU from `machine_key`, on Linux also the CPU tier and glibc; `pick_asset`), fetches it, checks it against
 SHA256SUMS, unpacks it into <work>/punkst/, runs it once and writes <work>/punkst/RELEASE.txt. A release that lists
-no build for this machine stops the script with one sentence (PunkstError). The release of today (v0.1.5) has
+no build for this machine stops the script with one sentence (PunkstError). The managed release (v0.1.6) has
 builds for Linux x86_64 and for macOS (arm64 and x86_64); a release that gains Windows files
 (punkst-<version>-windows-x86_64.zip) needs no change here.
 
@@ -61,7 +61,7 @@ from pathlib import Path
 # glibc of each build come from the file names in the release's SHA256SUMS
 # (punkst-<version>-linux-<tier>-glibc<min>.tar.gz, as punkst's script/package_linux_release.sh names them), so
 # they need no setting of their own.
-RELEASE_URL = "https://github.com/Yichen-Si/punkst/releases/download/v0.1.5"
+RELEASE_URL = "https://github.com/Yichen-Si/punkst/releases/download/v0.1.6"
 RELEASE_ENV = "CARTOAGENT_LITE_PUNKST_RELEASE"
 SUMS = "SHA256SUMS"
 RELEASE_FILE = "RELEASE.txt"       # <work>/punkst/RELEASE.txt: which release, file and sha256 a download was

@@ -42,7 +42,7 @@ V3 = "processor\t: 0\nflags\t\t: fpu sse sse2 avx avx2 bmi1 bmi2 f16c fma movbe 
 V4 = V3.replace("abm", "abm avx512f avx512bw avx512cd avx512dq avx512vl")
 PLAIN = "processor\t: 0\nflags\t\t: fpu sse sse2 avx lzcnt\n"
 NO_LZCNT = "flags\t\t: avx avx2 bmi1 bmi2 f16c fma movbe avx512f avx512bw avx512cd avx512dq avx512vl\n"
-# the release lite downloads from (see RELEASE_URL); the name FORK is from the time it was a fork's interim release
+# The older release fixture uses the name FORK from its interim release.
 FORK = "https://github.com/Yichen-Si/punkst/releases/download/v0.1.5"
 FORK_PLAIN = "punkst-0.1.5-linux-x86_64-glibc2.28.tar.gz"
 FORK_V3 = "punkst-0.1.5-linux-x86_64-v3-glibc2.28.tar.gz"
@@ -138,14 +138,13 @@ def check_tier():
 
 
 def check_release_folder():
-    # the interim release is the default; $CARTOAGENT_LITE_PUNKST_RELEASE replaces it without a code change
-    assert pr.RELEASE_URL == FORK, pr.RELEASE_URL
+    managed = "https://github.com/Yichen-Si/punkst/releases/download/v0.1.6"
+    assert pr.RELEASE_URL == managed, pr.RELEASE_URL
     assert pr.RELEASE_ENV == "CARTOAGENT_LITE_PUNKST_RELEASE"
-    assert pr.release_url({}) == FORK
-    assert pr.release_url({pr.RELEASE_ENV: ""}) == FORK, "an empty value is no override"
-    up = "https://github.com/Yichen-Si/punkst/releases/download/v0.1.6"
-    assert pr.release_url({pr.RELEASE_ENV: up + "/"}) == up
-    assert pr.release_tag(FORK) == "v0.1.5" and pr.release_tag(up) == "v0.1.6"
+    assert pr.release_url({}) == managed
+    assert pr.release_url({pr.RELEASE_ENV: ""}) == managed, "an empty value is no override"
+    assert pr.release_url({pr.RELEASE_ENV: FORK + "/"}) == FORK
+    assert pr.release_tag(FORK) == "v0.1.5" and pr.release_tag(managed) == "v0.1.6"
 
 
 def check_pick_asset():
@@ -238,8 +237,8 @@ def check_download_and_checksum():
     files = {pr.SUMS: sums, FORK_PLAIN: data_plain, FORK_V3: data_v3}
     notes = []
     ok = lambda b: (True, 0, "")  # noqa: E731
-    with environ():
-        # a good download from the interim release: unpacked without the top folder, run once
+    with environ(**{pr.RELEASE_ENV: FORK}):
+        # The older release unpacks without the top folder and runs once.
         work = os.path.join(TMP, "dl1")
         seen, urls = [], []
         path = pr.download(work, tier="x86_64", opener=opener_for(files, seen, urls), note=notes.append,
@@ -342,7 +341,7 @@ def check_stops():
     old = os.environ.get("PATH", "")
     os.environ["PATH"] = os.path.join(TMP, "empty")
     try:
-        with environ():
+        with environ(**{pr.RELEASE_ENV: FORK}):
             work = os.path.join(TMP, "stop")
             # a Mac: the release's SHA256SUMS is read, and it lists Linux builds only
             linux_only = {pr.SUMS: sums_of({FORK_PLAIN: b"a", FORK_V3: b"b"})}
@@ -525,7 +524,7 @@ def check_version():
     os.environ["PATH"] = os.path.join(TMP, "empty")
     try:
         with open(rel, "w") as fh:
-            fh.write("release\tv0.1.4\nfile\tx.tar.gz\n")
+            fh.write("release\tv0.1.5\nfile\tx.tar.gz\n")
         assert pr.find(None, work, env={}) is None
         with open(rel, "w") as fh:
             fh.write(f"release\t{pr.release_tag()}\n")
@@ -601,6 +600,9 @@ class _Proxy:
 def check_download_proxy():
     """The download (urllib) goes through the proxy the environment names, as punkst does; NO_PROXY is honoured."""
     proxy = _Proxy()
+    # urllib caches a default opener with the proxy settings active at creation.
+    saved_opener = urllib.request._opener
+    urllib.request.install_opener(None)
     try:
         with environ(http_proxy=proxy.url, https_proxy=proxy.url, HTTP_PROXY=proxy.url, HTTPS_PROXY=proxy.url):
             assert pr._get("http://release.example.invalid/SHA256SUMS", timeout=10) == b"via proxy"
@@ -621,6 +623,7 @@ def check_download_proxy():
                 pass
         assert len(proxy.lines) == n, ("NO_PROXY ignored", proxy.lines)
     finally:
+        urllib.request.install_opener(saved_opener)
         proxy.close()
 
 

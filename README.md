@@ -506,7 +506,7 @@ looks for it in this order (`cartoagent_lite/punkst_run.py`):
 6. when the release has no build for this machine, the script stops with one sentence: install punkst and set
    `CARTOAGENT_PUNKST` to it.
 
-The download is [punkst v0.1.5](https://github.com/Yichen-Si/punkst/releases/tag/v0.1.5) (2026-12-02). It reads
+The managed download is [punkst v0.1.6](https://github.com/Yichen-Si/punkst/releases/tag/v0.1.6). It reads
 files over https behind a proxy (it uses the certificate bundle named by `SSL_CERT_FILE` or `CURL_CA_BUNDLE`, and
 says why a read failed; since v0.1.4). punkst v0.1.5 or newer is needed: a script stops with one sentence when the
 punkst it found is older. It has builds for Linux x86_64 (glibc 2.17 or newer) and for
@@ -553,9 +553,10 @@ Repeat `--roi` to save the union of two regions for conditional DE. Use the same
 `--work`, ROI geometry, and model selection for later analyses. Keep the
 reported `.bin` and `.index` files together. Reuse checks the source archive
 version, geometry, models and factor counts in order, zoom, field settings, and
-Punkst build. Use `--refresh` to export a fresh pair. The managed build is
-v0.1.5. Select a local build with `tiles2rois --roi-max-rank` and
-`--factor-model` using `--punkst` for weighted composition.
+Punkst build. Use `--refresh` to export a fresh pair. The managed build supports
+weighted composition. To select a local build for weighted composition, use
+`--punkst` with a binary that supports `tiles2rois --roi-max-rank` and
+`--factor-model`.
 
 Use the indexed TSV fallback for workflows that need molecule rows and
 `punkst export-pmtiles --generic` for embedding points or polygon geometry.
